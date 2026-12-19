@@ -6,7 +6,7 @@
   <title>VENDOR MANAGEMENT SYSTEM (VMS) | AI-Powered Vendor Intelligence</title>
   <link rel="icon" type="image/png" href="/static/vms-icon.png?v=2" />
   <link rel="shortcut icon" href="/static/favicon.ico?v=2" />
-  <link rel="stylesheet" href="/static/styles.css?v=10" />
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
 </head>
 <body>
   <!-- Login Page -->
@@ -98,6 +98,20 @@
         <div class="sidebar-meta-label">Configured Mapping</div>
         <div class="sidebar-meta-val">Left: SafeXpress (Oracle)</div>
         <div class="sidebar-meta-val">Right: Assetmax (Tally)</div>
+
+        <div class="sidebar-actions">
+          <button id="btn-export" class="btn btn-primary" type="button" disabled>Download Excel (.xlsx)</button>
+          <button id="btn-save-report" class="btn btn-secondary" type="button" disabled>Save Report</button>
+          <div class="sidebar-actions-row">
+            <button id="btn-load-sample" class="btn btn-secondary" type="button">Sample</button>
+            <button id="btn-print" class="btn btn-secondary" type="button">Print</button>
+          </div>
+          <button id="btn-clear-session" class="btn btn-danger" type="button">Clear Data</button>
+          <div class="sidebar-actions-row" style="margin-top:4px;padding-top:6px;border-top:1px solid rgba(148,163,184,0.18);">
+            <button id="auth-user-pill" class="btn btn-secondary" type="button" title="Change Password" style="background:linear-gradient(135deg,#312e81,#1e3a8a);">Admin</button>
+            <button id="btn-logout" class="btn btn-danger" type="button">Logout</button>
+          </div>
+        </div>
       </div>
     </aside>
 
@@ -115,15 +129,6 @@
               <span id="header-status-pill" class="status-pill status-idle">Awaiting Upload</span>
             </div>
           </div>
-        </div>
-        <div class="header-actions">
-          <button id="btn-load-sample" class="btn btn-secondary" type="button">Load Sample Data</button>
-          <button id="btn-clear-session" class="btn btn-danger" type="button">Clear Data</button>
-          <button id="btn-save-report" class="btn btn-secondary" type="button" disabled>Save Report</button>
-          <button id="btn-print" class="btn btn-secondary" type="button">Print</button>
-          <button id="btn-export" class="btn btn-primary" type="button" disabled>Download Excel (.xlsx)</button>
-          <button id="auth-user-pill" class="btn btn-secondary" type="button" title="Change Password" style="background:linear-gradient(135deg,#0f172a,#312e81);">Admin</button>
-          <button id="btn-logout" class="btn btn-danger" type="button" style="padding:8px 12px;font-size:13px;">Logout</button>
         </div>
       </header>
 

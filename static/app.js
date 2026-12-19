@@ -1,0 +1,2703 @@
+(() => {
+  const state = {
+    sxFile: null,
+    amFile: null,
+    amLiveFetched: false,
+    result: null,
+    filter: "ALL",
+    reviewFilter: "ALL",
+    reviewSearch: "",
+    vmMatchFilter: "ALL",
+    vmMatchSearch: "",
+    search: "",
+    sortKey: "serial_number",
+    sortAsc: true,
+    audit: null,
+  };
+
+  const el = (id) => document.getElementById(id);
+
+  // Set default reporting date to today
+  const dateInput = el("reporting-date");
+  const todayStr = new Date().toISOString().slice(0, 10);
+  if (dateInput) dateInput.value = todayStr;
+  if (el("save-report-date")) el("save-report-date").value = todayStr;
+
+  const fmtAmount = (val) => {
+    if (val === null || val === undefined) return "—";
+    return Number(val).toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  };
+
+  const escapeHtml = (str) =>
+    String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const vendorLinkHtml = (name) => {
+    if (!name || name === "—") return "—";
+    return `<a href="#" class="vendor-link" data-vendor="${escapeHtml(name)}" title="Click to view vendor ledger">${escapeHtml(name)}</a>`;
+  };
+
+  const showError = (msg) => {
+    const banner = el("global-error");
+    if (!msg) {
+      banner.classList.add("hidden");
+      banner.textContent = "";
+      return;
+    }
+    banner.textContent = msg;
+    banner.classList.remove("hidden");
+  };
+
+  const switchView = (viewName) => {
+    try {
+      sessionStorage.setItem("vms_active_view", viewName);
+    } catch (_) {}
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === viewName);
+    });
+    document.querySelectorAll(".view-panel").forEach((panel) => {
+      panel.classList.toggle("hidden", panel.id !== `view-${viewName}`);
+    });
+  };
+
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+  el("btn-go-upload").addEventListener("click", () => switchView("upload"));
+
+  const updateReconcileButton = () => {
+    el("btn-reconcile").disabled = !(state.sxFile && (state.amFile || state.amLiveFetched));
+  };
+
+  const populateSelect = (selectEl, columns, selectedValue, allowEmpty) => {
+    selectEl.innerHTML = "";
+    if (allowEmpty) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "— None / Not available —";
+      selectEl.appendChild(opt);
+    }
+    columns.forEach((col) => {
+      const opt = document.createElement("option");
+      opt.value = col;
+      opt.textContent = col;
+      if (col === selectedValue) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  };
+
+  const inspectUploadedFile = async (sourceKey, file, sheetName = null) => {
+    const prefix = sourceKey === "SafeXpress" ? "sx" : "am";
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("source_name", sourceKey);
+    if (sheetName) fd.append("sheet_name", sheetName);
+
+    const res = await fetch("/api/inspect", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `Failed to inspect ${sourceKey} file.`);
+
+    el(`${prefix}-dropzone`).classList.add("loaded");
+    el(`${prefix}-file-label`).textContent = `${file.name} (${data.row_count} rows)`;
+
+    const sheetRow = el(`${prefix}-sheet-row`);
+    const sheetSelect = el(`${prefix}-sheet`);
+    if (data.available_sheets && data.available_sheets.length > 1) {
+      sheetRow.classList.remove("hidden");
+      populateSelect(sheetSelect, data.available_sheets, data.sheet_name, false);
+    } else {
+      sheetRow.classList.add("hidden");
+    }
+
+    populateSelect(el(`${prefix}-col-num`), data.columns, data.mapping.vendor_number, true);
+    populateSelect(el(`${prefix}-col-name`), data.columns, data.mapping.vendor_name, false);
+    populateSelect(el(`${prefix}-col-amt`), data.columns, data.mapping.total_amount, false);
+    el(`${prefix}-mapping-panel`).classList.remove("hidden");
+
+    if (sourceKey === "SafeXpress") {
+      try {
+        const convRes = await fetch("/api/safexpress/convert", { method: "POST", body: fd });
+        if (convRes.ok) {
+          const convData = await convRes.json();
+          const bar = el("sx-convert-bar");
+          if (bar) bar.classList.remove("hidden");
+          const st = el("sx-convert-status");
+          const sec = convData.safexpress_sections || {};
+          if (st) {
+            st.textContent = `Auto-converted ${convData.record_count} vendor(s) — Non-Zero: ${sec.non_zero_count ?? 0}, Zero: ${sec.zero_count ?? 0}`;
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (sourceKey === "Assetmax") {
+      try {
+        const convRes = await fetch("/api/assetmax/convert", { method: "POST", body: fd });
+        if (convRes.ok) {
+          const convData = await convRes.json();
+          const bar = el("am-convert-bar");
+          if (bar) bar.classList.remove("hidden");
+          const st = el("am-convert-status");
+          const sec = convData.assetmax_sections || {};
+          if (st) {
+            st.textContent = `Auto-converted ${convData.record_count} ledger(s) — Non-Zero: ${sec.non_zero_count ?? 0}, Zero: ${sec.zero_count ?? 0}`;
+          }
+          if (sec.non_zero) renderAssetmaxSections(sec);
+        }
+      } catch (_) {
+        // Non-fatal if user still needs to adjust column mapping manually
+      }
+    }
+  };
+
+  const setupFileInput = (sourceKey, prefix) => {
+    const input = el(`${prefix}-file`);
+    const dropzone = el(`${prefix}-dropzone`);
+    const sheetSelect = el(`${prefix}-sheet`);
+
+    const handleFile = async (file) => {
+      if (!file) return;
+      showError("");
+      if (sourceKey === "SafeXpress") state.sxFile = file;
+      else {
+        state.amFile = file;
+        state.amLiveFetched = false;
+      }
+      try {
+        await inspectUploadedFile(sourceKey, file);
+      } catch (err) {
+        showError(err.message);
+      }
+      updateReconcileButton();
+    };
+
+    input.addEventListener("change", (e) => handleFile(e.target.files[0]));
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
+    });
+    sheetSelect.addEventListener("change", async () => {
+      const file = sourceKey === "SafeXpress" ? state.sxFile : state.amFile;
+      if (!file) return;
+      try {
+        await inspectUploadedFile(sourceKey, file, sheetSelect.value);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  };
+
+  setupFileInput("SafeXpress", "sx");
+  setupFileInput("Assetmax", "am");
+
+  const setProgress = (pct, label, show = true) => {
+    const wrap = el("reconcile-progress-wrap");
+    if (!wrap) return;
+    wrap.classList.toggle("hidden", !show);
+    el("reconcile-progress-bar").style.width = `${pct}%`;
+    el("reconcile-progress-pct").textContent = `${pct}%`;
+    el("reconcile-progress-label").textContent = label;
+  };
+
+  const renderDashboard = (data) => {
+    const s = data.summary;
+    el("dashboard-empty").classList.add("hidden");
+    const matchPct = s.total_rows ? Math.round((s.ai_matched_vendors / s.total_rows) * 100) : 0;
+    el("header-status-pill").textContent = `Reconciled (${matchPct}% AI Matched)`;
+    el("header-status-pill").className = "status-pill status-ready";
+
+    const badge = el("nav-pending-badge");
+    if (s.pending_verification_count > 0) {
+      badge.textContent = s.pending_verification_count;
+      badge.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+    }
+
+    el("kpi-grid").innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Total SafeXpress Vendors</div>
+        <div class="kpi-value">${s.total_safexpress_vendors}</div>
+        <div class="kpi-sub">Oracle source records</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Assetmax Vendors</div>
+        <div class="kpi-value">${s.total_assetmax_vendors}</div>
+        <div class="kpi-sub">Tally source records</div>
+      </div>
+      <div class="kpi-card kpi-green">
+        <div class="kpi-label">AI Matched Vendors</div>
+        <div class="kpi-value">${s.ai_matched_vendors}</div>
+        <div class="kpi-sub">95–100% confidence</div>
+      </div>
+      <div class="kpi-card kpi-amber">
+        <div class="kpi-label">Pending Verification</div>
+        <div class="kpi-value">${s.pending_verification_count}</div>
+        <div class="kpi-sub">80–94% awaiting approval</div>
+      </div>
+      <div class="kpi-card kpi-red">
+        <div class="kpi-label">Unmatched Vendors</div>
+        <div class="kpi-value">${s.unmatched_vendors_count}</div>
+        <div class="kpi-sub">Below 80% / unmatched</div>
+      </div>
+      <div class="kpi-card kpi-dark">
+        <div class="kpi-label">SafeXpress Outstanding</div>
+        <div class="kpi-value">₹${fmtAmount(s.safexpress_total_amount)}</div>
+        <div class="kpi-sub">Extracted Balance Amount</div>
+      </div>
+      <div class="kpi-card kpi-dark">
+        <div class="kpi-label">Assetmax Outstanding</div>
+        <div class="kpi-value">₹${fmtAmount(s.assetmax_total_amount)}</div>
+        <div class="kpi-sub">Extracted Closing Balance</div>
+      </div>
+      <div class="kpi-card ${Math.abs(s.net_difference) > 0.01 ? "kpi-amber" : "kpi-green"}">
+        <div class="kpi-label">Net Difference</div>
+        <div class="kpi-value">₹${fmtAmount(s.net_difference)}</div>
+        <div class="kpi-sub">SafeXpress − Assetmax</div>
+      </div>
+    `;
+
+    const totalCompare = Math.max(1, s.total_rows);
+    const by = s.by_status || {};
+    const matchedCnt = (by["Matched"] || {}).count || 0;
+    const mismatchCnt = (by["Amount Mismatch"] || {}).count || 0;
+    const missSxCnt = (by["Missing in SafeXpress"] || {}).count || 0;
+    const missAmCnt = (by["Missing in Assetmax"] || {}).count || 0;
+
+    el("chart-matching").innerHTML = [
+      ["Matched", matchedCnt, "#16a34a"],
+      ["Amount Mismatch", mismatchCnt, "#d97706"],
+      ["Missing in SafeXpress", missSxCnt, "#dc2626"],
+      ["Missing in Assetmax", missAmCnt, "#2563eb"],
+    ]
+      .map(([lbl, cnt, color]) => {
+        const pct = Math.round((cnt / totalCompare) * 100);
+        return `
+          <div class="bar-row">
+            <span>${lbl}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color};"></div></div>
+            <span class="right">${cnt} (${pct}%)</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    const maxAmt = Math.max(1, Math.abs(s.safexpress_total_amount), Math.abs(s.assetmax_total_amount));
+    el("chart-financial").innerHTML = [
+      ["SafeXpress Total", s.safexpress_total_amount, "#1e3a8a"],
+      ["Assetmax Total", s.assetmax_total_amount, "#eab308"],
+    ]
+      .map(([lbl, amt, color]) => {
+        const pct = Math.min(100, Math.round((Math.abs(amt) / maxAmt) * 100));
+        return `
+          <div class="bar-row">
+            <span>${lbl}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color};"></div></div>
+            <span class="right">₹${fmtAmount(amt)}</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    const alerts = s.exception_alerts || [];
+    el("exception-alerts").innerHTML = alerts.length
+      ? alerts
+          .map(
+            (a) =>
+              `<div class="alert-item alert-${escapeHtml(a.severity)}"><strong>${escapeHtml(a.title)}</strong><br/>${escapeHtml(a.detail)}</div>`
+          )
+          .join("")
+      : `<div class="alert-item alert-info">All validation checks passed with no exceptions.</div>`;
+
+    renderValidationBoxes(data);
+  };
+
+  const renderValidationBoxes = (data) => {
+    const meta = data.source_meta || {};
+    const uploadedAt = data.uploaded_at ? new Date(data.uploaded_at).toLocaleString() : new Date().toLocaleString();
+
+    [
+      ["sx-validation", meta.safexpress],
+      ["am-validation", meta.assetmax],
+    ].forEach(([boxId, info]) => {
+      const box = el(boxId);
+      if (!info || !info.validation) return;
+      const v = info.validation;
+      box.classList.remove("hidden");
+      box.innerHTML = `
+        <strong>File:</strong> ${escapeHtml(info.filename)} (${escapeHtml(v.file_type)}) &nbsp;|&nbsp;
+        <strong>Uploaded:</strong> ${escapeHtml(uploadedAt)}<br/>
+        <strong>Records:</strong> ${v.record_count} &nbsp;|&nbsp;
+        <strong>Blanks:</strong> ${v.blank_records} &nbsp;|&nbsp;
+        <strong>Duplicates:</strong> ${v.duplicate_vendors} &nbsp;|&nbsp;
+        <strong>Missing Bal:</strong> ${v.missing_balances} &nbsp;|&nbsp;
+        <strong>Invalid Num:</strong> ${v.invalid_numerical_values} &nbsp;|&nbsp;
+        <strong>Status:</strong> ${escapeHtml(v.status)}
+      `;
+    });
+  };
+
+  const renderReviewTable = () => {
+    if (!state.result) return;
+    const rq = state.reviewSearch.trim().toLowerCase();
+    const rows = state.result.rows.filter((r) => {
+      if (state.reviewFilter !== "ALL" && r.review_state !== state.reviewFilter) return false;
+      if (!rq) return true;
+      return [
+        r.vendor_number,
+        r.safexpress_vendor_name,
+        r.assetmax_vendor_name,
+        r.suggested_assetmax_name,
+        r.match_method,
+        ...(r.review_reasons || []),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(rq);
+    });
+
+    const tbody = el("review-tbody");
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="10" class="center">No records in this review category.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map((r, idx) => {
+        const amName = r.assetmax_vendor_name || r.suggested_assetmax_name || "—";
+        const amAmt = r.assetmax_vendor_name ? r.assetmax_amount : r.suggested_assetmax_amount;
+        const confCls = r.confidence >= 95 ? "conf-high" : r.confidence >= 80 ? "conf-mid" : "conf-low";
+        const canDecide =
+          r.safexpress_vendor_name &&
+          (r.suggested_assetmax_name || (r.assetmax_vendor_name && r.review_state !== "Auto-Matched"));
+        const targetAmName = r.suggested_assetmax_name || r.assetmax_vendor_name;
+
+        const manualUpdateBtn = `<button class="btn btn-secondary btn-review-manual-update" data-key="${escapeHtml(r.record_key)}" type="button" style="padding:4px 8px;font-size:11px;white-space:nowrap;">Edit / Remarks</button>`;
+        const actionHtml = canDecide
+          ? `<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;"><button class="btn btn-success btn-approve" data-sx="${escapeHtml(r.safexpress_vendor_name)}" data-am="${escapeHtml(targetAmName)}" data-conf="${r.confidence}" type="button">Approve</button><button class="btn btn-danger btn-reject" data-sx="${escapeHtml(r.safexpress_vendor_name)}" data-am="${escapeHtml(targetAmName)}" data-conf="${r.confidence}" type="button">Reject</button>${manualUpdateBtn}</div>`
+          : manualUpdateBtn;
+
+        const manualBadge = r.manually_updated
+          ? `<span class="manual-badge">Manually Updated</span>`
+          : "";
+
+        const tagsHtml = (r.accounting_tags || [])
+          .map((t) => `<span class="review-tag" style="margin-top:3px;">${escapeHtml(t)}</span>`)
+          .join(" ");
+        const ledgerBadge = r.ledger_type
+          ? `<span class="badge badge-missing-am" style="margin-left:4px;">${escapeHtml(r.ledger_type)}</span>`
+          : "";
+        const normLine = r.normalized_identity
+          ? `<div class="notes-text" style="margin-top:3px;">Vendor: <strong>${escapeHtml(r.normalized_identity)}</strong>${ledgerBadge} ${tagsHtml}</div>`
+          : "";
+        const noteText = r.remarks1 || (r.review_reasons || []).join("; ") || "—";
+        const remText = r.remarks || r.match_status || "—";
+
+        return `
+          <tr>
+            <td class="center">${idx + 1}</td>
+            <td>${escapeHtml(r.vendor_number || "—")}</td>
+            <td>${vendorLinkHtml(r.safexpress_vendor_name || "—", r.record_key)}${manualBadge}</td>
+            <td class="right">${fmtAmount(r.safexpress_amount)}</td>
+            <td>${vendorLinkHtml(amName, r.record_key)}</td>
+            <td class="right">${fmtAmount(amAmt)}</td>
+            <td class="center"><span class="conf-badge ${confCls}">${r.confidence}%</span></td>
+            <td><span class="notes-text"><strong>${escapeHtml(r.match_method)}</strong>: ${escapeHtml(noteText)}</span>${normLine}</td>
+            <td class="center"><span class="badge badge-missing-am">${escapeHtml(remText)}</span></td>
+            <td class="center">${actionHtml}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    tbody.querySelectorAll(".btn-approve").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        sendReviewDecision("APPROVED", btn.dataset.sx, btn.dataset.am, Number(btn.dataset.conf))
+      );
+    });
+    tbody.querySelectorAll(".btn-reject").forEach((btn) => {
+      btn.addEventListener("click", () =>
+        sendReviewDecision("REJECTED", btn.dataset.sx, btn.dataset.am, Number(btn.dataset.conf))
+      );
+    });
+    tbody.querySelectorAll(".btn-review-manual-update").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const row = state.result.rows.find((x) => x.record_key === btn.dataset.key);
+        if (row) openManualUpdateModal(row);
+      });
+    });
+  };
+
+  const sendReviewDecision = async (action, sxName, amName, confidence) => {
+    try {
+      const res = await fetch("/api/review/decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          safexpress_vendor_name: sxName,
+          assetmax_vendor_name: amName,
+          confidence,
+          note: `User ${action.toLowerCase()} in AI Match Review window`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Failed to record decision.");
+      if (data.rows) displayResults(data);
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+
+  const renderAudit = (audit) => {
+    if (!audit) return;
+    state.audit = audit;
+    const approved = audit.approved_mappings || [];
+    el("approved-mappings-tbody").innerHTML = approved.length
+      ? approved
+          .map(
+            (m, idx) => `
+          <tr>
+            <td class="center">${idx + 1}</td>
+            <td>${escapeHtml(m.sx_name)}</td>
+            <td>${escapeHtml(m.am_name)}</td>
+            <td>${escapeHtml(new Date(m.updated_at).toLocaleString())}</td>
+          </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="4" class="center">No approved mappings saved yet.</td></tr>`;
+
+    const logs = audit.audit_log || [];
+    el("recent-activity").innerHTML = logs.length
+      ? logs
+          .slice(0, 5)
+          .map(
+            (e) =>
+              `<div class="alert-item">${escapeHtml(e.action)}: <strong>${escapeHtml(e.safexpress_vendor_name)}</strong> ↔ <strong>${escapeHtml(e.assetmax_vendor_name)}</strong> (${e.confidence}%)</div>`
+          )
+          .join("")
+      : `<div class="muted-empty">No manual approvals or rejections recorded yet.</div>`;
+
+    const masterList = audit.safexpress_vendor_master || [];
+    const masterHint = el("master-count-hint");
+    if (masterHint) masterHint.textContent = `${masterList.length} vendor(s) stored from SafeXpress`;
+    const masterTbody = el("sx-master-tbody");
+    if (masterTbody) {
+      masterTbody.innerHTML = masterList.length
+        ? masterList
+            .map(
+              (m, idx) => `
+            <tr>
+              <td class="center">${idx + 1}</td>
+              <td>${escapeHtml(m.vendor_number)}</td>
+              <td>${escapeHtml(m.vendor_name)}</td>
+              <td>${escapeHtml(new Date(m.updated_at).toLocaleString())}</td>
+            </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="4" class="center">No SafeXpress vendors stored yet.</td></tr>`;
+    }
+    renderMasterNameMatching(masterList);
+  };
+
+  const renderMasterNameMatching = (masterList = []) => {
+    const tbody = el("vm-match-tbody");
+    if (!tbody) return;
+
+    const sxDatalist = el("vm-sx-datalist");
+    const amDatalist = el("vm-am-datalist");
+    const rowsAll = state.result && state.result.rows ? state.result.rows : [];
+
+    // Populate autocomplete datalists
+    if (sxDatalist) {
+      const sxSet = new Set();
+      rowsAll.forEach((r) => { if (r.safexpress_vendor_name) sxSet.add(r.safexpress_vendor_name); });
+      masterList.forEach((m) => { if (m.vendor_name) sxSet.add(m.vendor_name); });
+      sxDatalist.innerHTML = Array.from(sxSet).sort().map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+    }
+    if (amDatalist) {
+      const amSet = new Set();
+      rowsAll.forEach((r) => {
+        if (r.assetmax_vendor_name) amSet.add(r.assetmax_vendor_name);
+        if (r.suggested_assetmax_name) amSet.add(r.suggested_assetmax_name);
+      });
+      if (state.result && state.result.assetmax_sections) {
+        const sec = state.result.assetmax_sections;
+        [...(sec.nonzero || []), ...(sec.zero || [])].forEach((x) => {
+          if (x.vendor_name) amSet.add(x.vendor_name);
+        });
+      }
+      amDatalist.innerHTML = Array.from(amSet).sort().map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+    }
+
+    const baseRows = rowsAll.filter((r) => r.safexpress_vendor_name);
+    if (!baseRows.length) {
+      if (el("vm-match-summary")) el("vm-match-summary").textContent = "0 matched | 0 needs match";
+      tbody.innerHTML = `<tr><td colspan="7" class="center">Upload files or load session to view vendor name matching.</td></tr>`;
+      return;
+    }
+
+    const isMatchedRow = (r) => Boolean(r.assetmax_vendor_name) && (r.review_state === "Auto-Matched" || r.confidence >= 95);
+    const matchedCount = baseRows.filter(isMatchedRow).length;
+    const needsCount = baseRows.length - matchedCount;
+    if (el("vm-match-summary")) {
+      el("vm-match-summary").textContent = `${matchedCount} matched | ${needsCount} needs match`;
+    }
+
+    const q = state.vmMatchSearch.trim().toLowerCase();
+    const filtered = baseRows.filter((r) => {
+      const matched = isMatchedRow(r);
+      if (state.vmMatchFilter === "MATCHED" && !matched) return false;
+      if (state.vmMatchFilter === "NEEDS_MATCH" && matched) return false;
+      if (!q) return true;
+      return [r.vendor_number, r.safexpress_vendor_name, r.assetmax_vendor_name, r.suggested_assetmax_name, r.review_state]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="center">No matching vendors found for this filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((r, idx) => {
+        const amName = r.assetmax_vendor_name || r.suggested_assetmax_name || "—";
+        const matched = isMatchedRow(r);
+        const confCls = r.confidence >= 95 ? "conf-high" : r.confidence >= 80 ? "conf-mid" : "conf-low";
+        const statusCls = matched ? "badge-matched" : r.suggested_assetmax_name ? "badge-mismatch" : "badge-missing-am";
+        const btnLabel = matched ? "Edit Match" : "Match Name";
+        return `
+          <tr>
+            <td class="center">${idx + 1}</td>
+            <td>${escapeHtml(r.vendor_number || "—")}</td>
+            <td>${vendorLinkHtml(r.safexpress_vendor_name, r.record_key)}</td>
+            <td>${vendorLinkHtml(amName, r.record_key)}${!r.assetmax_vendor_name && r.suggested_assetmax_name ? ' <span class="hint">(Suggested)</span>' : ""}</td>
+            <td class="center"><span class="conf-badge ${confCls}">${r.confidence}%</span></td>
+            <td class="center"><span class="badge ${statusCls}">${escapeHtml(r.review_state || "Unmatched")}</span></td>
+            <td class="center" style="white-space:nowrap;">
+              <button class="btn btn-secondary btn-vm-pick" data-sx="${escapeHtml(r.safexpress_vendor_name)}" data-am="${escapeHtml(r.assetmax_vendor_name || r.suggested_assetmax_name || "")}" type="button" style="padding:4px 9px;font-size:11.5px;">${btnLabel}</button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    tbody.querySelectorAll(".btn-vm-pick").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (el("vm-sx-input")) el("vm-sx-input").value = btn.dataset.sx || "";
+        if (el("vm-am-input")) {
+          el("vm-am-input").value = btn.dataset.am || "";
+          el("vm-am-input").focus();
+        }
+      });
+    });
+  };
+
+  if (el("vm-save-match-btn")) {
+    el("vm-save-match-btn").addEventListener("click", async () => {
+      const sxName = (el("vm-sx-input")?.value || "").trim();
+      const amName = (el("vm-am-input")?.value || "").trim();
+      const statusEl = el("vm-save-status");
+      const btn = el("vm-save-match-btn");
+      if (!sxName || !amName) {
+        showError("Please enter or select both SafeXpress Vendor Name and Assetmax Vendor Name.");
+        return;
+      }
+      showError("");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      if (statusEl) {
+        statusEl.style.color = "#475569";
+        statusEl.textContent = "Saving match...";
+      }
+      try {
+        const res = await fetch("/api/review/decision", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "APPROVED",
+            safexpress_vendor_name: sxName,
+            assetmax_vendor_name: amName,
+            confidence: 100,
+            note: "Manual name match saved in Vendor Master Management",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to save name match.");
+        if (data.rows) displayResults(data);
+        else if (data.audit) renderAudit(data.audit);
+        if (el("vm-sx-input")) el("vm-sx-input").value = "";
+        if (el("vm-am-input")) el("vm-am-input").value = "";
+        if (statusEl) {
+          statusEl.style.color = "#166534";
+          statusEl.textContent = `Saved: ${sxName} ↔ ${amName}`;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = "";
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Name Match";
+      }
+    });
+  }
+
+  if (el("vm-match-search")) {
+    el("vm-match-search").addEventListener("input", (e) => {
+      state.vmMatchSearch = e.target.value;
+      renderMasterNameMatching();
+    });
+  }
+
+  if (el("vm-match-pills")) {
+    el("vm-match-pills").querySelectorAll(".pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        el("vm-match-pills").querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        state.vmMatchFilter = pill.dataset.vmfilter || "ALL";
+        renderMasterNameMatching();
+      });
+    });
+  }
+
+  const statusClasses = (status) => {
+    switch (status) {
+      case "Matched":
+        return { row: "row-matched", badge: "badge-matched" };
+      case "Amount Mismatch":
+        return { row: "row-mismatch", badge: "badge-mismatch" };
+      case "Missing in SafeXpress":
+        return { row: "row-missing-sx", badge: "badge-missing-sx" };
+      case "Missing in Assetmax":
+        return { row: "row-missing-am", badge: "badge-missing-am" };
+      default:
+        return { row: "", badge: "" };
+    }
+  };
+
+  const isVendorInSafexpressOracle = (name) => {
+    if (!state.result || !state.result.rows) return true;
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const target = norm(name);
+    if (!target) return false;
+    return state.result.rows.some((r) => {
+      if (!r.safexpress_vendor_name) return false;
+      const sx = norm(r.safexpress_vendor_name);
+      const am = norm(r.assetmax_vendor_name);
+      const core = norm(r.core_identity);
+      return sx === target || (am && am === target) || (core && core === target);
+    });
+  };
+
+  const renderComparisonTable = () => {
+    if (!state.result) return;
+    const q = state.search.trim().toLowerCase();
+
+    const filtered = state.result.rows.filter((r) => {
+      if (state.filter === "SFX_UPLOADED" && !String(r.safexpress_vendor_name || "").trim()) return false;
+      if (state.filter === "MANUAL" && !r.manually_updated) return false;
+      if (state.filter !== "ALL" && state.filter !== "MANUAL" && state.filter !== "SFX_UPLOADED" && r.remarks !== state.filter) {
+        return false;
+      }
+      if (!q) return true;
+      return [
+        r.vendor_number,
+        r.safexpress_vendor_name,
+        r.assetmax_vendor_name,
+        r.remarks,
+        r.remarks1,
+        r.match_status,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+
+    filtered.sort((a, b) => {
+      const k = state.sortKey;
+      let va = a[k] ?? "";
+      let vb = b[k] ?? "";
+      if (typeof va === "number" && typeof vb === "number") {
+        return state.sortAsc ? va - vb : vb - va;
+      }
+      const sa = String(va).toLowerCase();
+      const sb = String(vb).toLowerCase();
+      return sa < sb ? (state.sortAsc ? -1 : 1) : sa > sb ? (state.sortAsc ? 1 : -1) : 0;
+    });
+
+    const sumSfx = filtered.reduce((acc, r) => acc + (r.safexpress_amount ?? 0), 0);
+    const sumAm = filtered.reduce((acc, r) => acc + (r.assetmax_amount ?? 0), 0);
+    const sumDiff = sumSfx - sumAm;
+    const uniqueSfxVendors = new Set(
+      filtered
+        .map((r) => String(r.safexpress_vendor_name || "").trim().toLowerCase())
+        .filter(Boolean)
+    ).size;
+    if (el("tot-sfx-vendors")) el("tot-sfx-vendors").textContent = `${uniqueSfxVendors}`;
+    if (el("tot-sfx")) el("tot-sfx").textContent = `₹${fmtAmount(sumSfx)}`;
+    if (el("tot-amwpl")) el("tot-amwpl").textContent = `₹${fmtAmount(sumAm)}`;
+    if (el("tot-diff")) el("tot-diff").textContent = `₹${fmtAmount(sumDiff)}`;
+
+    el("visible-count").textContent = `Showing ${filtered.length} of ${state.result.rows.length} records`;
+    const tbody = el("results-tbody");
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="center">No matching records found.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((r) => {
+        const cls = statusClasses(r.match_status);
+        const vName = r.safexpress_vendor_name || r.assetmax_vendor_name || "—";
+        const remarks = r.remarks || r.match_status || "—";
+        const remarks1 = r.remarks1 || (r.review_reasons || []).join("; ") || "—";
+        const manualBadge = r.manually_updated
+          ? `<span class="manual-badge">Manually Updated</span>`
+          : "";
+        const diffCls = r.difference !== null && Math.abs(r.difference) > 0.005 ? "diff-nonzero" : "";
+        const billLink = r.bill_url
+          ? ` <a href="${escapeHtml(r.bill_url)}" target="_blank" class="badge badge-matched" style="text-decoration:none;margin-left:4px;">Bill: ${escapeHtml(r.bill_filename || "View")}</a>`
+          : "";
+        return `
+          <tr class="${cls.row}">
+            <td>${escapeHtml(r.vendor_number || "—")}</td>
+            <td>${vendorLinkHtml(vName, r.record_key)}${manualBadge}</td>
+            <td class="right">${fmtAmount(r.safexpress_amount)}</td>
+            <td class="right">${fmtAmount(r.assetmax_amount)}</td>
+            <td class="right ${diffCls}">${fmtAmount(r.difference)}</td>
+            <td class="center"><span class="badge ${cls.badge}">${escapeHtml(remarks)}</span></td>
+            <td><span class="notes-text">${escapeHtml(remarks1)}</span>${billLink}</td>
+            <td class="center"><button class="btn btn-secondary btn-manual-update" data-key="${escapeHtml(r.record_key)}" type="button" style="padding:4px 9px;font-size:11.5px;white-space:nowrap;">Manual Update</button></td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    tbody.querySelectorAll(".btn-manual-update").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const row = state.result.rows.find((x) => x.record_key === btn.dataset.key);
+        if (row) openManualUpdateModal(row);
+      });
+    });
+  };
+
+  let _editingRow = null;
+
+  const recalcModalDiff = () => {
+    const sfxRaw = el("mu-sfx").value;
+    const amRaw = el("mu-amwpl").value;
+    const sfx = sfxRaw === "" ? null : Number(sfxRaw);
+    const am = amRaw === "" ? null : Number(amRaw);
+    let diff = null;
+    if (sfx !== null && am !== null) diff = sfx - am;
+    else if (sfx !== null) diff = sfx;
+    else if (am !== null) diff = -am;
+    el("mu-diff").value = diff === null ? "—" : fmtAmount(diff);
+  };
+
+  const openManualUpdateModal = (row) => {
+    _editingRow = row;
+    el("mu-vno").value = row.vendor_number || "";
+    el("mu-vname").value = row.safexpress_vendor_name || row.assetmax_vendor_name || "";
+    el("mu-sfx").value = row.safexpress_amount !== null && row.safexpress_amount !== undefined ? row.safexpress_amount : "";
+    el("mu-amwpl").value = row.assetmax_amount !== null && row.assetmax_amount !== undefined ? row.assetmax_amount : "";
+    el("mu-remarks").value = row.remarks || "Disputed";
+    el("mu-remarks1").value = row.remarks1 || "";
+    if (el("mu-bill-file")) el("mu-bill-file").value = "";
+    if (el("mu-bill-existing")) {
+      el("mu-bill-existing").innerHTML = row.bill_url
+        ? `Attached: <a href="${escapeHtml(row.bill_url)}" target="_blank">${escapeHtml(row.bill_filename || "View Bill")}</a>`
+        : "No bill attached yet.";
+    }
+    recalcModalDiff();
+    el("manual-update-modal").classList.remove("hidden");
+  };
+
+  const closeManualUpdateModal = () => {
+    _editingRow = null;
+    el("manual-update-modal").classList.add("hidden");
+  };
+
+  el("mu-sfx").addEventListener("input", recalcModalDiff);
+  el("mu-amwpl").addEventListener("input", recalcModalDiff);
+  el("mu-close").addEventListener("click", closeManualUpdateModal);
+  el("mu-cancel").addEventListener("click", closeManualUpdateModal);
+
+  el("mu-save").addEventListener("click", async () => {
+    if (!_editingRow) return;
+    if (!window.confirm("Confirm saving this manual update? Original uploaded files remain untouched and this change will be logged in the Audit Trail.")) {
+      return;
+    }
+    const sfxRaw = el("mu-sfx").value;
+    const amRaw = el("mu-amwpl").value;
+    const sfxVal = sfxRaw === "" ? null : Number(sfxRaw);
+    const amVal = amRaw === "" ? null : Number(amRaw);
+    let diffVal = null;
+    if (sfxVal !== null && amVal !== null) diffVal = Number((sfxVal - amVal).toFixed(2));
+    else if (sfxVal !== null) diffVal = Number(sfxVal.toFixed(2));
+    else if (amVal !== null) diffVal = Number((-amVal).toFixed(2));
+
+    const oldValues = {
+      vendor_number: _editingRow.vendor_number || "",
+      vendor_name: _editingRow.safexpress_vendor_name || _editingRow.assetmax_vendor_name || "",
+      sfx_balance: _editingRow.safexpress_amount,
+      amwpl_balance: _editingRow.assetmax_amount,
+      difference: _editingRow.difference,
+      remarks: _editingRow.remarks || "",
+      remarks1: _editingRow.remarks1 || "",
+    };
+
+    const newPayload = {
+      record_key: _editingRow.record_key,
+      vendor_number: el("mu-vno").value.trim(),
+      vendor_name: el("mu-vname").value.trim(),
+      sfx_balance: sfxVal,
+      amwpl_balance: amVal,
+      difference: diffVal,
+      remarks: el("mu-remarks").value,
+      remarks1: el("mu-remarks1").value.trim(),
+      updated_by: el("mu-user").value.trim() || "Finance User",
+      old_values: oldValues,
+    };
+
+    const hasFieldChanges = [
+      "vendor_number",
+      "vendor_name",
+      "sfx_balance",
+      "amwpl_balance",
+      "difference",
+      "remarks",
+      "remarks1",
+    ].some((k) => oldValues[k] !== newPayload[k]);
+
+    const billInput = el("mu-bill-file");
+    const hasBill = billInput && billInput.files && billInput.files.length > 0;
+
+    try {
+      let latestData = null;
+      if (hasFieldChanges) {
+        const res = await fetch("/api/reconciliation/manual-update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(newPayload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Manual update failed.");
+        latestData = data;
+      }
+
+      if (hasBill) {
+        const bfd = new FormData();
+        bfd.append("record_key", _editingRow.record_key);
+        bfd.append("vendor_name", newPayload.vendor_name || oldValues.vendor_name);
+        bfd.append("file", billInput.files[0]);
+        const bRes = await fetch("/api/reconciliation/upload-bill", { method: "POST", body: bfd });
+        const bData = await bRes.json();
+        if (!bRes.ok) throw new Error(bData.detail || "Bill upload failed.");
+        latestData = bData;
+      }
+
+      if (!hasFieldChanges && !hasBill) {
+        throw new Error("No changes or bill file selected.");
+      }
+
+      closeManualUpdateModal();
+      if (latestData && latestData.rows) displayResults(latestData);
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  const renderAssetmaxSections = (sec) => {
+    if (!sec) return;
+    const nzMeta = el("nz-section-meta");
+    if (nzMeta) nzMeta.textContent = `${sec.non_zero_count} vendor(s) | Total: ₹${fmtAmount(sec.non_zero_total)}`;
+
+    const nzTbody = el("amwpl-nonzero-tbody");
+    if (nzTbody) {
+      nzTbody.innerHTML = (sec.non_zero || []).length
+        ? sec.non_zero
+            .map(
+              (r) => `
+            <tr>
+              <td class="center">${r.serial_number}</td>
+              <td>${escapeHtml(r.vendor_name)}</td>
+              <td></td>
+              <td class="right">${fmtAmount(r.amount)}</td>
+            </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="4" class="center">No non-zero closing balance records.</td></tr>`;
+    }
+  };
+
+  const renderApproxMatchedSection = (rows) => {
+    const zMeta = el("z-section-meta");
+    const zTbody = el("amwpl-zero-tbody");
+    if (!zTbody) return;
+
+    const matchedOrApprox = (rows || []).filter(
+      (r) =>
+        r.safexpress_amount !== null &&
+        r.safexpress_amount !== undefined &&
+        r.assetmax_amount !== null &&
+        r.assetmax_amount !== undefined &&
+        r.difference !== null &&
+        r.difference !== undefined &&
+        Math.abs(Number(r.difference)) <= 50
+    );
+
+    const sumSfx = matchedOrApprox.reduce((acc, r) => acc + Number(r.safexpress_amount || 0), 0);
+    const sumAm = matchedOrApprox.reduce((acc, r) => acc + Number(r.assetmax_amount || 0), 0);
+    const netDiff = sumSfx - sumAm;
+
+    if (zMeta) {
+      zMeta.textContent = `${matchedOrApprox.length} vendor(s) | SFX: ₹${fmtAmount(sumSfx)} | AMWPL: ₹${fmtAmount(sumAm)} | Diff: ₹${fmtAmount(netDiff)}`;
+    }
+
+    zTbody.innerHTML = matchedOrApprox.length
+      ? matchedOrApprox
+          .map((r, idx) => {
+            const d = Number(r.difference);
+            const isExact = Math.abs(d) <= 0.005;
+            const badge = isExact
+              ? `<span class="badge badge-matched">Exact Match</span>`
+              : `<span class="badge badge-mismatch">Approx (±50)</span>`;
+            const vName = r.safexpress_vendor_name || r.assetmax_vendor_name || "—";
+            return `
+              <tr>
+                <td class="center">${idx + 1}</td>
+                <td>${escapeHtml(vName)}</td>
+                <td class="right">${fmtAmount(r.safexpress_amount)}</td>
+                <td class="right">${fmtAmount(r.assetmax_amount)}</td>
+                <td class="right ${isExact ? "" : "diff-nonzero"}">${fmtAmount(d)}</td>
+                <td class="center">${badge}</td>
+              </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="6" class="center">No exact or approximate (±50) matches found.</td></tr>`;
+  };
+
+  const buildSafexpressScopedResult = (data) => {
+    const sxRows = (data.rows || [])
+      .filter((r) => String(r.safexpress_vendor_name || "").trim() !== "")
+      .map((r, idx) => ({ ...r, serial_no: idx + 1 }));
+    const byStatus = {};
+    const statusCats = ["Matched", "Amount Mismatch", "Missing in SafeXpress", "Missing in Assetmax"];
+    statusCats.forEach((c) => {
+      byStatus[c] = { count: 0, safexpress_total: 0, assetmax_total: 0 };
+    });
+    let sfxTot = 0;
+    let amTot = 0;
+    const sfxSet = new Set();
+    const amSet = new Set();
+    sxRows.forEach((r) => {
+      const st = r.match_status || "Matched";
+      if (!byStatus[st]) byStatus[st] = { count: 0, safexpress_total: 0, assetmax_total: 0 };
+      byStatus[st].count += 1;
+      byStatus[st].safexpress_total += Number(r.safexpress_amount || 0);
+      byStatus[st].assetmax_total += Number(r.assetmax_amount || 0);
+      sfxTot += Number(r.safexpress_amount || 0);
+      amTot += Number(r.assetmax_amount || 0);
+      if (r.safexpress_vendor_name) sfxSet.add(r.safexpress_vendor_name.trim().toLowerCase());
+      if (r.assetmax_vendor_name) amSet.add(r.assetmax_vendor_name.trim().toLowerCase());
+    });
+    const baseSum = data.summary || {};
+    return {
+      ...data,
+      rows: sxRows,
+      summary: {
+        ...baseSum,
+        total_rows: sxRows.length,
+        safexpress_vendor_count: sfxSet.size,
+        assetmax_vendor_count: amSet.size,
+        safexpress_total_amount: Math.round(sfxTot * 100) / 100,
+        assetmax_total_amount: Math.round(amTot * 100) / 100,
+        net_difference: Math.round((sfxTot - amTot) * 100) / 100,
+        matched_count: byStatus["Matched"].count,
+        mismatch_count: byStatus["Amount Mismatch"].count,
+        missing_in_assetmax_count: byStatus["Missing in Assetmax"].count,
+        missing_in_safexpress_count: 0,
+        by_status: byStatus,
+      },
+    };
+  };
+
+  const renderCreditorsReport = (data) => {
+    const sxOnly = Boolean(el("creditors-sx-only")?.checked);
+    const scoped = sxOnly ? buildSafexpressScopedResult(data) : data;
+    const s = scoped.summary || {};
+    const by = s.by_status || {};
+    const scopeMeta = el("creditors-scope-meta");
+    if (scopeMeta) {
+      scopeMeta.textContent = sxOnly
+        ? `Scoped to SafeXpress Oracle Data: ${s.safexpress_vendor_count || s.total_rows || 0} SafeXpress vendor(s)`
+        : `Tally Grand Total Validation & Company-wise Totals (${s.total_rows || 0} total rows)`;
+    }
+    const tbody = el("creditors-summary-tbody");
+    if (tbody) {
+      const cats = sxOnly
+        ? ["Matched", "Amount Mismatch", "Missing in Assetmax"]
+        : ["Matched", "Amount Mismatch", "Missing in SafeXpress", "Missing in Assetmax"];
+      tbody.innerHTML =
+        cats
+          .map((cat, idx) => {
+            const info = by[cat] || { count: 0, safexpress_total: 0, assetmax_total: 0 };
+            const diff = (info.safexpress_total || 0) - (info.assetmax_total || 0);
+            return `
+              <tr>
+                <td class="center">${idx + 1}</td>
+                <td><strong>${escapeHtml(cat)}</strong></td>
+                <td class="center">${info.count}</td>
+                <td class="right">${fmtAmount(info.safexpress_total)}</td>
+                <td class="right">${fmtAmount(info.assetmax_total)}</td>
+                <td class="right">${fmtAmount(diff)}</td>
+              </tr>`;
+          })
+          .join("") +
+        `<tr style="background:#f1f5f9;font-weight:700;">
+          <td class="center">—</td>
+          <td>Grand Total</td>
+          <td class="center">${s.total_rows || 0}</td>
+          <td class="right">${fmtAmount(s.safexpress_total_amount)}</td>
+          <td class="right">${fmtAmount(s.assetmax_total_amount)}</td>
+          <td class="right">${fmtAmount(s.net_difference)}</td>
+        </tr>`;
+    }
+
+    const filterByAmountMode = (amt, mode) => {
+      const val = Number(amt || 0);
+      if (mode === "gt50") return val > 50 || val < -50;
+      if (mode === "within50") return val >= -50 && val <= 50;
+      if (mode === "nonzero") return Math.abs(val) > 0.005;
+      return true;
+    };
+
+    const sxFilterMode = el("unmatched-sx-filter") ? el("unmatched-sx-filter").value : "all";
+    const sxUnmatchedAll = (data.rows || []).filter((r) => r.match_status === "Missing in Assetmax");
+    const sxUnmatched = sxUnmatchedAll.filter((r) => filterByAmountMode(r.safexpress_amount, sxFilterMode));
+    const sxMeta = el("unmatched-sx-meta");
+    if (sxMeta) {
+      const sxSum = sxUnmatched.reduce((acc, r) => acc + Number(r.safexpress_amount || 0), 0);
+      sxMeta.textContent = `${sxUnmatched.length} of ${sxUnmatchedAll.length} vendor(s) | Total: ₹${fmtAmount(sxSum)}`;
+    }
+    const sxTbody = el("unmatched-sx-tbody");
+    if (sxTbody) {
+      sxTbody.innerHTML = sxUnmatched.length
+        ? sxUnmatched
+            .map(
+              (r, idx) => `
+            <tr>
+              <td class="center">${idx + 1}</td>
+              <td>${escapeHtml(r.vendor_number || "—")}</td>
+              <td>${escapeHtml(r.safexpress_vendor_name || "—")}</td>
+              <td class="right">${fmtAmount(r.safexpress_amount)}</td>
+            </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="4" class="center">No unmatched SafeXpress records for selected filter.</td></tr>`;
+    }
+
+    const amFilterMode = el("unmatched-am-filter") ? el("unmatched-am-filter").value : "all";
+    const amUnmatchedAll = (data.rows || []).filter((r) => r.match_status === "Missing in SafeXpress");
+    const amUnmatched = amUnmatchedAll.filter((r) => filterByAmountMode(r.assetmax_amount, amFilterMode));
+    const amMeta = el("unmatched-am-meta");
+    if (amMeta) {
+      const amSum = amUnmatched.reduce((acc, r) => acc + Number(r.assetmax_amount || 0), 0);
+      amMeta.textContent = `${amUnmatched.length} of ${amUnmatchedAll.length} vendor(s) | Total: ₹${fmtAmount(amSum)}`;
+    }
+    const amTbody = el("unmatched-am-tbody");
+    if (amTbody) {
+      amTbody.innerHTML = amUnmatched.length
+        ? amUnmatched
+            .map(
+              (r, idx) => `
+            <tr>
+              <td class="center">${idx + 1}</td>
+              <td>${escapeHtml(r.assetmax_vendor_name || "—")}</td>
+              <td class="right">${fmtAmount(r.assetmax_amount)}</td>
+            </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="3" class="center">No unmatched Assetmax records for selected filter.</td></tr>`;
+    }
+  };
+
+  if (el("unmatched-sx-filter")) {
+    el("unmatched-sx-filter").addEventListener("change", () => {
+      if (state.result) renderCreditorsReport(state.result);
+    });
+  }
+  if (el("unmatched-am-filter")) {
+    el("unmatched-am-filter").addEventListener("change", () => {
+      if (state.result) renderCreditorsReport(state.result);
+    });
+  }
+  if (el("creditors-sx-only")) {
+    el("creditors-sx-only").addEventListener("change", () => {
+      if (state.result) renderCreditorsReport(state.result);
+    });
+  }
+
+  const renderAssumptions = (data) => {
+    const container = el("assumptions-list");
+    if (!container) return;
+    const meta = data.source_meta || {};
+    const sx = meta.safexpress || {};
+    const am = meta.assetmax || {};
+    const sxMap = sx.mapping || {};
+    const amMap = am.mapping || {};
+
+    const extraNotes = (data.assumptions || []).filter(
+      (a) => a.startsWith("Excluded") || a.startsWith("Skipped")
+    );
+
+    container.innerHTML = `
+      <div class="assumptions-grid">
+        <div class="assumption-box" style="border-top:3px solid #2563eb;">
+          <div class="assumption-box-head">
+            <span><span class="dot dot-sx"></span> SafeXpress (Oracle)</span>
+            <span class="badge badge-missing-am">${escapeHtml(sx.filename || "—")} ${sx.sheet_name ? `(${escapeHtml(sx.sheet_name)})` : ""}</span>
+          </div>
+          <div class="assumption-kv"><span>VENDOR NUMBER</span><strong>${escapeHtml(sxMap.vendor_number || "Not mapped")}</strong></div>
+          <div class="assumption-kv"><span>VENDOR_NAME</span><strong>${escapeHtml(sxMap.vendor_name || "—")}</strong></div>
+          <div class="assumption-kv"><span>BALANCE AMOUNT</span><strong>${escapeHtml(sxMap.total_amount || "—")}</strong></div>
+        </div>
+
+        <div class="assumption-box" style="border-top:3px solid #eab308;">
+          <div class="assumption-box-head">
+            <span><span class="dot dot-am"></span> Assetmax (Tally)</span>
+            <span class="badge badge-mismatch">${escapeHtml(am.filename || "—")} ${am.sheet_name ? `(${escapeHtml(am.sheet_name)})` : ""}</span>
+          </div>
+          <div class="assumption-kv"><span>VENDOR NUMBER</span><strong>${escapeHtml(amMap.vendor_number || "Not available")}</strong></div>
+          <div class="assumption-kv"><span>VENDOR_NAME</span><strong>${escapeHtml(amMap.vendor_name || "—")}</strong></div>
+          <div class="assumption-kv"><span>Closing Balance</span><strong>${escapeHtml(amMap.total_amount || "—")}</strong></div>
+        </div>
+      </div>
+
+      <div class="assumption-rules">
+        <div class="rule-pill-card" style="border-left-color:#16a34a;">
+          <strong>AI Matching Thresholds</strong><br/>
+          <span class="badge badge-matched">95–100%</span> Auto-Matched &nbsp;
+          <span class="badge badge-mismatch">80–94%</span> Pending Approval &nbsp;
+          <span class="badge badge-missing-sx">&lt;80%</span> Manual
+        </div>
+        <div class="rule-pill-card" style="border-left-color:#2563eb;">
+          <strong>Configured Report Headings</strong><br/>
+          Always outputs <strong>SafeXpress</strong> (left) &amp; <strong>Assetmax</strong> (right), ignoring printed Tally company headers.
+        </div>
+        <div class="rule-pill-card" style="border-left-color:#0f172a;">
+          <strong>Closing Balance &amp; Sign Rule</strong><br/>
+          Excludes Opening/Debit/Credit columns. Tally <strong>Cr</strong> treated as negative (<strong>−</strong>) and <strong>Dr</strong> as positive (<strong>+</strong>).
+        </div>
+      </div>
+      ${
+        extraNotes.length
+          ? `<div style="margin-top:10px;font-size:12px;color:#475569;background:#f8fafc;padding:8px 12px;border-radius:6px;border:1px solid var(--border);">${extraNotes.map(escapeHtml).join("<br/>")}</div>`
+          : ""
+      }
+    `;
+  };
+
+  const displayResults = (data) => {
+    state.result = data;
+    renderDashboard(data);
+    renderAssumptions(data);
+    renderReviewTable();
+    renderComparisonTable();
+    renderCreditorsReport(data);
+    renderApproxMatchedSection(data.rows || []);
+    if (data.assetmax_sections) renderAssetmaxSections(data.assetmax_sections);
+    if (data.audit) renderAudit(data.audit);
+    renderMasterNameMatching(data.audit?.safexpress_vendor_master || []);
+    el("btn-export").disabled = false;
+    if (el("btn-save-report")) el("btn-save-report").disabled = false;
+    if (el("btn-save-report-panel")) el("btn-save-report-panel").disabled = false;
+    const modExport = el("btn-export-module");
+    if (modExport) modExport.disabled = false;
+  };
+
+  const renderSavedReports = (reports) => {
+    const tbody = el("saved-reports-tbody");
+    if (!tbody) return;
+    if (!reports || !reports.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="center">No reports saved for this filter.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = reports
+      .map(
+        (r, idx) => `
+        <tr>
+          <td class="center">${idx + 1}</td>
+          <td>${escapeHtml(r.report_date)}</td>
+          <td>${escapeHtml(r.report_month)}</td>
+          <td>${escapeHtml(r.title)}</td>
+          <td class="center">${r.total_rows}</td>
+          <td class="right">${fmtAmount(r.safexpress_total_amount)}</td>
+          <td class="right">${fmtAmount(r.assetmax_total_amount)}</td>
+          <td class="right">${fmtAmount(r.net_difference)}</td>
+          <td class="center" style="white-space:nowrap;">
+            <button class="btn btn-primary btn-load-report" data-id="${escapeHtml(r.report_id)}" type="button" style="padding:4px 9px;font-size:11.5px;">Load</button>
+            <a class="btn btn-secondary" href="/api/reports/${encodeURIComponent(r.report_id)}/excel" style="text-decoration:none;padding:4px 9px;font-size:11.5px;">Excel</a>
+            <button class="btn btn-danger btn-del-report" data-id="${escapeHtml(r.report_id)}" type="button" style="padding:4px 9px;font-size:11.5px;">Delete</button>
+          </td>
+        </tr>`
+      )
+      .join("");
+
+    tbody.querySelectorAll(".btn-load-report").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const res = await fetch(`/api/reports/${encodeURIComponent(btn.dataset.id)}`);
+          if (!res.ok) throw new Error("Failed to load saved report.");
+          const data = await res.json();
+          displayResults(data);
+          switchView("dashboard");
+        } catch (err) {
+          showError(err.message);
+        }
+      });
+    });
+
+    tbody.querySelectorAll(".btn-del-report").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!window.confirm("Delete this saved report?")) return;
+        try {
+          const res = await fetch(`/api/reports/${encodeURIComponent(btn.dataset.id)}`, {
+            method: "DELETE",
+          });
+          if (!res.ok) throw new Error("Failed to delete report.");
+          const data = await res.json();
+          renderSavedReports(data.reports);
+        } catch (err) {
+          showError(err.message);
+        }
+      });
+    });
+  };
+
+  const fetchSavedReports = async () => {
+    try {
+      const m = el("filter-report-month") ? el("filter-report-month").value : "";
+      const d = el("filter-report-date") ? el("filter-report-date").value : "";
+      const params = new URLSearchParams();
+      if (m) params.set("month", m);
+      if (d) params.set("date", d);
+      const res = await fetch(`/api/reports?${params.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        renderSavedReports(data.reports);
+      }
+    } catch (_) {}
+  };
+
+  const saveCurrentReport = async () => {
+    if (!state.result) return;
+    const rDate =
+      (el("save-report-date") && el("save-report-date").value) ||
+      (el("reporting-date") && el("reporting-date").value) ||
+      new Date().toISOString().slice(0, 10);
+    const title = (el("save-report-title") && el("save-report-title").value.trim()) || "";
+    try {
+      const res = await fetch("/api/reports/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          report_date: rDate,
+          title,
+          payload: state.result,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Failed to save report.");
+      renderSavedReports(data.reports);
+      if (el("save-report-title")) el("save-report-title").value = "";
+      switchView("reports");
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+
+  if (el("btn-save-report")) el("btn-save-report").addEventListener("click", saveCurrentReport);
+  if (el("btn-save-report-panel")) el("btn-save-report-panel").addEventListener("click", saveCurrentReport);
+  if (el("filter-report-month")) el("filter-report-month").addEventListener("change", fetchSavedReports);
+  if (el("filter-report-date")) el("filter-report-date").addEventListener("change", fetchSavedReports);
+  if (el("btn-clear-report-filter")) {
+    el("btn-clear-report-filter").addEventListener("click", () => {
+      if (el("filter-report-month")) el("filter-report-month").value = "";
+      if (el("filter-report-date")) el("filter-report-date").value = "";
+      fetchSavedReports();
+    });
+  }
+
+  if (el("btn-tally-fetch")) {
+    el("btn-tally-fetch").addEventListener("click", async () => {
+      showError("");
+      const btn = el("btn-tally-fetch");
+      const statusEl = el("tally-fetch-status");
+      btn.disabled = true;
+      btn.textContent = "Connecting...";
+      if (statusEl) statusEl.textContent = "Connecting to TallyPrime XML Server...";
+
+      try {
+        const res = await fetch("/api/tally/fetch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tally_url: (el("tally-url") && el("tally-url").value.trim()) || "http://localhost:9000",
+            company_name: (el("tally-company") && el("tally-company").value.trim()) || "",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "TallyPrime fetch failed.");
+
+        state.amLiveFetched = true;
+        state.amFile = null;
+        el("am-dropzone").classList.add("loaded");
+        el("am-file-label").textContent = `${data.filename} (${data.record_count} ledgers fetched live)`;
+        if (statusEl) statusEl.textContent = `Fetched ${data.record_count} Sundry Creditors ledgers from TallyPrime!`;
+
+        const bar = el("am-convert-bar");
+        if (bar) bar.classList.remove("hidden");
+        const sec = data.assetmax_sections || {};
+        if (el("am-convert-status")) {
+          el("am-convert-status").textContent = `Auto-converted ${data.record_count} ledger(s) — Non-Zero: ${sec.non_zero_count ?? 0}, Zero: ${sec.zero_count ?? 0}`;
+        }
+        if (sec.non_zero) renderAssetmaxSections(sec);
+        updateReconcileButton();
+      } catch (err) {
+        if (statusEl) statusEl.textContent = "";
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Fetch from TallyPrime";
+      }
+    });
+  }
+
+  el("btn-reconcile").addEventListener("click", async () => {
+    if (!state.sxFile || (!state.amFile && !state.amLiveFetched)) return;
+    showError("");
+    const btn = el("btn-reconcile");
+    btn.disabled = true;
+    btn.textContent = "Reconciling...";
+    setProgress(15, "Reading SafeXpress & Assetmax files...", true);
+
+    const timer1 = setTimeout(() => setProgress(45, "Extracting Vendor Names & Closing Balances...", true), 180);
+    const timer2 = setTimeout(() => setProgress(75, "Running AI Vendor Matching & Validation...", true), 420);
+
+    try {
+      const fd = new FormData();
+      fd.append("safexpress_file", state.sxFile);
+      if (state.amLiveFetched && !state.amFile) {
+        fd.append("use_tally_live", "true");
+      } else if (state.amFile) {
+        fd.append("assetmax_file", state.amFile);
+      }
+      const vmInput = el("vm-file");
+      if (vmInput && vmInput.files.length > 0) {
+        fd.append("vendor_master_file", vmInput.files[0]);
+      }
+      if (el("sx-sheet").value) fd.append("safexpress_sheet", el("sx-sheet").value);
+      if (el("am-sheet").value) fd.append("assetmax_sheet", el("am-sheet").value);
+      fd.append(
+        "safexpress_mapping",
+        JSON.stringify({
+          vendor_number: el("sx-col-num").value || null,
+          vendor_name: el("sx-col-name").value || null,
+          total_amount: el("sx-col-amt").value || null,
+        })
+      );
+      fd.append(
+        "assetmax_mapping",
+        JSON.stringify({
+          vendor_number: el("am-col-num").value || null,
+          vendor_name: el("am-col-name").value || null,
+          total_amount: el("am-col-amt").value || null,
+        })
+      );
+
+      const res = await fetch("/api/reconcile", { method: "POST", body: fd });
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+      setProgress(92, "Building comparison & KPIs...", true);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Reconciliation failed.");
+      setProgress(100, "Reconciliation Complete!", true);
+      displayResults(data);
+      switchView("dashboard");
+    } catch (err) {
+      clearTimeout(timer1);
+      clearTimeout(timer2);
+      setProgress(0, "Reconciliation failed", false);
+      showError(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Run AI Reconciliation";
+    }
+  });
+
+  el("btn-load-sample").addEventListener("click", async () => {
+    showError("");
+    setProgress(35, "Loading sample SafeXpress & Assetmax data...", true);
+    try {
+      const res = await fetch("/api/sample");
+      setProgress(85, "Running AI Vendor Matching...", true);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Failed to load sample data.");
+      setProgress(100, "Reconciliation Complete!", true);
+      displayResults(data);
+      switchView("dashboard");
+    } catch (err) {
+      setProgress(0, "", false);
+      showError(err.message);
+    }
+  });
+
+  const triggerExport = async (forceSxOnly = false) => {
+    if (!state.result) return;
+    try {
+      const useSxOnly = forceSxOnly || state.filter === "SFX_UPLOADED";
+      const payload = useSxOnly ? buildSafexpressScopedResult(state.result) : state.result;
+      const res = await fetch("/api/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error("Failed to generate Excel export.");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = useSxOnly
+        ? "VMS_SafeXpress_Only_Reconciliation.xlsx"
+        : "VMS_Sundry_Creditors_Reconciliation.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+
+  el("btn-export").addEventListener("click", () => triggerExport(false));
+  const modExportBtn = el("btn-export-module");
+  if (modExportBtn) modExportBtn.addEventListener("click", () => triggerExport(false));
+  const sxOnlyExportBtn = el("btn-export-sx-only");
+  if (sxOnlyExportBtn) sxOnlyExportBtn.addEventListener("click", () => triggerExport(true));
+
+  const triggerPrint = () => window.print();
+  if (el("btn-print")) el("btn-print").addEventListener("click", triggerPrint);
+  if (el("btn-print-module")) el("btn-print-module").addEventListener("click", triggerPrint);
+
+  const resetEmptyUI = () => {
+    state.sxFile = null;
+    state.amFile = null;
+    state.result = null;
+
+    if (el("sx-file")) el("sx-file").value = "";
+    if (el("am-file")) el("am-file").value = "";
+    if (el("sx-dropzone")) el("sx-dropzone").classList.remove("loaded");
+    if (el("am-dropzone")) el("am-dropzone").classList.remove("loaded");
+    if (el("sx-file-label")) el("sx-file-label").textContent = "Drop Book1.xlsx here or browse";
+    if (el("am-file-label")) el("am-file-label").textContent = "Drop VMS19.xlsx here or browse";
+    if (el("sx-mapping-panel")) el("sx-mapping-panel").classList.add("hidden");
+    if (el("am-mapping-panel")) el("am-mapping-panel").classList.add("hidden");
+    if (el("sx-validation")) el("sx-validation").classList.add("hidden");
+    if (el("am-validation")) el("am-validation").classList.add("hidden");
+    if (el("sx-convert-bar")) el("sx-convert-bar").classList.add("hidden");
+    if (el("am-convert-bar")) el("am-convert-bar").classList.add("hidden");
+    setProgress(0, "", false);
+    updateReconcileButton();
+
+    el("dashboard-empty").classList.remove("hidden");
+    el("header-status-pill").textContent = "Awaiting Upload";
+    el("header-status-pill").className = "status-pill status-idle";
+    el("nav-pending-badge").classList.add("hidden");
+    el("btn-export").disabled = true;
+    if (el("btn-save-report")) el("btn-save-report").disabled = true;
+    if (el("btn-save-report-panel")) el("btn-save-report-panel").disabled = true;
+    if (el("btn-export-module")) el("btn-export-module").disabled = true;
+
+    el("kpi-grid").innerHTML = [
+      "Total SafeXpress Vendors",
+      "Total Assetmax Vendors",
+      "AI Matched Vendors",
+      "Pending Verification",
+      "Unmatched Vendors",
+      "SafeXpress Outstanding",
+      "Assetmax Outstanding",
+      "Net Difference",
+    ]
+      .map(
+        (lbl) => `
+        <div class="kpi-card">
+          <div class="kpi-label">${lbl}</div>
+          <div class="kpi-value">0</div>
+          <div class="kpi-sub">Awaiting upload</div>
+        </div>`
+      )
+      .join("");
+
+    el("chart-matching").innerHTML = "";
+    el("chart-financial").innerHTML = "";
+    el("exception-alerts").innerHTML = `<div class="muted-empty">Upload files to run validation checks.</div>`;
+    el("review-tbody").innerHTML = `<tr><td colspan="10" class="center">Upload files to inspect AI match scores.</td></tr>`;
+    el("results-tbody").innerHTML = `<tr><td colspan="8" class="center">Upload files to generate reconciliation table.</td></tr>`;
+    if (el("creditors-summary-tbody")) {
+      el("creditors-summary-tbody").innerHTML = `<tr><td colspan="6" class="center">Run reconciliation to view Sundry Creditors summary.</td></tr>`;
+    }
+    if (el("unmatched-sx-tbody")) el("unmatched-sx-tbody").innerHTML = `<tr><td colspan="4" class="center">No unmatched SafeXpress records.</td></tr>`;
+    if (el("unmatched-am-tbody")) el("unmatched-am-tbody").innerHTML = `<tr><td colspan="3" class="center">No unmatched Assetmax records.</td></tr>`;
+    if (el("amwpl-nonzero-tbody")) el("amwpl-nonzero-tbody").innerHTML = `<tr><td colspan="4" class="center">Upload Assetmax Tally file to classify balances.</td></tr>`;
+    if (el("amwpl-zero-tbody")) el("amwpl-zero-tbody").innerHTML = `<tr><td colspan="6" class="center">No exact or approximate (±50) matches found.</td></tr>`;
+    if (el("tot-sfx")) el("tot-sfx").textContent = "₹0.00";
+    if (el("tot-amwpl")) el("tot-amwpl").textContent = "₹0.00";
+    if (el("tot-diff")) el("tot-diff").textContent = "₹0.00";
+    if (el("visible-count")) el("visible-count").textContent = "Showing 0 records";
+  };
+
+  if (el("btn-clear-session")) {
+    el("btn-clear-session").addEventListener("click", async () => {
+      if (!window.confirm("Clear pre-filled / current reconciliation data and start fresh?")) return;
+      showError("");
+      try {
+        const res = await fetch("/api/session/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Failed to clear session.");
+        resetEmptyUI();
+        switchView("upload");
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+
+  el("search-input").addEventListener("input", (e) => {
+    state.search = e.target.value;
+    renderComparisonTable();
+  });
+
+  const revSearch = el("review-search-input");
+  if (revSearch) {
+    revSearch.addEventListener("input", (e) => {
+      state.reviewSearch = e.target.value;
+      renderReviewTable();
+    });
+  }
+
+  document.querySelectorAll("#filter-pills .pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.filter = btn.dataset.filter;
+      document.querySelectorAll("#filter-pills .pill").forEach((b) =>
+        b.classList.toggle("active", b === btn)
+      );
+      renderComparisonTable();
+    });
+  });
+
+  document.querySelectorAll("#review-filter-pills .pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.reviewFilter = btn.dataset.rfilter;
+      document.querySelectorAll("#review-filter-pills .pill").forEach((b) =>
+        b.classList.toggle("active", b === btn)
+      );
+      renderReviewTable();
+    });
+  });
+
+  document.querySelectorAll("#results-table th.sortable").forEach((th) => {
+    th.addEventListener("click", () => {
+      const key = th.dataset.sort;
+      if (state.sortKey === key) state.sortAsc = !state.sortAsc;
+      else {
+        state.sortKey = key;
+        state.sortAsc = true;
+      }
+      renderComparisonTable();
+    });
+  });
+
+  let _activeLedgerVendor = "";
+  let _activeLedgerData = null;
+
+  const _MONTH_MAP = {
+    JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6,
+    JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12,
+  };
+
+  const parseLedgerDateObj = (dateStr, fallbackText = "") => {
+    const raw = String(dateStr || "").trim();
+    const tryParse = (s) => {
+      if (!s) return null;
+      // YYYY-MM-DD
+      let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) return { y: +m[1], m: +m[2], d: +m[3], iso: s };
+      // YYYYMMDD
+      m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+      if (m) return { y: +m[1], m: +m[2], d: +m[3], iso: `${m[1]}-${m[2]}-${m[3]}` };
+      // DD-MMM-YYYY or D-MMM-YY
+      m = s.match(/^(\d{1,2})[-/\s]([A-Za-z]{3})[-/\s](\d{2,4})$/);
+      if (m && _MONTH_MAP[m[2].toUpperCase()]) {
+        const d = +m[1];
+        const mo = _MONTH_MAP[m[2].toUpperCase()];
+        const yr = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+        return { y: yr, m: mo, d, iso: `${yr}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}` };
+      }
+      // DD/MM/YYYY or DD-MM-YYYY
+      m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+      if (m) {
+        const d = +m[1];
+        const mo = +m[2];
+        const yr = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+        if (mo >= 1 && mo <= 12) {
+          return { y: yr, m: mo, d, iso: `${yr}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}` };
+        }
+      }
+      return null;
+    };
+    const exact = tryParse(raw);
+    if (exact) return exact;
+
+    // Fallback: extract MMM-YY or MMM-YYYY from invoice number (e.g. PP/LKKS/SEP-25)
+    const fb = String(fallbackText || "");
+    const mf = fb.match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[-/\s]?(\d{2,4})\b/i);
+    if (mf) {
+      const mo = _MONTH_MAP[mf[1].toUpperCase()];
+      const yr = mf[2].length === 2 ? 2000 + +mf[2] : +mf[2];
+      return { y: yr, m: mo, d: 1, iso: `${yr}-${String(mo).padStart(2, "0")}-01` };
+    }
+    return null;
+  };
+
+  const getActivePeriodRange = () => {
+    const mode = el("vl-filter-mode") ? el("vl-filter-mode").value : "all";
+    if (mode === "period") {
+      return {
+        mode,
+        fromDate: el("vl-from-date") ? el("vl-from-date").value : "",
+        toDate: el("vl-to-date") ? el("vl-to-date").value : "",
+      };
+    }
+    if (mode === "month") {
+      const mv = el("vl-month") ? el("vl-month").value : "";
+      if (!mv) return { mode, fromDate: "", toDate: "" };
+      const [y, m] = mv.split("-").map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      return {
+        mode,
+        fromDate: `${mv}-01`,
+        toDate: `${mv}-${String(lastDay).padStart(2, "0")}`,
+      };
+    }
+    if (mode === "year") {
+      const yv = el("vl-year") ? el("vl-year").value : "";
+      if (!yv) return { mode, fromDate: "", toDate: "" };
+      if (yv.startsWith("FY:")) {
+        const fy = +yv.slice(3);
+        return { mode, fromDate: `${fy}-04-01`, toDate: `${fy + 1}-03-31` };
+      }
+      if (yv.startsWith("CAL:")) {
+        const cy = +yv.slice(4);
+        return { mode, fromDate: `${cy}-01-01`, toDate: `${cy}-12-31` };
+      }
+    }
+    return { mode: "all", fromDate: "", toDate: "" };
+  };
+
+  const populateYearFilterOptions = (data) => {
+    const sel = el("vl-year");
+    if (!sel) return;
+    const prev = sel.value;
+    const calYears = new Set();
+    const fyYears = new Set();
+    const collect = (dtObj) => {
+      if (!dtObj) return;
+      calYears.add(dtObj.y);
+      fyYears.add(dtObj.m >= 4 ? dtObj.y : dtObj.y - 1);
+    };
+    (data.safexpress_lines || []).forEach((ln) =>
+      collect(parseLedgerDateObj(ln.accounting_date || ln.invoice_date, `${ln.invoice_number || ""} ${ln.description || ""}`))
+    );
+    (data.tally_vouchers || []).forEach((v) => collect(parseLedgerDateObj(v.date, v.particulars || "")));
+
+    const opts = [`<option value="">All Years</option>`];
+    Array.from(fyYears)
+      .sort((a, b) => b - a)
+      .forEach((fy) => opts.push(`<option value="FY:${fy}">FY ${fy}-${String(fy + 1).slice(-2)} (Apr ${fy} – Mar ${fy + 1})</option>`));
+    Array.from(calYears)
+      .sort((a, b) => b - a)
+      .forEach((cy) => opts.push(`<option value="CAL:${cy}">Year ${cy} (Jan – Dec)</option>`));
+    sel.innerHTML = opts.join("");
+    if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+  };
+
+  const renderFilteredVendorLedger = () => {
+    const data = _activeLedgerData;
+    if (!data) return;
+
+    const { mode, fromDate, toDate } = getActivePeriodRange();
+    const search = (el("vl-search") ? el("vl-search").value.trim().toLowerCase() : "");
+
+    const matchesFilter = (dtObj, textBlob) => {
+      if (search && !textBlob.toLowerCase().includes(search)) return false;
+      if (mode !== "all" && (fromDate || toDate)) {
+        if (!dtObj) return false;
+        if (fromDate && dtObj.iso < fromDate) return false;
+        if (toDate && dtObj.iso > toDate) return false;
+      }
+      return true;
+    };
+
+    const allSx = data.safexpress_lines || [];
+    const filtSx = allSx.filter((ln) => {
+      const dtObj = parseLedgerDateObj(ln.accounting_date || ln.invoice_date, `${ln.invoice_number || ""} ${ln.description || ""}`);
+      const blob = `${ln.accounting_date || ""} ${ln.invoice_type || ""} ${ln.invoice_status || ""} ${ln.vendor_site || ""} ${ln.invoice_number || ""} ${ln.description || ""}`;
+      return matchesFilter(dtObj, blob);
+    });
+
+    const sxCount = el("vl-sx-count");
+    if (sxCount) {
+      sxCount.textContent = allSx.length ? `(${filtSx.length} of ${allSx.length} lines)` : "";
+    }
+
+    const sxTbody = el("vl-sx-tbody");
+    sxTbody.innerHTML = filtSx.length
+      ? filtSx
+          .map((ln, i) => {
+            const dt = ln.accounting_date || ln.invoice_date || "—";
+            const typeStatus = [ln.invoice_type, ln.invoice_status].filter(Boolean).join(" / ") || (ln.vendor_number ? `#${ln.vendor_number}` : "—");
+            const drVal = ln.dr_val !== undefined ? ln.dr_val : ln.invoice_amount;
+            const crVal = ln.cr_val !== undefined ? ln.cr_val : ln.applied_amount;
+            return `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td>${escapeHtml(dt)}</td>
+            <td>${escapeHtml(typeStatus)}</td>
+            <td>${escapeHtml(ln.vendor_site || "—")}</td>
+            <td>${escapeHtml(ln.invoice_number || "—")}</td>
+            <td class="right">${fmtAmount(drVal)}</td>
+            <td class="right">${fmtAmount(crVal)}</td>
+            <td class="right"><strong>${fmtAmount(ln.balance_amount)}</strong></td>
+            <td><span class="notes-text">${escapeHtml(ln.description || "—")}</span></td>
+          </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="9" class="center">No SafeXpress records match the selected period/filter.</td></tr>`;
+
+    const allV = data.tally_vouchers || [];
+    const filtV = allV.filter((v) => {
+      const dtObj = parseLedgerDateObj(v.date, v.particulars || "");
+      const blob = `${v.date || ""} ${v.voucher_type || ""} ${v.particulars || ""}`;
+      return matchesFilter(dtObj, blob);
+    });
+
+    const vCount = el("vl-vouchers-count");
+    if (vCount) {
+      vCount.textContent = allV.length ? `(${filtV.length} of ${allV.length} vouchers)` : "";
+    }
+
+    const vWrap = el("vl-vouchers-wrap");
+    const vTbody = el("vl-vouchers-tbody");
+    if (vWrap && vTbody) {
+      vWrap.classList.remove("hidden");
+      if (allV.length) {
+        vTbody.innerHTML = filtV.length
+          ? filtV
+              .map(
+                (v) => `
+          <tr>
+            <td>${escapeHtml(v.date || "—")}</td>
+            <td>${escapeHtml(v.voucher_type || "—")}</td>
+            <td>${escapeHtml(v.particulars || "—")}</td>
+            <td class="right">${fmtAmount(v.debit)}</td>
+            <td class="right">${fmtAmount(v.credit)}</td>
+          </tr>`
+              )
+              .join("")
+          : `<tr><td colspan="5" class="center">No TallyPrime vouchers match the selected period/filter.</td></tr>`;
+      } else if (data.tally_live_error) {
+        vTbody.innerHTML = `<tr><td colspan="5" class="center" style="color:#b91c1c;">TallyPrime connection note: ${escapeHtml(data.tally_live_error)}</td></tr>`;
+      } else {
+        vTbody.innerHTML = `<tr><td colspan="5" class="center">0 vouchers in TallyPrime for this period (balance is Opening / Carry-forward balance).</td></tr>`;
+      }
+    }
+
+    // Filtered Period Match Summary (SafeXpress Ledger vs TallyPrime Vouchers)
+    let sxDr = 0;
+    let sxCr = 0;
+    let sxNet = 0;
+    let hasDrCr = false;
+    filtSx.forEach((ln) => {
+      if (ln.dr_val !== undefined || ln.cr_val !== undefined) {
+        hasDrCr = true;
+        sxDr += Number(ln.dr_val || 0);
+        sxCr += Number(ln.cr_val || 0);
+      } else {
+        sxDr += Number(ln.invoice_amount || 0);
+        sxCr += Number(ln.applied_amount || 0);
+        sxNet += Number(ln.balance_amount || 0);
+      }
+    });
+    if (hasDrCr) sxNet = sxDr - sxCr;
+
+    let tpDr = 0;
+    let tpCr = 0;
+    filtV.forEach((v) => {
+      tpDr += Number(v.debit || 0);
+      tpCr += Number(v.credit || 0);
+    });
+    const tpNet = tpDr - tpCr;
+
+    if (el("vl-f-sx-summary")) {
+      el("vl-f-sx-summary").textContent = `${filtSx.length} lines | Dr ₹${fmtAmount(sxDr)} | Cr ₹${fmtAmount(sxCr)} | Net ₹${fmtAmount(sxNet)}`;
+    }
+    if (el("vl-f-tp-summary")) {
+      el("vl-f-tp-summary").textContent = allV.length
+        ? `${filtV.length} vouchers | Dr ₹${fmtAmount(tpDr)} | Cr ₹${fmtAmount(tpCr)} | Net ₹${fmtAmount(tpNet)}`
+        : data.tally_live_error
+          ? `TallyPrime offline (${data.tally_live_error})`
+          : `0 vouchers (Opening / Carry-forward balance: ₹${fmtAmount(data.assetmax_total || 0)})`;
+    }
+    if (el("vl-f-match-status")) {
+      if (!allV.length) {
+        const amTotal = Number(data.assetmax_total || 0);
+        const diff = sxNet - amTotal;
+        el("vl-f-match-status").innerHTML =
+          Math.abs(diff) < 0.01
+            ? `<span class="badge badge-matched">Matched (₹0.00)</span>`
+            : `<span class="badge badge-disputed">vs AM Closing: Diff ₹${fmtAmount(diff)}</span>`;
+      } else {
+        const pDiff = sxNet - tpNet;
+        el("vl-f-match-status").innerHTML =
+          Math.abs(pDiff) < 0.01
+            ? `<span class="badge badge-matched">Period Matched (₹0.00)</span>`
+            : `<span class="badge badge-disputed">Period Diff: ₹${fmtAmount(pDiff)}</span>`;
+      }
+    }
+
+    // AI Match & Why Difference Analysis
+    const aiBody = el("vl-ai-diff-body");
+    const aiBox = el("vl-ai-diff-box");
+    if (aiBody && aiBox) {
+      const amTotal = Number(data.assetmax_total || 0);
+      const diffVsClosing = sxNet - amTotal;
+      const reasons = [];
+
+      const voidedCount = filtSx.filter((ln) =>
+        `${ln.invoice_status || ""} ${ln.invoice_type || ""}`.toLowerCase().includes("void")
+      ).length;
+      const tdsLines = filtSx.filter((ln) =>
+        `${ln.invoice_type || ""} ${ln.description || ""}`.toLowerCase().includes("tds")
+      );
+      const tdsAmt = tdsLines.reduce((acc, ln) => acc + Number(ln.dr_val || ln.balance_amount || 0), 0);
+
+      if (Math.abs(diffVsClosing) < 0.01 && (!allV.length || Math.abs(sxNet - tpNet) < 0.01)) {
+        aiBox.style.background = "linear-gradient(135deg,#ecfdf5 0%,#dcfce7 100%)";
+        aiBox.style.borderColor = "#86efac";
+        aiBox.style.color = "#14532d";
+        reasons.push("Exact match: SafeXpress Net matches Assetmax Closing Balance (₹0.00 difference).");
+      } else {
+        aiBox.style.background = "linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%)";
+        aiBox.style.borderColor = "#fcd34d";
+        aiBox.style.color = "#78350f";
+
+        if (!allV.length) {
+          reasons.push(
+            `TallyPrime has 0 current-period vouchers for "${data.vendor_name}", meaning the Assetmax balance of ₹${fmtAmount(amTotal)} is an Opening / Carry-forward balance (or booked in another period/ledger).`
+          );
+        } else {
+          // Compare individual amounts between SafeXpress and TallyPrime
+          const tpPool = filtV.map((v) => Math.abs(Number(v.debit || 0) - Number(v.credit || 0)));
+          let matchedAmtCount = 0;
+          filtSx.forEach((ln) => {
+            const amt = Math.abs(Number(ln.dr_val || 0) - Number(ln.cr_val || 0)) || Math.abs(Number(ln.balance_amount || 0));
+            if (amt > 0.01) {
+              const idx = tpPool.findIndex((x) => Math.abs(x - amt) <= 1.0);
+              if (idx >= 0) {
+                matchedAmtCount += 1;
+                tpPool.splice(idx, 1);
+              }
+            }
+          });
+          reasons.push(
+            `Matched ${matchedAmtCount} transaction(s) by amount between SafeXpress (${filtSx.length} lines, Net ₹${fmtAmount(sxNet)}) and TallyPrime (${filtV.length} vouchers, Net ₹${fmtAmount(tpNet)}).`
+          );
+        }
+        if (data.manual_ledger_filename) {
+          reasons.push(
+            `Uploaded ledger "${data.manual_ledger_filename}" shows Net ₹${fmtAmount(sxNet)}, while Assetmax Tally Closing is ₹${fmtAmount(amTotal)} (Diff: ₹${fmtAmount(diffVsClosing)} — likely partial period export or missing prior-period invoices in this file).`
+          );
+        } else {
+          reasons.push(`Net difference of ₹${fmtAmount(diffVsClosing)} between SafeXpress (₹${fmtAmount(sxNet)}) and Assetmax (₹${fmtAmount(amTotal)}).`);
+        }
+      }
+      if (voidedCount > 0) {
+        reasons.push(`Contains ${voidedCount} VOIDED payment line(s) in Oracle (net zero impact after reversal).`);
+      }
+      if (tdsLines.length > 0) {
+        reasons.push(`Includes ${tdsLines.length} TDS line(s) totaling ₹${fmtAmount(tdsAmt)} — verify if TDS is booked in a separate Tally ledger.`);
+      }
+      aiBody.innerHTML = `<ul style="margin:0;padding-left:18px;">${reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>`;
+    }
+  };
+
+  const renderVendorLedgerData = (data) => {
+    _activeLedgerData = data;
+    _activeLedgerVendor = data.vendor_name || "";
+    el("vl-title").textContent = `Vendor Ledger — ${data.vendor_name}${data.vendor_number ? ` (#${data.vendor_number})` : ""}`;
+    el("vl-core").textContent = data.core_identity || data.vendor_name;
+    el("vl-sx-total").textContent = `₹${fmtAmount(data.safexpress_total)}`;
+    el("vl-am-total").textContent = `₹${fmtAmount(data.assetmax_total)}`;
+    el("vl-net-diff").textContent = `₹${fmtAmount(data.net_difference)}`;
+
+    const manBadge = el("vl-manual-badge");
+    if (manBadge) {
+      if (data.manual_ledger_filename) {
+        const upd = data.manual_ledger_updates > 1 ? ` (${data.manual_ledger_updates} updates)` : "";
+        manBadge.textContent = `Saved: ${data.manual_ledger_filename}${upd}`;
+        manBadge.classList.remove("hidden");
+      } else {
+        manBadge.classList.add("hidden");
+      }
+    }
+
+    const dlBtn = el("vl-download-btn");
+    if (dlBtn) {
+      dlBtn.href = `/api/vendor-ledger/download?vendor_name=${encodeURIComponent(data.vendor_name || "")}`;
+    }
+
+    const amTbody = el("vl-am-tbody");
+    amTbody.innerHTML = (data.assetmax_ledgers || []).length
+      ? data.assetmax_ledgers
+          .map(
+            (l, i) => `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td>${escapeHtml(l.vendor_name)}</td>
+            <td class="center"><span class="badge badge-missing-am">${escapeHtml(l.ledger_type)}</span></td>
+            <td class="right"><strong>${fmtAmount(l.closing_balance)}</strong></td>
+          </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="4" class="center">No Assetmax ledgers found for this vendor.</td></tr>`;
+
+    const tStatus = el("vl-tally-status");
+    if (tStatus) {
+      tStatus.textContent = data.tally_live_error
+        ? `(${data.tally_live_error})`
+        : (data.tally_vouchers && data.tally_vouchers.length ? "(Live from TallyPrime)" : "");
+    }
+
+    populateYearFilterOptions(data);
+    renderFilteredVendorLedger();
+  };
+
+  if (el("vl-filter-mode")) {
+    el("vl-filter-mode").addEventListener("change", () => {
+      const m = el("vl-filter-mode").value;
+      el("vl-period-inputs")?.classList.toggle("hidden", m !== "period");
+      el("vl-month-inputs")?.classList.toggle("hidden", m !== "month");
+      el("vl-year-inputs")?.classList.toggle("hidden", m !== "year");
+      renderFilteredVendorLedger();
+    });
+  }
+  if (el("vl-apply-filter")) {
+    el("vl-apply-filter").addEventListener("click", renderFilteredVendorLedger);
+  }
+  if (el("vl-reset-filter")) {
+    el("vl-reset-filter").addEventListener("click", () => {
+      if (el("vl-filter-mode")) el("vl-filter-mode").value = "all";
+      if (el("vl-from-date")) el("vl-from-date").value = "";
+      if (el("vl-to-date")) el("vl-to-date").value = "";
+      if (el("vl-month")) el("vl-month").value = "";
+      if (el("vl-year")) el("vl-year").value = "";
+      if (el("vl-search")) el("vl-search").value = "";
+      el("vl-period-inputs")?.classList.add("hidden");
+      el("vl-month-inputs")?.classList.add("hidden");
+      el("vl-year-inputs")?.classList.add("hidden");
+      renderFilteredVendorLedger();
+    });
+  }
+  if (el("vl-search")) {
+    el("vl-search").addEventListener("input", renderFilteredVendorLedger);
+  }
+  if (el("vl-month")) {
+    el("vl-month").addEventListener("change", renderFilteredVendorLedger);
+  }
+  if (el("vl-year")) {
+    el("vl-year").addEventListener("change", renderFilteredVendorLedger);
+  }
+  if (el("vl-expand-btn")) {
+    el("vl-expand-btn").addEventListener("click", () => {
+      const card = el("vl-modal-card");
+      if (!card) return;
+      const isFull = card.dataset.fullscreen === "1";
+      if (isFull) {
+        card.style.width = "96vw";
+        card.style.maxWidth = "1380px";
+        card.style.height = "92vh";
+        card.style.maxHeight = "92vh";
+        card.style.borderRadius = "";
+        card.dataset.fullscreen = "0";
+        el("vl-expand-btn").textContent = "Full Screen";
+      } else {
+        card.style.width = "100vw";
+        card.style.maxWidth = "100vw";
+        card.style.height = "100vh";
+        card.style.maxHeight = "100vh";
+        card.style.borderRadius = "0";
+        card.dataset.fullscreen = "1";
+        el("vl-expand-btn").textContent = "Exit Full Screen";
+      }
+    });
+  }
+
+  if (el("vl-tally-refresh-btn")) {
+    el("vl-tally-refresh-btn").addEventListener("click", async () => {
+      if (!_activeLedgerVendor) return;
+      const btn = el("vl-tally-refresh-btn");
+      btn.disabled = true;
+      btn.textContent = "Fetching TallyPrime...";
+      try {
+        const tUrl = (el("tally-url") && el("tally-url").value.trim()) || "http://127.0.0.1:9000";
+        const tComp = (el("tally-company") && el("tally-company").value.trim()) || "";
+        const { fromDate, toDate } = getActivePeriodRange();
+        const dateQs = `${fromDate ? `&from_date=${encodeURIComponent(fromDate)}` : ""}${toDate ? `&to_date=${encodeURIComponent(toDate)}` : ""}`;
+        const res = await fetch(
+          `/api/vendor-ledger?vendor_name=${encodeURIComponent(_activeLedgerVendor)}&live_tally=true&tally_url=${encodeURIComponent(tUrl)}&company_name=${encodeURIComponent(tComp)}${dateQs}`
+        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "TallyPrime refresh failed.");
+        renderVendorLedgerData(data);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Refresh Live from TallyPrime";
+      }
+    });
+  }
+
+  const openVendorLedger = async (vendorName) => {
+    try {
+      const tUrl = (el("tally-url") && el("tally-url").value.trim()) || "http://127.0.0.1:9000";
+      const tComp = (el("tally-company") && el("tally-company").value.trim()) || "";
+      const url = `/api/vendor-ledger?vendor_name=${encodeURIComponent(vendorName)}&live_tally=true&tally_url=${encodeURIComponent(tUrl)}&company_name=${encodeURIComponent(tComp)}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Failed to load vendor ledger.");
+      const data = await res.json();
+      if (el("vl-upload-file")) el("vl-upload-file").value = "";
+      renderVendorLedgerData(data);
+      el("vendor-ledger-modal").classList.remove("hidden");
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+
+  if (el("vl-upload-btn")) {
+    el("vl-upload-btn").addEventListener("click", async () => {
+      const fInput = el("vl-upload-file");
+      if (!_activeLedgerVendor || !fInput || !fInput.files.length) {
+        showError("Please choose an Excel/CSV ledger file first.");
+        return;
+      }
+      const btn = el("vl-upload-btn");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      try {
+        const fd = new FormData();
+        fd.append("vendor_name", _activeLedgerVendor);
+        fd.append("merge", el("vl-upload-mode") ? el("vl-upload-mode").value : "true");
+        fd.append("file", fInput.files[0]);
+        const res = await fetch("/api/vendor-ledger/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Vendor ledger upload failed.");
+        fInput.value = "";
+        renderVendorLedgerData(data);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload & Save";
+      }
+    });
+  }
+
+  if (el("vl-save-btn")) {
+    el("vl-save-btn").addEventListener("click", async () => {
+      if (!_activeLedgerVendor || !_activeLedgerData) return;
+      const btn = el("vl-save-btn");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      try {
+        const res = await fetch("/api/vendor-ledger/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vendor_name: _activeLedgerVendor,
+            lines: _activeLedgerData.safexpress_lines || [],
+            total: Number(_activeLedgerData.safexpress_total || 0),
+            filename: _activeLedgerData.manual_ledger_filename || "Saved SafeXpress Ledger",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Save ledger failed.");
+        renderVendorLedgerData(data);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Ledger";
+      }
+    });
+  }
+
+  if (el("vl-close")) el("vl-close").addEventListener("click", () => el("vendor-ledger-modal").classList.add("hidden"));
+  if (el("vl-close-btn")) el("vl-close-btn").addEventListener("click", () => el("vendor-ledger-modal").classList.add("hidden"));
+
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest(".vendor-link");
+    if (link) {
+      e.preventDefault();
+      openVendorLedger(link.dataset.vendor);
+    }
+  });
+
+  // Initial empty KPIs (0s, never hardcoded demo numbers)
+  el("kpi-grid").innerHTML = [
+    "Total SafeXpress Vendors",
+    "Total Assetmax Vendors",
+    "AI Matched Vendors",
+    "Pending Verification",
+    "Unmatched Vendors",
+    "SafeXpress Outstanding",
+    "Assetmax Outstanding",
+    "Net Difference",
+  ]
+    .map(
+      (lbl) => `
+      <div class="kpi-card">
+        <div class="kpi-label">${lbl}</div>
+        <div class="kpi-value">0</div>
+        <div class="kpi-sub">Awaiting upload</div>
+      </div>`
+    )
+    .join("");
+
+  // Payment Master (TallyPrime Bank Ledger)
+  let _pmData = null;
+  let _pmVtypeFilter = "all";
+
+  const renderPaymentMasterTable = () => {
+    const tbody = el("pm-tbody");
+    if (!tbody) return;
+    if (!_pmData || !(_pmData.vouchers || []).length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="center">No vouchers found for ${escapeHtml((_pmData && _pmData.ledger_name) || "Axis Bank Ltd ( Corporate Office )")}.</td></tr>`;
+      return;
+    }
+    const vtypeMatches = (vt, filter) => {
+      if (filter === "all") return true;
+      const low = String(vt || "").toLowerCase();
+      const f = filter.toLowerCase();
+      if (f === "payment") return low === "payment" || low === "pymt";
+      if (f === "receipt") return low === "receipt" || low === "rcpt";
+      if (f === "contra") return low === "contra" || low === "cont";
+      return low === f;
+    };
+
+    const q = (el("pm-search") ? el("pm-search").value.trim().toLowerCase() : "");
+    const sxOnly = Boolean(el("pm-sx-only")?.checked);
+    const filtered = _pmData.vouchers.filter((v) => {
+      if (!vtypeMatches(v.voucher_type, _pmVtypeFilter)) {
+        return false;
+      }
+      if (sxOnly && !isVendorInSafexpressOracle(v.particulars)) {
+        return false;
+      }
+      if (q) {
+        const blob = `${v.date || ""} ${v.voucher_type || ""} ${v.particulars || ""}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+    if (el("pm-kpi-count")) {
+      el("pm-kpi-count").textContent = `${filtered.length} of ${_pmData.voucher_count || _pmData.vouchers.length} voucher(s)`;
+    }
+
+    tbody.innerHTML = filtered.length
+      ? filtered
+          .map(
+            (v, idx) => `
+          <tr>
+            <td class="center">${idx + 1}</td>
+            <td>${escapeHtml(v.date || "—")}</td>
+            <td><span class="badge ${vtypeMatches(v.voucher_type, "payment") ? "badge-missing-sx" : "badge-matched"}">${escapeHtml(v.voucher_type || "—")}</span></td>
+            <td><span class="vendor-link pm-vendor-jump" data-vendor="${escapeHtml(v.particulars || "")}">${escapeHtml(v.particulars || "—")}</span></td>
+            <td class="right">${fmtAmount(v.debit)}</td>
+            <td class="right"><strong>${fmtAmount(v.credit)}</strong></td>
+          </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="6" class="center">No vouchers match the current search/filter.</td></tr>`;
+  };
+
+  if (el("pm-tbody")) {
+    el("pm-tbody").addEventListener("click", (ev) => {
+      const link = ev.target.closest(".pm-vendor-jump");
+      if (link && link.dataset.vendor) {
+        openVendorLedger(link.dataset.vendor);
+      }
+    });
+  }
+
+  document.querySelectorAll(".pm-type-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(".pm-type-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      _pmVtypeFilter = pill.dataset.vtype || "all";
+      renderPaymentMasterTable();
+    });
+  });
+
+  if (el("pm-search")) {
+    el("pm-search").addEventListener("input", renderPaymentMasterTable);
+  }
+  if (el("pm-sx-only")) {
+    el("pm-sx-only").addEventListener("change", renderPaymentMasterTable);
+  }
+
+  document.querySelectorAll(".pm-bank-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(".pm-bank-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      const bankName = pill.dataset.bank || "";
+      if (el("pm-ledger-name")) el("pm-ledger-name").value = bankName;
+      if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = bankName;
+      if (el("pm-fetch-btn")) el("pm-fetch-btn").click();
+    });
+  });
+
+  document.querySelectorAll(".pm-fy-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".pm-fy-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (el("pm-from-date")) el("pm-from-date").value = btn.dataset.from || "";
+      if (el("pm-to-date")) el("pm-to-date").value = btn.dataset.to || "";
+      if (el("pm-fetch-btn")) el("pm-fetch-btn").click();
+    });
+  });
+
+  if (el("pm-fetch-btn")) {
+    el("pm-fetch-btn").addEventListener("click", async () => {
+      const btn = el("pm-fetch-btn");
+      const ledgerName = (el("pm-ledger-name")?.value || "Axis Bank Ltd ( Corporate Office )").trim();
+      const tallyUrl = (el("pm-tally-url")?.value || el("tally-url")?.value || "http://127.0.0.1:9000").trim();
+      const companyName = (el("pm-tally-company")?.value || el("tally-company")?.value || "").trim();
+      const fromDate = el("pm-from-date")?.value || "";
+      const toDate = el("pm-to-date")?.value || "";
+
+      btn.disabled = true;
+      btn.textContent = "Fetching from TallyPrime...";
+      if (el("pm-kpi-status")) el("pm-kpi-status").textContent = "Connecting to TallyPrime...";
+      hideError();
+
+      try {
+        const qs = new URLSearchParams({
+          ledger_name: ledgerName,
+          tally_url: tallyUrl,
+          company_name: companyName,
+          from_date: fromDate,
+          to_date: toDate,
+        });
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 45000);
+        const res = await fetch(`/api/payment-master/tally-bank?${qs.toString()}`, { signal: ac.signal });
+        clearTimeout(timer);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to fetch bank ledger from TallyPrime.");
+
+        _pmData = data;
+        if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = data.ledger_name || ledgerName;
+        if (el("pm-kpi-status")) el("pm-kpi-status").textContent = `Live from TallyPrime${data.company_name ? ` (${data.company_name})` : ""}`;
+        if (el("pm-kpi-dr")) el("pm-kpi-dr").textContent = `₹${fmtAmount(data.total_debit)}`;
+        if (el("pm-kpi-cr")) el("pm-kpi-cr").textContent = `₹${fmtAmount(data.total_credit)}`;
+        if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(data.closing_balance)}`;
+        if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${data.voucher_count || 0} voucher(s)`;
+        if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
+        renderPaymentMasterTable();
+      } catch (err) {
+        if (el("pm-kpi-status")) el("pm-kpi-status").textContent = "Fetch failed";
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Fetch from TallyPrime";
+      }
+    });
+  }
+
+  // Cashflow Report (Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10%)
+  let _cfData = null;
+  let _cfActiveTab = "pagewise";
+  let _cfPage = 1;
+
+  const cfMonthLabel = (dateStr) => {
+    const dt = parseLedgerDateObj(dateStr);
+    if (!dt) return { key: "Unspecified", sort: "9999-99" };
+    const names = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return {
+      key: `${names[dt.m] || dt.m}-${dt.y}`,
+      sort: `${dt.y}-${String(dt.m).padStart(2, "0")}`,
+    };
+  };
+
+  const cfClassifySource = (src) => {
+    const low = String(src || "").toLowerCase();
+    if (low.includes("194q")) return "tdsq";
+    if (low.includes("contractor") || low.includes("tds")) return "tdsc";
+    return "bank";
+  };
+
+  const getFilteredCashflowVouchers = () => {
+    if (!_cfData) return [];
+    const srcFilter = el("cf-source-filter")?.value || "all";
+    const stFilter = el("cf-state-filter")?.value || "all";
+    const sxOnly = Boolean(el("cf-sx-only")?.checked);
+    const q = (el("cf-search")?.value || "").trim().toLowerCase();
+    return (_cfData.vouchers || []).filter((v) => {
+      if (srcFilter !== "all" && cfClassifySource(v.source_ledger) !== srcFilter) return false;
+      if (stFilter !== "all" && (v.state || "Unspecified") !== stFilter) return false;
+      if (sxOnly && !isVendorInSafexpressOracle(v.particulars)) return false;
+      if (q) {
+        const ml = cfMonthLabel(v.date).key;
+        const blob = `${v.date || ""} ${ml} ${v.source_ledger || ""} ${v.voucher_type || ""} ${v.particulars || ""} ${v.state || ""}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+  };
+
+  const renderCashflowView = () => {
+    const rows = getFilteredCashflowVouchers();
+
+    // 1. Pagewise
+    const pageSize = Number(el("cf-page-size")?.value || 50);
+    const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+    if (_cfPage > totalPages) _cfPage = totalPages;
+    if (_cfPage < 1) _cfPage = 1;
+    const startIdx = (_cfPage - 1) * pageSize;
+    const pageRows = rows.slice(startIdx, startIdx + pageSize);
+
+    if (el("cf-page-meta")) {
+      el("cf-page-meta").textContent = `Page ${_cfPage} of ${totalPages} (${rows.length} record(s))`;
+    }
+    if (el("cf-prev-page")) el("cf-prev-page").disabled = _cfPage <= 1;
+    if (el("cf-next-page")) el("cf-next-page").disabled = _cfPage >= totalPages;
+
+    const pwBody = el("cf-pagewise-tbody");
+    if (pwBody) {
+      pwBody.innerHTML = pageRows.length
+        ? pageRows
+            .map((v, i) => {
+              const ml = cfMonthLabel(v.date).key;
+              const cls = cfClassifySource(v.source_ledger);
+              const badgeCls = cls === "bank" ? "badge-missing-am" : cls === "tdsc" ? "badge-mismatch" : "badge-matched";
+              return `
+            <tr>
+              <td class="center">${startIdx + i + 1}</td>
+              <td>${escapeHtml(v.date || "—")}</td>
+              <td>${escapeHtml(ml)}</td>
+              <td><span class="badge ${badgeCls}">${escapeHtml(v.source_ledger)}</span></td>
+              <td>${escapeHtml(v.voucher_type || "—")}</td>
+              <td><span class="vendor-link cf-vendor-jump" data-vendor="${escapeHtml(v.particulars || "")}">${escapeHtml(v.particulars || "—")}</span></td>
+              <td>${escapeHtml(v.state || "Unspecified")}</td>
+              <td class="right">${fmtAmount(v.debit)}</td>
+              <td class="right"><strong>${fmtAmount(v.credit)}</strong></td>
+            </tr>`;
+            })
+            .join("")
+        : `<tr><td colspan="9" class="center">No Cashflow records match the selected filters.</td></tr>`;
+    }
+
+    // 2. Monthwise
+    const byMonth = {};
+    rows.forEach((v) => {
+      const ml = cfMonthLabel(v.date);
+      if (!byMonth[ml.key]) {
+        byMonth[ml.key] = { month: ml.key, sort: ml.sort, count: 0, bank: 0, tdsc: 0, tdsq: 0, dr: 0, cr: 0 };
+      }
+      const b = byMonth[ml.key];
+      b.count += 1;
+      const dr = Number(v.debit || 0);
+      const cr = Number(v.credit || 0);
+      b.dr += dr;
+      b.cr += cr;
+      const cls = cfClassifySource(v.source_ledger);
+      b[cls] += cr - dr;
+    });
+    const mArr = Object.values(byMonth).sort((a, b) => a.sort.localeCompare(b.sort));
+    const mwBody = el("cf-monthwise-tbody");
+    if (mwBody) {
+      mwBody.innerHTML = mArr.length
+        ? mArr
+            .map(
+              (b, i) => `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td><strong>${escapeHtml(b.month)}</strong></td>
+            <td class="center">${b.count}</td>
+            <td class="right">${fmtAmount(b.bank)}</td>
+            <td class="right">${fmtAmount(b.tdsc)}</td>
+            <td class="right">${fmtAmount(b.tdsq)}</td>
+            <td class="right">${fmtAmount(b.dr)}</td>
+            <td class="right"><strong>${fmtAmount(b.cr)}</strong></td>
+            <td class="right">${fmtAmount(b.dr - b.cr)}</td>
+          </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="9" class="center">No monthwise data available.</td></tr>`;
+    }
+
+    // 3. Vendorwise
+    const byVendor = {};
+    rows.forEach((v) => {
+      const vn = (v.particulars || "Unspecified").trim() || "Unspecified";
+      if (!byVendor[vn]) {
+        byVendor[vn] = { vendor: vn, state: v.state || "Unspecified", count: 0, bank: 0, tdsc: 0, tdsq: 0, dr: 0, cr: 0 };
+      }
+      const b = byVendor[vn];
+      b.count += 1;
+      const dr = Number(v.debit || 0);
+      const cr = Number(v.credit || 0);
+      b.dr += dr;
+      b.cr += cr;
+      const cls = cfClassifySource(v.source_ledger);
+      b[cls] += cr - dr;
+    });
+    const vArr = Object.values(byVendor).sort((a, b) => b.cr - a.cr);
+    const vwBody = el("cf-vendorwise-tbody");
+    if (vwBody) {
+      vwBody.innerHTML = vArr.length
+        ? vArr
+            .map(
+              (b, i) => `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td><span class="vendor-link cf-vendor-jump" data-vendor="${escapeHtml(b.vendor)}">${escapeHtml(b.vendor)}</span></td>
+            <td>${escapeHtml(b.state)}</td>
+            <td class="center">${b.count}</td>
+            <td class="right">${fmtAmount(b.bank)}</td>
+            <td class="right">${fmtAmount(b.tdsc)}</td>
+            <td class="right">${fmtAmount(b.tdsq)}</td>
+            <td class="right">${fmtAmount(b.dr)}</td>
+            <td class="right"><strong>${fmtAmount(b.cr)}</strong></td>
+          </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="9" class="center">No vendorwise data available.</td></tr>`;
+    }
+
+    // 4. Statewise
+    const byState = {};
+    rows.forEach((v) => {
+      const st = (v.state || "Unspecified").trim() || "Unspecified";
+      if (!byState[st]) {
+        byState[st] = { state: st, vendors: new Set(), count: 0, bank: 0, tdsc: 0, tdsq: 0, dr: 0, cr: 0 };
+      }
+      const b = byState[st];
+      b.count += 1;
+      b.vendors.add((v.particulars || "").trim());
+      const dr = Number(v.debit || 0);
+      const cr = Number(v.credit || 0);
+      b.dr += dr;
+      b.cr += cr;
+      const cls = cfClassifySource(v.source_ledger);
+      b[cls] += cr - dr;
+    });
+    const sArr = Object.values(byState).sort((a, b) => b.cr - a.cr);
+    const swBody = el("cf-statewise-tbody");
+    if (swBody) {
+      swBody.innerHTML = sArr.length
+        ? sArr
+            .map(
+              (b, i) => `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td><strong>${escapeHtml(b.state)}</strong></td>
+            <td class="center">${b.vendors.size}</td>
+            <td class="center">${b.count}</td>
+            <td class="right">${fmtAmount(b.bank)}</td>
+            <td class="right">${fmtAmount(b.tdsc)}</td>
+            <td class="right">${fmtAmount(b.tdsq)}</td>
+            <td class="right">${fmtAmount(b.dr)}</td>
+            <td class="right"><strong>${fmtAmount(b.cr)}</strong></td>
+            <td class="right">${fmtAmount(b.dr - b.cr)}</td>
+          </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="10" class="center">No statewise data available.</td></tr>`;
+    }
+  };
+
+  document.querySelectorAll(".cf-tab-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(".cf-tab-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      _cfActiveTab = pill.dataset.cftab || "pagewise";
+      ["pagewise", "monthwise", "vendorwise", "statewise"].forEach((t) => {
+        el(`cf-panel-${t}`)?.classList.toggle("hidden", t !== _cfActiveTab);
+      });
+      renderCashflowView();
+    });
+  });
+
+  ["cf-source-filter", "cf-state-filter", "cf-page-size", "cf-sx-only"].forEach((id) => {
+    if (el(id)) {
+      el(id).addEventListener("change", () => {
+        _cfPage = 1;
+        renderCashflowView();
+      });
+    }
+  });
+  if (el("cf-search")) {
+    el("cf-search").addEventListener("input", () => {
+      _cfPage = 1;
+      renderCashflowView();
+    });
+  }
+  if (el("cf-prev-page")) {
+    el("cf-prev-page").addEventListener("click", () => {
+      _cfPage -= 1;
+      renderCashflowView();
+    });
+  }
+  if (el("cf-next-page")) {
+    el("cf-next-page").addEventListener("click", () => {
+      _cfPage += 1;
+      renderCashflowView();
+    });
+  }
+  if (el("view-cashflow")) {
+    el("view-cashflow").addEventListener("click", (ev) => {
+      const link = ev.target.closest(".cf-vendor-jump");
+      if (link && link.dataset.vendor) {
+        openVendorLedger(link.dataset.vendor);
+      }
+    });
+  }
+
+  document.querySelectorAll(".cf-fy-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".cf-fy-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (el("cf-from-date")) el("cf-from-date").value = btn.dataset.from || "";
+      if (el("cf-to-date")) el("cf-to-date").value = btn.dataset.to || "";
+      if (el("cf-fetch-btn")) el("cf-fetch-btn").click();
+    });
+  });
+
+  if (el("cf-fetch-btn")) {
+    el("cf-fetch-btn").addEventListener("click", async () => {
+      const btn = el("cf-fetch-btn");
+      btn.disabled = true;
+      btn.textContent = "Fetching Bank + TDS...";
+      hideError();
+
+      try {
+        const qs = new URLSearchParams({
+          tally_url: (el("cf-tally-url")?.value || "http://127.0.0.1:9000").trim(),
+          company_name: (el("cf-tally-company")?.value || "").trim(),
+          bank_ledger: (el("cf-bank-ledger")?.value || "Axis Bank Ltd ( Corporate Office )").trim(),
+          tds_contractor_ledger: (el("cf-tds-contractor")?.value || "TDS on Contractor").trim(),
+          tds_194q_ledger: (el("cf-tds-194q")?.value || "TDS U/s 194Q@0.10%").trim(),
+          from_date: el("cf-from-date")?.value || "",
+          to_date: el("cf-to-date")?.value || "",
+        });
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 60000);
+        const res = await fetch(`/api/cashflow/fetch?${qs.toString()}`, { signal: ac.signal });
+        clearTimeout(timer);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Cashflow fetch failed.");
+
+        _cfData = data;
+        _cfPage = 1;
+
+        const sums = data.ledger_summaries || [];
+        const bSum = sums[0] || {};
+        const cSum = sums[1] || {};
+        const qSum = sums[2] || {};
+        if (el("cf-kpi-bank")) el("cf-kpi-bank").textContent = `₹${fmtAmount(bSum.closing_balance || 0)}`;
+        if (el("cf-kpi-bank-sub")) el("cf-kpi-bank-sub").textContent = `${bSum.voucher_count || 0} voucher(s)`;
+        if (el("cf-kpi-tdsc")) el("cf-kpi-tdsc").textContent = `₹${fmtAmount(cSum.total_credit || 0)}`;
+        if (el("cf-kpi-tdsc-sub")) el("cf-kpi-tdsc-sub").textContent = `${cSum.voucher_count || 0} voucher(s)`;
+        if (el("cf-kpi-tdsq")) el("cf-kpi-tdsq").textContent = `₹${fmtAmount(qSum.total_credit || 0)}`;
+        if (el("cf-kpi-tdsq-sub")) el("cf-kpi-tdsq-sub").textContent = `${qSum.voucher_count || 0} voucher(s)`;
+        if (el("cf-kpi-cr")) el("cf-kpi-cr").textContent = `₹${fmtAmount(data.total_credit || 0)}`;
+        if (el("cf-kpi-dr-sub")) el("cf-kpi-dr-sub").textContent = `Inflow (Dr): ₹${fmtAmount(data.total_debit || 0)} | ${data.voucher_count || 0} total`;
+
+        const stSel = el("cf-state-filter");
+        if (stSel) {
+          const states = Array.from(new Set((data.vouchers || []).map((v) => v.state || "Unspecified"))).sort();
+          stSel.innerHTML = `<option value="all">All States</option>` + states.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+        }
+
+        if (el("cf-download-btn")) el("cf-download-btn").classList.remove("hidden");
+        renderCashflowView();
+
+        if ((data.warnings || []).length) {
+          showError(`Partial TallyPrime warning: ${data.warnings.join(" | ")}`);
+        }
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Fetch Cashflow from TallyPrime";
+      }
+    });
+  }
+
+  // Restore last active reconciliation session & tab on page refresh
+  (async () => {
+    try {
+      const savedView = sessionStorage.getItem("vms_active_view");
+      if (savedView && el(`view-${savedView}`)) {
+        switchView(savedView);
+      }
+    } catch (_) {}
+
+    try {
+      const res = await fetch("/api/session");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.has_session && data.rows) {
+        displayResults(data);
+        if (data.source_meta && data.source_meta.safexpress) {
+          const sbar = el("sx-convert-bar");
+          if (sbar) sbar.classList.remove("hidden");
+        }
+        if (data.source_meta && data.source_meta.assetmax) {
+          const bar = el("am-convert-bar");
+          if (bar) bar.classList.remove("hidden");
+        }
+      } else if (data.audit) {
+        renderAudit(data.audit);
+      }
+      fetchSavedReports();
+    } catch (_) {}
+  })();
+})();

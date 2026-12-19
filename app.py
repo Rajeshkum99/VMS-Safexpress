@@ -1,0 +1,1046 @@
+"""FastAPI web server for VENDOR MANAGEMENT SYSTEM (VMS) | AI-Powered Vendor Intelligence."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from vms.audit_store import AuditStore
+from vms.exporter import (
+    export_assetmax_amwpl_excel,
+    export_cashflow_excel,
+    export_payment_master_excel,
+    export_reconciliation_excel,
+    export_safexpress_sfx_excel,
+    export_sfx_supplier_ledger_excel,
+    split_assetmax_sections,
+)
+from vms.parser import (
+    ParsedRecord,
+    ParsedSource,
+    inspect_file,
+    parse_sfx_supplier_ledger,
+    parse_source_file,
+    parse_vendor_master,
+)
+from vms.reconciler import reconcile_sources
+from vms.report_store import ReportStore
+from vms.sample_data import generate_sample_assetmax_xlsx, generate_sample_safexpress_xlsx
+from vms.tally_connector import fetch_tally_sundry_creditors, test_tally_connection
+
+if getattr(sys, "frozen", False):
+    RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "VMS" / "data"
+else:
+    RESOURCE_DIR = Path(__file__).resolve().parent
+    DATA_DIR = RESOURCE_DIR / "data"
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+BILLS_DIR = DATA_DIR / "bills"
+STATIC_DIR = RESOURCE_DIR / "static"
+SESSION_FILE = DATA_DIR / "last_session.json"
+
+app = FastAPI(title="VENDOR MANAGEMENT SYSTEM (VMS) | AI-Powered Vendor Intelligence", version="2.1.0")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+audit_store = AuditStore(path=DATA_DIR / "audit_store.json")
+report_store = ReportStore(base_dir=DATA_DIR / "reports")
+
+# Holds the active session's parsed sources so Approve/Reject/Manual Update/Refresh persist
+_ACTIVE_SESSION: dict[str, Any] = {
+    "safexpress": None,
+    "assetmax": None,
+    "vendor_master_map": None,
+    "safexpress_converted_xlsx": None,
+    "assetmax_converted_xlsx": None,
+    "uploaded_at": None,
+}
+
+
+def _serialize_parsed_source(ps: ParsedSource) -> dict[str, Any]:
+    return {
+        "source_name": ps.source_name,
+        "filename": ps.filename,
+        "sheet_name": ps.sheet_name,
+        "available_sheets": ps.available_sheets,
+        "columns": ps.columns,
+        "mapping": ps.mapping,
+        "records": [
+            {
+                "row_index": r.row_index,
+                "vendor_number": r.vendor_number,
+                "vendor_name": r.vendor_name,
+                "amount": r.amount,
+                "raw_amount": r.raw_amount,
+                "amount_invalid": r.amount_invalid,
+                "vendor_type": r.vendor_type,
+                "invoice_amount": r.invoice_amount,
+                "prepayment_amount": r.prepayment_amount,
+                "applied_amount": r.applied_amount,
+                "invoice_lines": r.invoice_lines,
+            }
+            for r in ps.records
+        ],
+        "skipped_summary_rows": ps.skipped_summary_rows,
+        "reported_grand_total": ps.reported_grand_total,
+        "header_row_index": ps.header_row_index,
+        "validation": ps.validation,
+    }
+
+
+def _deserialize_parsed_source(d: dict[str, Any]) -> ParsedSource:
+    return ParsedSource(
+        source_name=d["source_name"],
+        filename=d["filename"],
+        sheet_name=d.get("sheet_name"),
+        available_sheets=d.get("available_sheets", []),
+        columns=d.get("columns", []),
+        mapping=d.get("mapping", {}),
+        records=[ParsedRecord(**r) for r in d.get("records", [])],
+        skipped_summary_rows=d.get("skipped_summary_rows", []),
+        reported_grand_total=d.get("reported_grand_total"),
+        header_row_index=d.get("header_row_index", 0),
+        validation=d.get("validation", {}),
+    )
+
+
+def _persist_session() -> None:
+    sx = _ACTIVE_SESSION.get("safexpress")
+    am = _ACTIVE_SESSION.get("assetmax")
+    if sx is None or am is None:
+        return
+    SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
+    data = {
+        "safexpress": _serialize_parsed_source(sx),
+        "assetmax": _serialize_parsed_source(am),
+        "vendor_master_map": _ACTIVE_SESSION.get("vendor_master_map"),
+        "uploaded_at": _ACTIVE_SESSION.get("uploaded_at"),
+    }
+    SESSION_FILE.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _restore_session_if_needed() -> None:
+    if _ACTIVE_SESSION.get("safexpress") is not None and _ACTIVE_SESSION.get("assetmax") is not None:
+        return
+    if not SESSION_FILE.exists():
+        return
+    try:
+        data = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
+        sx = _deserialize_parsed_source(data["safexpress"])
+        am = _deserialize_parsed_source(data["assetmax"])
+        _ACTIVE_SESSION["safexpress"] = sx
+        _ACTIVE_SESSION["assetmax"] = am
+        _ACTIVE_SESSION["vendor_master_map"] = data.get("vendor_master_map")
+        _ACTIVE_SESSION["uploaded_at"] = data.get("uploaded_at")
+        _ACTIVE_SESSION["safexpress_converted_xlsx"] = export_safexpress_sfx_excel(
+            sx.records, sx.skipped_summary_rows
+        )
+        _ACTIVE_SESSION["assetmax_converted_xlsx"] = export_assetmax_amwpl_excel(
+            am.records, am.skipped_summary_rows
+        )
+    except Exception:
+        pass
+
+
+class ReviewDecisionRequest(BaseModel):
+    action: str  # "APPROVED" or "REJECTED"
+    safexpress_vendor_name: str
+    assetmax_vendor_name: str
+    confidence: int = 0
+    note: str = ""
+
+
+class ManualUpdateRequest(BaseModel):
+    record_key: str
+    vendor_number: str = ""
+    vendor_name: str = ""
+    sfx_balance: float | None = None
+    amwpl_balance: float | None = None
+    difference: float | None = None
+    remarks: str = ""
+    remarks1: str = ""
+    updated_by: str = "Finance User"
+    old_values: dict[str, Any] = {}
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "index.html"))
+
+
+@app.get("/favicon.ico")
+def favicon() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "favicon.ico"))
+
+
+@app.post("/api/inspect")
+async def api_inspect(
+    file: UploadFile = File(...),
+    source_name: str = Form(...),
+    sheet_name: str | None = Form(default=None),
+) -> JSONResponse:
+    """Inspect an uploaded Excel or CSV file and return sheets, columns, and auto-mapping."""
+    try:
+        content = await file.read()
+        info = inspect_file(
+            file_bytes=content,
+            filename=file.filename or "upload.xlsx",
+            source_name=source_name,
+            sheet_name=sheet_name or None,
+        )
+        return JSONResponse(info)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to inspect file: {exc}") from exc
+
+
+@app.post("/api/reconcile")
+async def api_reconcile(
+    safexpress_file: UploadFile = File(...),
+    assetmax_file: UploadFile | None = File(default=None),
+    use_tally_live: str = Form(default="false"),
+    vendor_master_file: UploadFile | None = File(default=None),
+    safexpress_sheet: str | None = Form(default=None),
+    assetmax_sheet: str | None = Form(default=None),
+    safexpress_mapping: str | None = Form(default=None),
+    assetmax_mapping: str | None = Form(default=None),
+) -> JSONResponse:
+    """Reconcile uploaded SafeXpress Oracle and Assetmax Tally files (or live TallyPrime fetch)."""
+    try:
+        sx_bytes = await safexpress_file.read()
+        vm_map = None
+        if vendor_master_file is not None and vendor_master_file.filename:
+            vm_bytes = await vendor_master_file.read()
+            vm_map = parse_vendor_master(vm_bytes, vendor_master_file.filename)
+
+        sx_map = json.loads(safexpress_mapping) if safexpress_mapping else None
+        am_map = json.loads(assetmax_mapping) if assetmax_mapping else None
+
+        sx_parsed = parse_source_file(
+            file_bytes=sx_bytes,
+            filename=safexpress_file.filename or "Book1.xlsx",
+            source_name="SafeXpress",
+            sheet_name=safexpress_sheet or None,
+            column_mapping=sx_map,
+        )
+
+        if use_tally_live.lower() == "true" and _ACTIVE_SESSION.get("assetmax_live") is not None:
+            am_parsed = _ACTIVE_SESSION["assetmax_live"]
+        elif assetmax_file is not None:
+            am_bytes = await assetmax_file.read()
+            am_parsed = parse_source_file(
+                file_bytes=am_bytes,
+                filename=assetmax_file.filename or "VMS19.xlsx",
+                source_name="Assetmax",
+                sheet_name=assetmax_sheet or None,
+                column_mapping=am_map,
+            )
+        else:
+            raise ValueError("Please upload an Assetmax Tally file or fetch data from TallyPrime.")
+
+        # Store SafeXpress Vendor Name <-> Vendor Number automatically as Vendor Master
+        audit_store.update_safexpress_master(sx_parsed.records)
+        effective_vm_map = audit_store.get_vendor_master_map()
+        if vm_map:
+            effective_vm_map.update(vm_map)
+
+        _ACTIVE_SESSION["safexpress"] = sx_parsed
+        _ACTIVE_SESSION["assetmax"] = am_parsed
+        _ACTIVE_SESSION["vendor_master_map"] = effective_vm_map
+        _ACTIVE_SESSION["safexpress_converted_xlsx"] = export_safexpress_sfx_excel(
+            sx_parsed.records, sx_parsed.skipped_summary_rows
+        )
+        _ACTIVE_SESSION["assetmax_converted_xlsx"] = export_assetmax_amwpl_excel(
+            am_parsed.records, am_parsed.skipped_summary_rows
+        )
+        _ACTIVE_SESSION["uploaded_at"] = datetime.now(timezone.utc).isoformat()
+        _persist_session()
+
+        result = reconcile_sources(
+            sx_parsed,
+            am_parsed,
+            vendor_master_map=effective_vm_map,
+            audit_store=audit_store,
+        )
+        payload = result.to_dict()
+        payload["uploaded_at"] = _ACTIVE_SESSION["uploaded_at"]
+        payload["audit"] = audit_store.get_state()
+        payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+        return JSONResponse(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Reconciliation failed: {exc}") from exc
+
+
+@app.post("/api/review/decision")
+def api_review_decision(req: ReviewDecisionRequest) -> JSONResponse:
+    """Approve or reject an AI-suggested match, log to audit trail, and re-reconcile."""
+    _restore_session_if_needed()
+    action = req.action.upper()
+    if action not in {"APPROVED", "REJECTED"}:
+        raise HTTPException(status_code=400, detail="Action must be APPROVED or REJECTED.")
+
+    event = audit_store.record_decision(
+        action=action,
+        sx_name=req.safexpress_vendor_name,
+        am_name=req.assetmax_vendor_name,
+        confidence=req.confidence,
+        note=req.note,
+    )
+
+    sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+    am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
+    if sx_parsed is None or am_parsed is None:
+        return JSONResponse({"event": event, "audit": audit_store.get_state()})
+
+    result = reconcile_sources(
+        sx_parsed,
+        am_parsed,
+        vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+        audit_store=audit_store,
+    )
+    payload = result.to_dict()
+    payload["uploaded_at"] = _ACTIVE_SESSION.get("uploaded_at")
+    payload["event"] = event
+    payload["audit"] = audit_store.get_state()
+    payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+    return JSONResponse(payload)
+
+
+@app.post("/api/reconciliation/manual-update")
+def api_manual_update(req: ManualUpdateRequest) -> JSONResponse:
+    """Save a confirmed manual reconciliation update with full audit trail without modifying source files."""
+    _restore_session_if_needed()
+    if not req.record_key:
+        raise HTTPException(status_code=400, detail="record_key is required.")
+
+    calc_diff = req.difference
+    if req.sfx_balance is not None and req.amwpl_balance is not None:
+        calc_diff = round(req.sfx_balance - req.amwpl_balance, 2)
+    elif req.sfx_balance is not None:
+        calc_diff = round(req.sfx_balance, 2)
+    elif req.amwpl_balance is not None:
+        calc_diff = round(-req.amwpl_balance, 2)
+
+    new_values = {
+        "vendor_number": req.vendor_number,
+        "vendor_name": req.vendor_name,
+        "sfx_balance": req.sfx_balance,
+        "amwpl_balance": req.amwpl_balance,
+        "difference": calc_diff,
+        "remarks": req.remarks,
+        "remarks1": req.remarks1,
+    }
+    try:
+        event = audit_store.record_manual_update(
+            record_key=req.record_key,
+            old_values=req.old_values,
+            new_values=new_values,
+            updated_by=req.updated_by,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+    am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
+    if sx_parsed is None or am_parsed is None:
+        return JSONResponse({"event": event, "audit": audit_store.get_state()})
+
+    result = reconcile_sources(
+        sx_parsed,
+        am_parsed,
+        vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+        audit_store=audit_store,
+    )
+    payload = result.to_dict()
+    payload["uploaded_at"] = _ACTIVE_SESSION.get("uploaded_at")
+    payload["event"] = event
+    payload["audit"] = audit_store.get_state()
+    payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+    return JSONResponse(payload)
+
+
+@app.post("/api/reconciliation/upload-bill")
+async def api_upload_bill(
+    record_key: str = Form(...),
+    vendor_name: str = Form(default=""),
+    file: UploadFile = File(...),
+) -> JSONResponse:
+    """Upload a supporting vendor bill (PDF/image/Excel) for a reconciliation record."""
+    _restore_session_if_needed()
+    orig_name = Path(file.filename or "bill.pdf").name
+    key_hash = hashlib.sha1(record_key.encode("utf-8")).hexdigest()[:12]
+    stored_name = f"{key_hash}_{orig_name}"
+    BILLS_DIR.mkdir(parents=True, exist_ok=True)
+    dest = BILLS_DIR / stored_name
+    dest.write_bytes(await file.read())
+
+    att = audit_store.record_bill_attachment(
+        record_key=record_key,
+        filename=orig_name,
+        stored_name=stored_name,
+        vendor_name=vendor_name,
+    )
+
+    sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+    am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax")
+    if sx_parsed is None or am_parsed is None:
+        return JSONResponse({"attachment": att, "audit": audit_store.get_state()})
+
+    result = reconcile_sources(
+        sx_parsed,
+        am_parsed,
+        vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+        audit_store=audit_store,
+    )
+    payload = result.to_dict()
+    payload["uploaded_at"] = _ACTIVE_SESSION.get("uploaded_at")
+    payload["attachment"] = att
+    payload["audit"] = audit_store.get_state()
+    payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+    return JSONResponse(payload)
+
+
+@app.get("/api/reconciliation/bill/{stored_name}")
+def api_download_bill(stored_name: str) -> FileResponse:
+    """View or download an uploaded bill file."""
+    safe_name = Path(stored_name).name
+    target = BILLS_DIR / safe_name
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="Bill file not found.")
+    return FileResponse(str(target), filename=safe_name)
+
+
+@app.get("/api/vendor-ledger")
+def api_vendor_ledger(
+    vendor_name: str,
+    live_tally: bool = False,
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+) -> JSONResponse:
+    """Return full SafeXpress invoice/prepayment lines and Assetmax ledgers for a vendor."""
+    from vms.reconciler import classify_ledger_type, extract_vendor_identity, normalize_name
+    from vms.tally_connector import fetch_tally_sundry_creditors, fetch_tally_vendor_vouchers
+
+    _restore_session_if_needed()
+    sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+    am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
+
+    tally_live_error = ""
+    tally_vouchers: list[dict[str, Any]] = []
+    if live_tally:
+        try:
+            am_parsed = fetch_tally_sundry_creditors(tally_url=tally_url, company_name=company_name)
+            _ACTIVE_SESSION["assetmax_live"] = am_parsed
+        except Exception as exc:
+            tally_live_error = str(exc)
+
+    target_norm = normalize_name(vendor_name)
+    target_id = extract_vendor_identity(vendor_name)
+    target_core = target_id["core_key"]
+
+    sx_lines: list[dict[str, Any]] = []
+    sx_total = 0.0
+    sx_vno = ""
+    if sx_parsed is not None:
+        for r in sx_parsed.records:
+            r_norm = normalize_name(r.vendor_name)
+            r_core = extract_vendor_identity(r.vendor_name)["core_key"]
+            if r_norm == target_norm or (target_core and r_core == target_core):
+                if r.vendor_number and not sx_vno:
+                    sx_vno = r.vendor_number
+                if r.amount is not None:
+                    sx_total += r.amount
+                lines = r.invoice_lines or [
+                    {
+                        "row_index": r.row_index,
+                        "vendor_site": "",
+                        "invoice_number": "",
+                        "invoice_amount": r.invoice_amount,
+                        "prepayment_amount": r.prepayment_amount,
+                        "applied_amount": r.applied_amount,
+                        "balance_amount": r.amount,
+                        "description": "",
+                    }
+                ]
+                for ln in lines:
+                    sx_lines.append({"vendor_name": r.vendor_name, "vendor_number": r.vendor_number or "", **ln})
+
+    am_ledgers: list[dict[str, Any]] = []
+    am_total = 0.0
+    if am_parsed is not None:
+        for r in am_parsed.records:
+            r_norm = normalize_name(r.vendor_name)
+            r_id = extract_vendor_identity(r.vendor_name)
+            if r_norm == target_norm or (target_core and r_id["core_key"] == target_core):
+                if r.amount is not None:
+                    am_total += r.amount
+                am_ledgers.append(
+                    {
+                        "row_index": r.row_index,
+                        "vendor_name": r.vendor_name or "",
+                        "ledger_type": classify_ledger_type(r_id["accounting_tags"]),
+                        "closing_balance": r.amount,
+                        "raw_amount": r.raw_amount,
+                    }
+                )
+
+    manual_ledger = audit_store.get_vendor_ledger(vendor_name)
+    if manual_ledger and manual_ledger.get("lines"):
+        sx_lines = manual_ledger["lines"]
+        sx_total = manual_ledger.get("total", sx_total)
+
+    if live_tally and not tally_live_error:
+        target_tally_ledger = am_ledgers[0]["vendor_name"] if am_ledgers else vendor_name
+        try:
+            v_res = fetch_tally_vendor_vouchers(
+                ledger_name=target_tally_ledger,
+                tally_url=tally_url,
+                company_name=company_name,
+                from_date=from_date,
+                to_date=to_date,
+            )
+            tally_vouchers = v_res.get("vouchers", [])
+        except Exception as exc:
+            if not tally_live_error:
+                tally_live_error = str(exc)
+
+    return JSONResponse(
+        {
+            "vendor_name": vendor_name,
+            "core_identity": target_id["core_identity"],
+            "vendor_number": sx_vno,
+            "safexpress_lines": sx_lines,
+            "safexpress_total": round(sx_total, 2),
+            "manual_ledger_filename": manual_ledger.get("filename", "") if manual_ledger else "",
+            "manual_ledger_uploaded_at": manual_ledger.get("uploaded_at", "") if manual_ledger else "",
+            "manual_ledger_updates": len(manual_ledger.get("history", [])) if manual_ledger else 0,
+            "assetmax_ledgers": am_ledgers,
+            "assetmax_total": round(am_total, 2),
+            "tally_vouchers": tally_vouchers,
+            "tally_live_error": tally_live_error,
+            "net_difference": round(sx_total - am_total, 2),
+        }
+    )
+
+
+@app.post("/api/vendor-ledger/upload")
+async def api_upload_vendor_ledger(
+    vendor_name: str = Form(...),
+    merge: bool = Form(True),
+    file: UploadFile = File(...),
+) -> JSONResponse:
+    """Manually upload an Oracle SFX Supplier Ledger or Excel/CSV ledger for a SafeXpress vendor."""
+    try:
+        content = await file.read()
+        fname = file.filename or "vendor_ledger.xlsx"
+        parsed = parse_sfx_supplier_ledger(content, fname, fallback_vendor_name=vendor_name)
+        audit_store.record_vendor_ledger(
+            vendor_name=vendor_name,
+            filename=fname,
+            lines=parsed["lines"],
+            total=parsed["closing_balance"],
+            meta=parsed["meta"],
+            total_dr=parsed["total_dr"],
+            total_cr=parsed["total_cr"],
+            merge=merge,
+        )
+        return api_vendor_ledger(vendor_name=vendor_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Vendor ledger upload failed: {exc}") from exc
+
+
+class SaveVendorLedgerPayload(BaseModel):
+    vendor_name: str
+    lines: list[dict[str, Any]]
+    total: float = 0.0
+    filename: str = "Saved SafeXpress Ledger"
+
+
+@app.post("/api/vendor-ledger/save")
+def api_save_vendor_ledger(payload: SaveVendorLedgerPayload) -> JSONResponse:
+    """Explicitly save/persist the current vendor ledger data to AuditStore."""
+    if not payload.vendor_name.strip():
+        raise HTTPException(status_code=400, detail="Vendor name is required.")
+    audit_store.record_vendor_ledger(
+        vendor_name=payload.vendor_name.strip(),
+        filename=payload.filename,
+        lines=payload.lines,
+        total=payload.total,
+        merge=False,
+    )
+    return api_vendor_ledger(vendor_name=payload.vendor_name.strip())
+
+
+@app.get("/api/vendor-ledger/download")
+def api_download_vendor_ledger(vendor_name: str) -> Response:
+    """Download the vendor's SafeXpress / Oracle Supplier Ledger in a clean, readable Excel format."""
+    import re as _re
+
+    _restore_session_if_needed()
+    manual_ledger = audit_store.get_vendor_ledger(vendor_name)
+    if manual_ledger:
+        ledger_data = {
+            "meta": manual_ledger.get("meta") or {"supplier_name": vendor_name},
+            "lines": manual_ledger.get("lines", []),
+            "total_dr": manual_ledger.get("total_dr", 0.0),
+            "total_cr": manual_ledger.get("total_cr", 0.0),
+            "closing_balance": manual_ledger.get("closing_balance", manual_ledger.get("total", 0.0)),
+        }
+    else:
+        sx: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+        if sx is None:
+            raise HTTPException(status_code=404, detail="No active SafeXpress data or uploaded ledger found.")
+        from vms.matcher import extract_vendor_identity
+
+        target_norm = vendor_name.strip().lower()
+        target_core = extract_vendor_identity(vendor_name)["core_identity"].lower()
+        lines = []
+        vno = ""
+        total_bal = 0.0
+        for rec in sx.records:
+            rec_core = extract_vendor_identity(rec.vendor_name)["core_identity"].lower()
+            if rec.vendor_name.strip().lower() == target_norm or (target_core and rec_core == target_core):
+                vno = vno or rec.vendor_number
+                for row in (rec.raw_rows or []):
+                    bal = float(row.get("balance_amount") or 0.0)
+                    total_bal += bal
+                    lines.append(row)
+        if not lines:
+            raise HTTPException(status_code=404, detail=f"No SafeXpress ledger lines found for '{vendor_name}'.")
+        ledger_data = {
+            "meta": {"supplier_name": vendor_name, "vendor_number": vno},
+            "lines": lines,
+            "total_dr": sum(float(l.get("dr_val") or l.get("invoice_amount") or 0.0) for l in lines),
+            "total_cr": sum(float(l.get("cr_val") or l.get("applied_amount") or 0.0) for l in lines),
+            "closing_balance": round(total_bal, 2),
+        }
+
+    xlsx_bytes = export_sfx_supplier_ledger_excel(ledger_data)
+    safe_name = _re.sub(r"[^A-Za-z0-9_-]+", "_", vendor_name).strip("_")[:40] or "Vendor"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="SFX_Supplier_Ledger_{safe_name}.xlsx"'},
+    )
+
+
+@app.get("/api/session")
+def api_session() -> JSONResponse:
+    """Restore the last active reconciliation session on page refresh."""
+    _restore_session_if_needed()
+    sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+    am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
+    if sx_parsed is None or am_parsed is None:
+        return JSONResponse({"has_session": False, "audit": audit_store.get_state()})
+
+    result = reconcile_sources(
+        sx_parsed,
+        am_parsed,
+        vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+        audit_store=audit_store,
+    )
+    payload = result.to_dict()
+    payload["has_session"] = True
+    payload["uploaded_at"] = _ACTIVE_SESSION.get("uploaded_at")
+    payload["audit"] = audit_store.get_state()
+    payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+    return JSONResponse(payload)
+
+
+@app.post("/api/session/clear")
+def api_clear_session() -> JSONResponse:
+    """Clear the active reconciliation session and remove persisted pre-filled session file."""
+    _ACTIVE_SESSION["safexpress"] = None
+    _ACTIVE_SESSION["assetmax"] = None
+    _ACTIVE_SESSION["vendor_master_map"] = None
+    _ACTIVE_SESSION["safexpress_converted_xlsx"] = None
+    _ACTIVE_SESSION["assetmax_converted_xlsx"] = None
+    _ACTIVE_SESSION["uploaded_at"] = None
+    if SESSION_FILE.exists():
+        SESSION_FILE.unlink()
+    return JSONResponse({"cleared": True, "audit": audit_store.get_state()})
+
+
+@app.get("/api/audit")
+def api_audit() -> JSONResponse:
+    """Return historical approved mappings and audit log."""
+    return JSONResponse(audit_store.get_state())
+
+
+class TallyFetchRequest(BaseModel):
+    tally_url: str = "http://localhost:9000"
+    company_name: str = ""
+    to_date: str = ""
+
+
+@app.get("/api/tally/status")
+def api_tally_status(url: str = "http://localhost:9000") -> JSONResponse:
+    """Check if TallyPrime XML Gateway is reachable."""
+    return JSONResponse(test_tally_connection(url))
+
+
+@app.post("/api/tally/fetch")
+def api_tally_fetch(req: TallyFetchRequest) -> JSONResponse:
+    """Auto-fetch Sundry Creditors directly from TallyPrime XML/HTTP Gateway."""
+    try:
+        am_parsed = fetch_tally_sundry_creditors(
+            tally_url=req.tally_url.strip() or "http://localhost:9000",
+            company_name=req.company_name.strip(),
+            to_date=req.to_date.strip(),
+        )
+        sections = split_assetmax_sections(am_parsed.records)
+        _ACTIVE_SESSION["assetmax_live"] = am_parsed
+        _ACTIVE_SESSION["assetmax_converted_xlsx"] = export_assetmax_amwpl_excel(
+            am_parsed.records, am_parsed.skipped_summary_rows
+        )
+        return JSONResponse(
+            {
+                "filename": am_parsed.filename,
+                "record_count": len(am_parsed.records),
+                "validation": am_parsed.validation,
+                "assetmax_sections": sections,
+                "download_ready": True,
+            }
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"TallyPrime fetch failed: {exc}") from exc
+
+
+@app.post("/api/safexpress/convert")
+async def api_safexpress_convert(
+    file: UploadFile = File(...),
+    sheet_name: str | None = Form(default=None),
+) -> JSONResponse:
+    """Auto-convert an uploaded SafeXpress Oracle report into standardized SFX Balance format."""
+    try:
+        content = await file.read()
+        sx_parsed = parse_source_file(
+            file_bytes=content,
+            filename=file.filename or "Book1.xlsx",
+            source_name="SafeXpress",
+            sheet_name=sheet_name or None,
+        )
+        sections = split_assetmax_sections(sx_parsed.records)
+        xlsx_bytes = export_safexpress_sfx_excel(
+            sx_parsed.records, sx_parsed.skipped_summary_rows
+        )
+        _ACTIVE_SESSION["safexpress_converted_xlsx"] = xlsx_bytes
+        return JSONResponse(
+            {
+                "filename": sx_parsed.filename,
+                "record_count": len(sx_parsed.records),
+                "validation": sx_parsed.validation,
+                "skipped_summary_rows": sx_parsed.skipped_summary_rows,
+                "safexpress_sections": sections,
+                "download_ready": True,
+            }
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"SafeXpress conversion failed: {exc}") from exc
+
+
+@app.get("/api/safexpress/download-converted")
+def api_safexpress_download_converted() -> Response:
+    """Download the standardized SafeXpress SFX Balance Excel workbook."""
+    _restore_session_if_needed()
+    data = _ACTIVE_SESSION.get("safexpress_converted_xlsx")
+    if not data:
+        raise HTTPException(
+            status_code=404, detail="No converted SafeXpress file available yet. Upload a SafeXpress file first."
+        )
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="SafeXpress_SFX_Balance.xlsx"'},
+    )
+
+
+@app.post("/api/assetmax/convert")
+async def api_assetmax_convert(
+    file: UploadFile = File(...),
+    sheet_name: str | None = Form(default=None),
+) -> JSONResponse:
+    """Auto-convert an uploaded Assetmax Tally report into standardized AMWPL Balance format."""
+    try:
+        content = await file.read()
+        am_parsed = parse_source_file(
+            file_bytes=content,
+            filename=file.filename or "VMS19.xlsx",
+            source_name="Assetmax",
+            sheet_name=sheet_name or None,
+        )
+        sections = split_assetmax_sections(am_parsed.records)
+        xlsx_bytes = export_assetmax_amwpl_excel(
+            am_parsed.records, am_parsed.skipped_summary_rows
+        )
+        _ACTIVE_SESSION["assetmax_converted_xlsx"] = xlsx_bytes
+        return JSONResponse(
+            {
+                "filename": am_parsed.filename,
+                "record_count": len(am_parsed.records),
+                "validation": am_parsed.validation,
+                "skipped_summary_rows": am_parsed.skipped_summary_rows,
+                "assetmax_sections": sections,
+                "download_ready": True,
+            }
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Tally conversion failed: {exc}") from exc
+
+
+@app.get("/api/assetmax/download-converted")
+def api_assetmax_download_converted() -> Response:
+    """Download the standardized Assetmax AMWPL Balance Excel workbook."""
+    _restore_session_if_needed()
+    data = _ACTIVE_SESSION.get("assetmax_converted_xlsx")
+    if not data:
+        raise HTTPException(
+            status_code=404, detail="No converted Assetmax file available yet. Upload a Tally file first."
+        )
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="Assetmax_AMWPL_Balance.xlsx"'},
+    )
+
+
+class SaveReportRequest(BaseModel):
+    report_date: str
+    title: str = ""
+    payload: dict[str, Any]
+
+
+@app.post("/api/reports/save")
+def api_save_report(req: SaveReportRequest) -> JSONResponse:
+    """Save a reconciliation report snapshot indexed by date and month."""
+    meta = report_store.save_report(
+        payload=req.payload,
+        report_date=req.report_date,
+        title=req.title,
+    )
+    return JSONResponse({"saved": meta, "reports": report_store.list_reports()})
+
+
+@app.get("/api/reports")
+def api_list_reports(month: str | None = None, date: str | None = None) -> JSONResponse:
+    """List saved reports filtered by month (YYYY-MM) or date (YYYY-MM-DD)."""
+    return JSONResponse({"reports": report_store.list_reports(month=month, date=date)})
+
+
+@app.get("/api/reports/{report_id}")
+def api_get_report(report_id: str) -> JSONResponse:
+    """Load a previously saved report snapshot."""
+    data = report_store.get_report(report_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Saved report not found.")
+    return JSONResponse(data)
+
+
+@app.get("/api/reports/{report_id}/excel")
+def api_download_saved_report_excel(report_id: str) -> Response:
+    """Download Excel workbook for a previously saved report."""
+    data = report_store.get_report(report_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Saved report not found.")
+    xlsx_bytes = export_reconciliation_excel(data)
+    fname = f"VMS_Report_{report_id}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.delete("/api/reports/{report_id}")
+def api_delete_report(report_id: str) -> JSONResponse:
+    """Delete a saved report."""
+    ok = report_store.delete_report(report_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Saved report not found.")
+    return JSONResponse({"deleted": report_id, "reports": report_store.list_reports()})
+
+
+@app.post("/api/export")
+async def api_export(payload: dict[str, Any]) -> Response:
+    """Export reconciliation results JSON to a styled Excel (.xlsx) workbook."""
+    try:
+        xlsx_bytes = export_reconciliation_excel(payload)
+        return Response(
+            content=xlsx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": 'attachment; filename="VMS_Sundry_Creditors_Reconciliation.xlsx"'
+            },
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Export failed: {exc}") from exc
+
+
+@app.get("/api/sample")
+def api_sample_reconcile() -> JSONResponse:
+    """Run reconciliation on built-in sample SafeXpress and Assetmax data."""
+    sx_bytes = generate_sample_safexpress_xlsx()
+    am_bytes = generate_sample_assetmax_xlsx()
+    sx_parsed = parse_source_file(sx_bytes, "Book1_Sample.xlsx", "SafeXpress")
+    am_parsed = parse_source_file(am_bytes, "VMS19_Sample.xlsx", "Assetmax")
+
+    _ACTIVE_SESSION["safexpress"] = sx_parsed
+    _ACTIVE_SESSION["assetmax"] = am_parsed
+    _ACTIVE_SESSION["vendor_master_map"] = None
+    _ACTIVE_SESSION["safexpress_converted_xlsx"] = export_safexpress_sfx_excel(
+        sx_parsed.records, sx_parsed.skipped_summary_rows
+    )
+    _ACTIVE_SESSION["assetmax_converted_xlsx"] = export_assetmax_amwpl_excel(
+        am_parsed.records, am_parsed.skipped_summary_rows
+    )
+    _ACTIVE_SESSION["uploaded_at"] = datetime.now(timezone.utc).isoformat()
+    _persist_session()
+
+    result = reconcile_sources(sx_parsed, am_parsed, audit_store=audit_store)
+    payload = result.to_dict()
+    payload["uploaded_at"] = _ACTIVE_SESSION["uploaded_at"]
+    payload["audit"] = audit_store.get_state()
+    payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+    return JSONResponse(payload)
+
+
+@app.get("/api/sample/{source}")
+def api_sample_file(source: str) -> Response:
+    """Download sample SafeXpress or Assetmax Excel file."""
+    low = source.lower()
+    if low == "safexpress":
+        data = generate_sample_safexpress_xlsx()
+        fname = "Book1_Sample.xlsx"
+    elif low == "assetmax":
+        data = generate_sample_assetmax_xlsx()
+        fname = "VMS19_Sample.xlsx"
+    else:
+        raise HTTPException(status_code=404, detail="Unknown sample source.")
+
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.get("/api/payment-master/tally-bank")
+def api_payment_master_tally_bank(
+    ledger_name: str = "Axis Bank Ltd ( Corporate Office )",
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+) -> JSONResponse:
+    """Fetch live Bank Ledger vouchers & balance from TallyPrime for Payment Master."""
+    from vms.tally_connector import fetch_tally_bank_ledger
+
+    try:
+        bank_data = fetch_tally_bank_ledger(
+            ledger_name=ledger_name,
+            tally_url=tally_url,
+            company_name=company_name,
+            from_date=from_date,
+            to_date=to_date,
+        )
+        _ACTIVE_SESSION["payment_master"] = bank_data
+        return JSONResponse(bank_data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"TallyPrime bank ledger fetch failed: {exc}") from exc
+
+
+@app.get("/api/payment-master/download")
+def api_payment_master_download() -> Response:
+    """Download the last fetched Payment Master bank ledger as Excel (.xlsx)."""
+    import re as _re
+
+    bank_data = _ACTIVE_SESSION.get("payment_master")
+    if not bank_data:
+        raise HTTPException(status_code=404, detail="No Payment Master bank ledger fetched yet.")
+    xlsx_bytes = export_payment_master_excel(bank_data)
+    safe_name = _re.sub(r"[^A-Za-z0-9_-]+", "_", bank_data.get("ledger_name") or "Bank_Ledger").strip("_")[:40]
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="Payment_Master_{safe_name}.xlsx"'},
+    )
+
+
+@app.get("/api/cashflow/fetch")
+def api_cashflow_fetch(
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+    bank_ledger: str = "Axis Bank Ltd ( Corporate Office )",
+    tds_contractor_ledger: str = "TDS on Contractor",
+    tds_194q_ledger: str = "TDS U/s 194Q@0.10%",
+) -> JSONResponse:
+    """Fetch combined Cashflow Report from Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10%."""
+    from vms.tally_connector import fetch_tally_cashflow_report
+
+    _restore_session_if_needed()
+    sx_sites: dict[str, str] = {}
+    sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+    if sx_parsed is not None:
+        for rec in sx_parsed.records:
+            for ln in (rec.invoice_lines or []):
+                site = (ln.get("vendor_site") or "").strip()
+                if site:
+                    sx_sites[rec.vendor_name.strip().lower()] = site
+                    break
+
+    try:
+        cf_data = fetch_tally_cashflow_report(
+            ledgers=[bank_ledger, tds_contractor_ledger, tds_194q_ledger],
+            tally_url=tally_url,
+            company_name=company_name,
+            from_date=from_date,
+            to_date=to_date,
+            sx_sites=sx_sites,
+        )
+        _ACTIVE_SESSION["cashflow"] = cf_data
+        return JSONResponse(cf_data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Cashflow fetch failed: {exc}") from exc
+
+
+@app.get("/api/cashflow/download")
+def api_cashflow_download() -> Response:
+    """Download the Cashflow Report (Transactions, Monthwise, Vendorwise, Statewise) as Excel."""
+    cf_data = _ACTIVE_SESSION.get("cashflow")
+    if not cf_data:
+        raise HTTPException(status_code=404, detail="No Cashflow Report fetched yet.")
+    xlsx_bytes = export_cashflow_excel(cf_data)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="VMS_Cashflow_Report.xlsx"'},
+    )

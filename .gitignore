@@ -1,0 +1,23 @@
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Build & installer outputs
+build/
+dist/
+*.exe
+*.spec
+
+# Local runtime data, financial uploads, and session state
+data/
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,1099 @@
+"""Excel export generator for VMS Sundry Creditors reconciliation."""
+
+from __future__ import annotations
+
+import io
+from typing import Any
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+
+from vms.reconciler import (
+    STATUS_AMOUNT_MISMATCH,
+    STATUS_MATCHED,
+    STATUS_MISSING_IN_ASSETMAX,
+    STATUS_MISSING_IN_SAFEXPRESS,
+)
+
+# Header styles matching SafeXpress (blue/slate) and Assetmax (yellow highlight)
+SX_TOP_FILL = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+SX_SUB_FILL = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
+AM_YELLOW_FILL = PatternFill(start_color="FDE047", end_color="FDE047", fill_type="solid")
+AM_YELLOW_SUB_FILL = PatternFill(start_color="FEF08A", end_color="FEF08A", fill_type="solid")
+VS_FILL = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="solid")
+
+HEADER_DARK_FILL = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+HEADER_WHITE_FONT = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+HEADER_DARK_FONT = Font(name="Calibri", size=11, bold=True, color="0F172A")
+TOP_COMPANY_FONT_WHITE = Font(name="Calibri", size=12, bold=True, color="FFFFFF")
+TOP_COMPANY_FONT_DARK = Font(name="Calibri", size=12, bold=True, color="0F172A")
+
+INDIAN_NUM_FMT = '#,##,##0.00;[Red](#,##,##0.00);"-"'
+
+THIN_BORDER = Border(
+    left=Side(style="thin", color="94A3B8"),
+    right=Side(style="thin", color="94A3B8"),
+    top=Side(style="thin", color="94A3B8"),
+    bottom=Side(style="thin", color="94A3B8"),
+)
+
+TOTAL_BORDER = Border(
+    left=Side(style="thin", color="334155"),
+    right=Side(style="thin", color="334155"),
+    top=Side(style="thin", color="334155"),
+    bottom=Side(style="double", color="334155"),
+)
+
+
+def _style_table_header(ws: Any, row_idx: int, col_count: int) -> None:
+    for c_idx in range(1, col_count + 1):
+        c = ws.cell(row=row_idx, column=c_idx)
+        c.fill = HEADER_DARK_FILL
+        c.font = HEADER_WHITE_FONT
+        c.border = THIN_BORDER
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+
+def export_reconciliation_excel(result_dict: dict[str, Any]) -> bytes:
+    """Generate the consolidated Sundry Creditors comparison workbook (.xlsx)."""
+    wb = Workbook()
+
+    # ------------------------------------------------------------------
+    # Sheet 1: Comparison (Exact Reference Two-Level Header Structure)
+    # ------------------------------------------------------------------
+    ws = wb.active
+    ws.title = "Comparison"
+
+    # Row 1: Merged Company Headings
+    ws.merge_cells("A1:E1")
+    ws.merge_cells("F1:G1")
+    ws["A1"] = "SafeXpress"
+    ws["F1"] = "Assetmax"
+
+    for col_idx in range(1, 6):
+        c = ws.cell(row=1, column=col_idx)
+        c.fill = SX_TOP_FILL
+        c.font = TOP_COMPANY_FONT_WHITE
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = THIN_BORDER
+
+    for col_idx in range(6, 8):
+        c = ws.cell(row=1, column=col_idx)
+        c.fill = AM_YELLOW_FILL
+        c.font = TOP_COMPANY_FONT_DARK
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = THIN_BORDER
+    ws.row_dimensions[1].height = 26
+
+    # Row 2: Column Headings
+    col_headers = [
+        "Sr. No.",
+        "VENDOR NUMBER",
+        "VENDOR_NAME",
+        "Total Amount as on date",
+        "VS",
+        "VENDOR_NAME",
+        "Total Amount as on date",
+    ]
+    ws.append(col_headers)
+    for col_idx in range(1, 8):
+        c = ws.cell(row=2, column=col_idx)
+        c.font = HEADER_DARK_FONT
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = THIN_BORDER
+        if col_idx <= 4:
+            c.fill = SX_SUB_FILL
+        elif col_idx == 5:
+            c.fill = VS_FILL
+        else:
+            c.fill = AM_YELLOW_SUB_FILL
+    ws.row_dimensions[2].height = 28
+
+    rows = result_dict.get("rows", [])
+    for r_data in rows:
+        sx_name = r_data.get("safexpress_vendor_name") or ""
+        am_name = r_data.get("assetmax_vendor_name") or ""
+        vs_marker = "VS" if (sx_name and am_name) else ""
+
+        ws.append(
+            [
+                r_data.get("serial_number"),
+                r_data.get("vendor_number") or "",
+                sx_name,
+                r_data.get("safexpress_amount"),
+                vs_marker,
+                am_name,
+                r_data.get("assetmax_amount"),
+            ]
+        )
+        r_idx = ws.max_row
+        status = r_data.get("match_status", "")
+
+        row_fill = None
+        if status == STATUS_AMOUNT_MISMATCH:
+            row_fill = PatternFill(start_color="FFFBEB", end_color="FFFBEB", fill_type="solid")
+        elif status == STATUS_MISSING_IN_SAFEXPRESS:
+            row_fill = PatternFill(start_color="FEF2F2", end_color="FEF2F2", fill_type="solid")
+        elif status == STATUS_MISSING_IN_ASSETMAX:
+            row_fill = PatternFill(start_color="EFF6FF", end_color="EFF6FF", fill_type="solid")
+
+        for c_idx in range(1, 8):
+            c = ws.cell(row=r_idx, column=c_idx)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if row_fill is not None:
+                c.fill = row_fill
+            if c_idx in (1, 5):
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif c_idx in (4, 7):
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center")
+
+    last_data_row = max(2, ws.max_row)
+
+    # Grand Total row
+    summary = result_dict.get("summary", {})
+    total_row_idx = ws.max_row + 1
+    ws.cell(row=total_row_idx, column=3, value="Total").font = Font(
+        name="Calibri", size=11, bold=True
+    )
+    sx_tot = ws.cell(
+        row=total_row_idx,
+        column=4,
+        value=f"=SUM(D3:D{last_data_row})" if rows else 0.0,
+    )
+    am_tot = ws.cell(
+        row=total_row_idx,
+        column=7,
+        value=f"=SUM(G3:G{last_data_row})" if rows else 0.0,
+    )
+    for c_idx in range(1, 8):
+        c = ws.cell(row=total_row_idx, column=c_idx)
+        c.border = TOTAL_BORDER
+        c.fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+    for c in (sx_tot, am_tot):
+        c.font = Font(name="Calibri", size=11, bold=True)
+        c.number_format = INDIAN_NUM_FMT
+        c.alignment = Alignment(horizontal="right", vertical="center")
+
+    ws.freeze_panes = "A3"
+    ws.auto_filter.ref = f"A2:G{last_data_row}"
+
+    col_widths = [9, 18, 38, 24, 6, 38, 24]
+    for idx, width in enumerate(col_widths, start=1):
+        ws.column_dimensions[get_column_letter(idx)].width = width
+
+    # ------------------------------------------------------------------
+    # Sheet 1B: Reconciliation (Exact Screenshot-Based 7-Column Format)
+    # ------------------------------------------------------------------
+    ws_rec = wb.create_sheet(title="Reconciliation")
+    rec_headers = [
+        "VENDOR NO.",
+        "VENDOR_NAME",
+        "SFX Balance",
+        "AMWPL Balance",
+        "Difference",
+        "Remarks",
+        "Remarks1",
+    ]
+    ws_rec.append(rec_headers)
+    _style_table_header(ws_rec, 1, len(rec_headers))
+    ws_rec.row_dimensions[1].height = 26
+
+    for r_data in rows:
+        v_name = r_data.get("safexpress_vendor_name") or r_data.get("assetmax_vendor_name") or ""
+        remarks = r_data.get("remarks") or r_data.get("match_status") or ""
+        remarks1 = r_data.get("remarks1") or "; ".join(r_data.get("review_reasons") or [])
+        if r_data.get("manually_updated"):
+            remarks1 = f"[Manually Updated] {remarks1}".strip()
+
+        ws_rec.append(
+            [
+                r_data.get("vendor_number") or "",
+                v_name,
+                r_data.get("safexpress_amount"),
+                r_data.get("assetmax_amount"),
+                r_data.get("difference"),
+                remarks,
+                remarks1,
+            ]
+        )
+        rr = ws_rec.max_row
+        for c_idx in range(1, 8):
+            c = ws_rec.cell(row=rr, column=c_idx)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if c_idx in (3, 4, 5):
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            elif c_idx == 6:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=(c_idx == 7))
+
+    rec_last = max(1, ws_rec.max_row)
+    rec_tot_row = ws_rec.max_row + 1
+    ws_rec.cell(row=rec_tot_row, column=2, value="Total").font = Font(name="Calibri", size=11, bold=True)
+    for col_idx, col_ltr in [(3, "C"), (4, "D"), (5, "E")]:
+        c = ws_rec.cell(
+            row=rec_tot_row,
+            column=col_idx,
+            value=f"=SUM({col_ltr}2:{col_ltr}{rec_last})" if rows else 0.0,
+        )
+        c.font = Font(name="Calibri", size=11, bold=True)
+        c.number_format = INDIAN_NUM_FMT
+        c.alignment = Alignment(horizontal="right", vertical="center")
+    for c_idx in range(1, 8):
+        c = ws_rec.cell(row=rec_tot_row, column=c_idx)
+        c.border = TOTAL_BORDER
+        c.fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+
+    ws_rec.freeze_panes = "A2"
+    ws_rec.auto_filter.ref = f"A1:G{rec_last}"
+    for idx, width in enumerate([16, 36, 20, 20, 18, 24, 46], start=1):
+        ws_rec.column_dimensions[get_column_letter(idx)].width = width
+
+    # ------------------------------------------------------------------
+    # Sheet 2: Reconciliation Summary
+    # ------------------------------------------------------------------
+    ws_sum = wb.create_sheet(title="Reconciliation Summary")
+    ws_sum.append(["Sundry Creditors Reconciliation Summary (SafeXpress vs Assetmax)"])
+    ws_sum["A1"].font = Font(name="Calibri", size=14, bold=True, color="0F172A")
+    ws_sum.append([])
+
+    ws_sum.append(["Category", "Record Count", "SafeXpress Total", "Assetmax Total", "Net Difference"])
+    _style_table_header(ws_sum, ws_sum.max_row, 5)
+
+    by_status = summary.get("by_status", {})
+    for status in [
+        STATUS_MATCHED,
+        STATUS_AMOUNT_MISMATCH,
+        STATUS_MISSING_IN_SAFEXPRESS,
+        STATUS_MISSING_IN_ASSETMAX,
+    ]:
+        info = by_status.get(status, {})
+        sx_t = info.get("safexpress_total", 0.0)
+        am_t = info.get("assetmax_total", 0.0)
+        ws_sum.append([status, info.get("count", 0), sx_t, am_t, round(sx_t - am_t, 2)])
+        r = ws_sum.max_row
+        for c_idx in range(1, 6):
+            c = ws_sum.cell(row=r, column=c_idx)
+            c.border = THIN_BORDER
+            if c_idx == 2:
+                c.alignment = Alignment(horizontal="center")
+            elif c_idx >= 3:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right")
+
+    ws_sum.append(
+        [
+            "Grand Total (Extracted)",
+            summary.get("total_rows", 0),
+            summary.get("safexpress_total_amount", 0.0),
+            summary.get("assetmax_total_amount", 0.0),
+            summary.get("net_difference", 0.0),
+        ]
+    )
+    gr = ws_sum.max_row
+    for c_idx in range(1, 6):
+        c = ws_sum.cell(row=gr, column=c_idx)
+        c.font = Font(name="Calibri", size=11, bold=True)
+        c.border = TOTAL_BORDER
+        c.fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+        if c_idx == 2:
+            c.alignment = Alignment(horizontal="center")
+        elif c_idx >= 3:
+            c.number_format = INDIAN_NUM_FMT
+            c.alignment = Alignment(horizontal="right")
+
+    # Validation against Tally Grand Totals
+    ws_sum.append([])
+    ws_sum.append(["Tally Grand Total Validation"])
+    ws_sum.cell(row=ws_sum.max_row, column=1).font = Font(name="Calibri", size=12, bold=True)
+    ws_sum.append(["Company", "Extracted Total", "Tally Reported Grand Total", "Discrepancy"])
+    _style_table_header(ws_sum, ws_sum.max_row, 4)
+
+    val = summary.get("validation", {})
+    for label, ext_val, rep_val, diff_val in [
+        (
+            "SafeXpress",
+            summary.get("safexpress_total_amount", 0.0),
+            val.get("safexpress_reported_grand_total"),
+            val.get("safexpress_grand_total_diff"),
+        ),
+        (
+            "Assetmax",
+            summary.get("assetmax_total_amount", 0.0),
+            val.get("assetmax_reported_grand_total"),
+            val.get("assetmax_grand_total_diff"),
+        ),
+    ]:
+        ws_sum.append(
+            [
+                label,
+                ext_val,
+                rep_val if rep_val is not None else "Not found in report",
+                diff_val if diff_val is not None else "—",
+            ]
+        )
+        vr = ws_sum.max_row
+        for c_idx in range(1, 5):
+            c = ws_sum.cell(row=vr, column=c_idx)
+            c.border = THIN_BORDER
+            if c_idx >= 2 and isinstance(c.value, (int, float)):
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right")
+
+    ws_sum.append([])
+    ws_sum.append(["Flagged for Manual Verification", summary.get("needs_review_count", 0)])
+    ws_sum.cell(row=ws_sum.max_row, column=1).font = Font(
+        name="Calibri", size=11, bold=True, color="B45309"
+    )
+
+    ws_sum.append([])
+    ws_sum.append(["Source Interpretation & Reconciliation Assumptions"])
+    ws_sum.cell(row=ws_sum.max_row, column=1).font = Font(name="Calibri", size=12, bold=True)
+    for idx, item in enumerate(result_dict.get("assumptions", []), start=1):
+        ws_sum.append([f"{idx}. {item}"])
+        ws_sum.cell(row=ws_sum.max_row, column=1).alignment = Alignment(wrap_text=True)
+
+    for idx, width in enumerate([34, 18, 24, 24, 22], start=1):
+        ws_sum.column_dimensions[get_column_letter(idx)].width = width
+
+    # ------------------------------------------------------------------
+    # Sheet 3: Unmatched SafeXpress
+    # ------------------------------------------------------------------
+    ws_sx = wb.create_sheet(title="Unmatched SafeXpress")
+    ws_sx.append(["Sr. No.", "VENDOR NUMBER", "VENDOR_NAME", "Total Amount as on date", "Manual Verification / Notes"])
+    _style_table_header(ws_sx, 1, 5)
+    sx_unmatched = [r for r in rows if r.get("match_status") == STATUS_MISSING_IN_ASSETMAX]
+    for idx, r_data in enumerate(sx_unmatched, start=1):
+        ws_sx.append(
+            [
+                idx,
+                r_data.get("vendor_number") or "",
+                r_data.get("safexpress_vendor_name") or "",
+                r_data.get("safexpress_amount"),
+                "; ".join(r_data.get("review_reasons") or []),
+            ]
+        )
+        rr = ws_sx.max_row
+        for c_idx in range(1, 6):
+            c = ws_sx.cell(row=rr, column=c_idx)
+            c.border = THIN_BORDER
+            if c_idx == 1:
+                c.alignment = Alignment(horizontal="center")
+            elif c_idx == 4:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right")
+    for idx, width in enumerate([9, 18, 38, 24, 48], start=1):
+        ws_sx.column_dimensions[get_column_letter(idx)].width = width
+
+    # ------------------------------------------------------------------
+    # Sheet 4: Unmatched Assetmax
+    # ------------------------------------------------------------------
+    ws_am = wb.create_sheet(title="Unmatched Assetmax")
+    ws_am.append(["Sr. No.", "VENDOR_NAME", "Total Amount as on date", "Manual Verification / Notes"])
+    _style_table_header(ws_am, 1, 4)
+    am_unmatched = [r for r in rows if r.get("match_status") == STATUS_MISSING_IN_SAFEXPRESS]
+    for idx, r_data in enumerate(am_unmatched, start=1):
+        ws_am.append(
+            [
+                idx,
+                r_data.get("assetmax_vendor_name") or "",
+                r_data.get("assetmax_amount"),
+                "; ".join(r_data.get("review_reasons") or []),
+            ]
+        )
+        rr = ws_am.max_row
+        for c_idx in range(1, 5):
+            c = ws_am.cell(row=rr, column=c_idx)
+            c.border = THIN_BORDER
+            if c_idx == 1:
+                c.alignment = Alignment(horizontal="center")
+            elif c_idx == 3:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right")
+    for idx, width in enumerate([9, 38, 24, 48], start=1):
+        ws_am.column_dimensions[get_column_letter(idx)].width = width
+
+    output = io.BytesIO()
+    wb.save(output)
+    return output.getvalue()
+
+
+def split_assetmax_sections(records: list[Any]) -> dict[str, Any]:
+    """Split valid vendor records into Non-Zero and Zero closing balance sections using exact numeric values."""
+    non_zero: list[dict[str, Any]] = []
+    zero: list[dict[str, Any]] = []
+
+    for rec in records:
+        v_name = getattr(rec, "vendor_name", None) if not isinstance(rec, dict) else rec.get("vendor_name")
+        amt = getattr(rec, "amount", None) if not isinstance(rec, dict) else rec.get("amount")
+        if not v_name or amt is None:
+            continue
+        if amt == 0.0:
+            zero.append(
+                {
+                    "serial_number": len(zero) + 1,
+                    "vendor_name": v_name,
+                    "amount": 0.0,
+                }
+            )
+        else:
+            non_zero.append(
+                {
+                    "serial_number": len(non_zero) + 1,
+                    "vendor_name": v_name,
+                    "amount": amt,
+                }
+            )
+
+    non_zero_total = round(sum(r["amount"] for r in non_zero), 2)
+    return {
+        "non_zero": non_zero,
+        "non_zero_count": len(non_zero),
+        "non_zero_total": non_zero_total,
+        "zero": zero,
+        "zero_count": len(zero),
+        "zero_total": 0.0,
+        "total_valid_count": len(non_zero) + len(zero),
+        "total_valid_amount": non_zero_total,
+    }
+
+
+def _populate_amwpl_sheet(ws: Any, items: list[dict[str, Any]]) -> None:
+    headers = ["Serial No", "VENDOR_NAME", "", "AMWPL Balance"]
+    ws.append(headers)
+    for col_idx in range(1, 5):
+        c = ws.cell(row=1, column=col_idx)
+        c.fill = HEADER_DARK_FILL
+        c.font = HEADER_WHITE_FONT
+        c.border = THIN_BORDER
+        c.alignment = Alignment(
+            horizontal="center" if col_idx in (1, 3) else ("right" if col_idx == 4 else "left"),
+            vertical="center",
+        )
+    ws.row_dimensions[1].height = 26
+
+    for item in items:
+        ws.append([item["serial_number"], item["vendor_name"], "", item["amount"]])
+        r_idx = ws.max_row
+        for col_idx in range(1, 5):
+            c = ws.cell(row=r_idx, column=col_idx)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if col_idx == 1:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif col_idx == 4:
+                c.number_format = '#,##,##0.00;[Red]-#,##,##0.00;"0.00"'
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center")
+
+    last_row = max(1, ws.max_row)
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:D{last_row}"
+    for col_idx, width in enumerate([12, 42, 6, 22], start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+
+
+def export_assetmax_amwpl_excel(records: list[Any], skipped_summary_rows: list[str] | None = None) -> bytes:
+    """Generate standardized Tally Auto-Conversion workbook with 3 worksheets:
+      1. AMWPL Non-Zero Balance
+      2. AMWPL Zero Balance
+      3. Summary
+    """
+    sections = split_assetmax_sections(records)
+    wb = Workbook()
+
+    ws_nz = wb.active
+    ws_nz.title = "AMWPL Non-Zero Balance"
+    _populate_amwpl_sheet(ws_nz, sections["non_zero"])
+
+    ws_z = wb.create_sheet(title="AMWPL Zero Balance")
+    _populate_amwpl_sheet(ws_z, sections["zero"])
+
+    ws_sum = wb.create_sheet(title="Summary")
+    ws_sum.append(["Assetmax Tally Auto-Conversion Summary (AMWPL Balance)"])
+    ws_sum["A1"].font = Font(name="Calibri", size=14, bold=True, color="0F172A")
+    ws_sum.append([])
+    ws_sum.append(["Section", "Vendor Count", "Total AMWPL Balance"])
+    _style_table_header(ws_sum, ws_sum.max_row, 3)
+
+    for label, cnt, tot in [
+        ("AMWPL Non-Zero Balance", sections["non_zero_count"], sections["non_zero_total"]),
+        ("AMWPL Zero Balance", sections["zero_count"], sections["zero_total"]),
+        ("Total Valid Vendor Ledgers", sections["total_valid_count"], sections["total_valid_amount"]),
+    ]:
+        ws_sum.append([label, cnt, tot])
+        r = ws_sum.max_row
+        for c_idx in range(1, 4):
+            c = ws_sum.cell(row=r, column=c_idx)
+            c.border = TOTAL_BORDER if label.startswith("Total") else THIN_BORDER
+            if label.startswith("Total"):
+                c.font = Font(name="Calibri", size=11, bold=True)
+                c.fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+            if c_idx == 2:
+                c.alignment = Alignment(horizontal="center")
+            elif c_idx == 3:
+                c.number_format = '#,##,##0.00;[Red]-#,##,##0.00;"0.00"'
+                c.alignment = Alignment(horizontal="right")
+
+    if skipped_summary_rows:
+        ws_sum.append([])
+        ws_sum.append(["Excluded Tally Headings / Grand Total Rows"])
+        ws_sum.cell(row=ws_sum.max_row, column=1).font = Font(name="Calibri", size=11, bold=True)
+        for item in skipped_summary_rows:
+            ws_sum.append([item])
+
+    for col_idx, width in enumerate([34, 18, 24], start=1):
+        ws_sum.column_dimensions[get_column_letter(col_idx)].width = width
+
+    output = io.BytesIO()
+    wb.save(output)
+    return output.getvalue()
+
+
+def export_sfx_supplier_ledger_excel(ledger_data: dict[str, Any]) -> bytes:
+    """Export a clean, readable SafeXpress Supplier Ledger Excel (.xlsx) with flat rows and totals."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "SFX Supplier Ledger"
+
+    meta = ledger_data.get("meta", {})
+    lines = ledger_data.get("lines", [])
+
+    ws.append(["SafeXpress — Readable Supplier Ledger Report"])
+    ws["A1"].font = Font(name="Calibri", size=14, bold=True, color="0F172A")
+    ws.append(
+        [
+            "Supplier Name:",
+            meta.get("supplier_name") or ledger_data.get("vendor_name", ""),
+            "Vendor Number:",
+            meta.get("vendor_number") or "",
+            "Period:",
+            f"{meta.get('from_date', '')} to {meta.get('to_date', '')}".strip(" to"),
+        ]
+    )
+    ws.append(
+        [
+            "Total Dr:",
+            ledger_data.get("total_dr", 0.0),
+            "Total Cr:",
+            ledger_data.get("total_cr", 0.0),
+            "Closing Balance:",
+            ledger_data.get("closing_balance", ledger_data.get("total", 0.0)),
+        ]
+    )
+    for col_i in (2, 4, 6):
+        c = ws.cell(row=3, column=col_i)
+        c.number_format = INDIAN_NUM_FMT
+        c.font = Font(name="Calibri", size=11, bold=True)
+    ws.append([])
+
+    headers = [
+        "Sr. No.",
+        "Accounting Date",
+        "Invoice Type",
+        "Invoice Num",
+        "Invoice Date",
+        "Invoice Status",
+        "Action",
+        "Description",
+        "Vendor Site",
+        "Check Number",
+        "Dr Val",
+        "Cr Val",
+        "Balance",
+    ]
+    ws.append(headers)
+    hdr_row = ws.max_row
+    _style_table_header(ws, hdr_row, len(headers))
+    ws.row_dimensions[hdr_row].height = 26
+
+    for idx, ln in enumerate(lines, start=1):
+        ws.append(
+            [
+                idx,
+                ln.get("accounting_date", ""),
+                ln.get("invoice_type", ""),
+                ln.get("invoice_number", ""),
+                ln.get("invoice_date", ""),
+                ln.get("invoice_status", ""),
+                ln.get("action", ""),
+                ln.get("description", ""),
+                ln.get("vendor_site", ""),
+                ln.get("check_number", ""),
+                ln.get("dr_val"),
+                ln.get("cr_val"),
+                ln.get("balance_amount"),
+            ]
+        )
+        rr = ws.max_row
+        for c_idx in range(1, len(headers) + 1):
+            c = ws.cell(row=rr, column=c_idx)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if c_idx == 1:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif c_idx >= 11:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=(c_idx == 8))
+
+    last_row = max(hdr_row, ws.max_row)
+    ws.freeze_panes = f"A{hdr_row + 1}"
+    ws.auto_filter.ref = f"A{hdr_row}:M{last_row}"
+
+    widths = [8, 15, 14, 24, 14, 15, 14, 42, 12, 16, 16, 16, 18]
+    for col_idx, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = w
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def export_safexpress_sfx_excel(records: list[Any], skipped_summary_rows: list[str] | None = None) -> bytes:
+    """Generate standardized SafeXpress Auto-Conversion workbook in the same format as Assetmax:
+      1. SFX Non-Zero Balance
+      2. SFX Zero Balance
+      3. Summary
+    """
+    non_zero: list[dict[str, Any]] = []
+    zero: list[dict[str, Any]] = []
+
+    for rec in records:
+        v_num = getattr(rec, "vendor_number", None) if not isinstance(rec, dict) else rec.get("vendor_number")
+        v_name = getattr(rec, "vendor_name", None) if not isinstance(rec, dict) else rec.get("vendor_name")
+        amt = getattr(rec, "amount", None) if not isinstance(rec, dict) else rec.get("amount")
+        if not v_name or amt is None:
+            continue
+        item = {
+            "vendor_number": v_num or "",
+            "vendor_name": v_name,
+            "amount": amt,
+        }
+        if amt == 0.0:
+            item["serial_number"] = len(zero) + 1
+            zero.append(item)
+        else:
+            item["serial_number"] = len(non_zero) + 1
+            non_zero.append(item)
+
+    def _populate_sfx_sheet(ws: Any, items: list[dict[str, Any]]) -> None:
+        headers = ["Serial No", "VENDOR NUMBER", "VENDOR_NAME", "", "SFX Balance"]
+        ws.append(headers)
+        for col_idx in range(1, 6):
+            c = ws.cell(row=1, column=col_idx)
+            c.fill = HEADER_DARK_FILL
+            c.font = HEADER_WHITE_FONT
+            c.border = THIN_BORDER
+            c.alignment = Alignment(
+                horizontal="center" if col_idx in (1, 4) else ("right" if col_idx == 5 else "left"),
+                vertical="center",
+            )
+        ws.row_dimensions[1].height = 26
+
+        for item in items:
+            ws.append([item["serial_number"], item["vendor_number"], item["vendor_name"], "", item["amount"]])
+            r_idx = ws.max_row
+            for col_idx in range(1, 6):
+                c = ws.cell(row=r_idx, column=col_idx)
+                c.border = THIN_BORDER
+                c.font = Font(name="Calibri", size=10, color="0F172A")
+                if col_idx == 1:
+                    c.alignment = Alignment(horizontal="center", vertical="center")
+                elif col_idx == 5:
+                    c.number_format = '#,##,##0.00;[Red]-#,##,##0.00;"0.00"'
+                    c.alignment = Alignment(horizontal="right", vertical="center")
+                else:
+                    c.alignment = Alignment(horizontal="left", vertical="center")
+
+        last_row = max(1, ws.max_row)
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = f"A1:E{last_row}"
+        for col_idx, width in enumerate([12, 18, 40, 6, 22], start=1):
+            ws.column_dimensions[get_column_letter(col_idx)].width = width
+
+    wb = Workbook()
+    ws_nz = wb.active
+    ws_nz.title = "SFX Non-Zero Balance"
+    _populate_sfx_sheet(ws_nz, non_zero)
+
+    ws_z = wb.create_sheet(title="SFX Zero Balance")
+    _populate_sfx_sheet(ws_z, zero)
+
+    ws_sum = wb.create_sheet(title="Summary")
+    ws_sum.append(["SafeXpress Oracle Auto-Conversion Summary (SFX Balance)"])
+    ws_sum["A1"].font = Font(name="Calibri", size=14, bold=True, color="0F172A")
+    ws_sum.append([])
+    ws_sum.append(["Section", "Vendor Count", "Total SFX Balance"])
+    _style_table_header(ws_sum, ws_sum.max_row, 3)
+
+    nz_total = round(sum(r["amount"] for r in non_zero), 2)
+    for label, cnt, tot in [
+        ("SFX Non-Zero Balance", len(non_zero), nz_total),
+        ("SFX Zero Balance", len(zero), 0.0),
+        ("Total Valid SafeXpress Vendors", len(non_zero) + len(zero), nz_total),
+    ]:
+        ws_sum.append([label, cnt, tot])
+        r = ws_sum.max_row
+        for c_idx in range(1, 4):
+            c = ws_sum.cell(row=r, column=c_idx)
+            c.border = TOTAL_BORDER if label.startswith("Total") else THIN_BORDER
+            if label.startswith("Total"):
+                c.font = Font(name="Calibri", size=11, bold=True)
+                c.fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+            if c_idx == 2:
+                c.alignment = Alignment(horizontal="center")
+            elif c_idx == 3:
+                c.number_format = '#,##,##0.00;[Red]-#,##,##0.00;"0.00"'
+                c.alignment = Alignment(horizontal="right")
+
+    if skipped_summary_rows:
+        ws_sum.append([])
+        ws_sum.append(["Excluded Summary Rows"])
+        ws_sum.cell(row=ws_sum.max_row, column=1).font = Font(name="Calibri", size=11, bold=True)
+        for item in skipped_summary_rows:
+            ws_sum.append([item])
+
+    for col_idx, width in enumerate([34, 18, 24], start=1):
+        ws_sum.column_dimensions[get_column_letter(col_idx)].width = width
+
+    output = io.BytesIO()
+    wb.save(output)
+    return output.getvalue()
+
+
+def export_sfx_supplier_ledger_excel(ledger_data: dict[str, Any]) -> bytes:
+    """Export a clean, readable SafeXpress Supplier Ledger Excel (.xlsx) with flat rows and totals."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "SFX Supplier Ledger"
+
+    meta = ledger_data.get("meta", {})
+    lines = ledger_data.get("lines", [])
+
+    ws.append(["SafeXpress — Readable Supplier Ledger Report"])
+    ws["A1"].font = Font(name="Calibri", size=14, bold=True, color="0F172A")
+    ws.append(
+        [
+            "Supplier Name:",
+            meta.get("supplier_name") or ledger_data.get("vendor_name", ""),
+            "Vendor Number:",
+            meta.get("vendor_number") or "",
+            "Period:",
+            f"{meta.get('from_date', '')} to {meta.get('to_date', '')}".strip(" to"),
+        ]
+    )
+    ws.append(
+        [
+            "Total Dr:",
+            ledger_data.get("total_dr", 0.0),
+            "Total Cr:",
+            ledger_data.get("total_cr", 0.0),
+            "Closing Balance:",
+            ledger_data.get("closing_balance", ledger_data.get("total", 0.0)),
+        ]
+    )
+    for col_i in (2, 4, 6):
+        c = ws.cell(row=3, column=col_i)
+        c.number_format = INDIAN_NUM_FMT
+        c.font = Font(name="Calibri", size=11, bold=True)
+    ws.append([])
+
+    headers = [
+        "Sr. No.",
+        "Accounting Date",
+        "Invoice Type",
+        "Invoice Num",
+        "Invoice Date",
+        "Invoice Status",
+        "Action",
+        "Description",
+        "Vendor Site",
+        "Check Number",
+        "Dr Val",
+        "Cr Val",
+        "Balance",
+    ]
+    ws.append(headers)
+    hdr_row = ws.max_row
+    _style_table_header(ws, hdr_row, len(headers))
+    ws.row_dimensions[hdr_row].height = 26
+
+    for idx, ln in enumerate(lines, start=1):
+        ws.append(
+            [
+                idx,
+                ln.get("accounting_date", ""),
+                ln.get("invoice_type", ""),
+                ln.get("invoice_number", ""),
+                ln.get("invoice_date", ""),
+                ln.get("invoice_status", ""),
+                ln.get("action", ""),
+                ln.get("description", ""),
+                ln.get("vendor_site", ""),
+                ln.get("check_number", ""),
+                ln.get("dr_val"),
+                ln.get("cr_val"),
+                ln.get("balance_amount"),
+            ]
+        )
+        rr = ws.max_row
+        for c_idx in range(1, len(headers) + 1):
+            c = ws.cell(row=rr, column=c_idx)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if c_idx == 1:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif c_idx >= 11:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=(c_idx == 8))
+
+    last_row = max(hdr_row, ws.max_row)
+    ws.freeze_panes = f"A{hdr_row + 1}"
+    ws.auto_filter.ref = f"A{hdr_row}:M{last_row}"
+
+    widths = [8, 15, 14, 24, 14, 15, 14, 42, 12, 16, 16, 16, 18]
+    for col_idx, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = w
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def export_payment_master_excel(bank_data: dict[str, Any]) -> bytes:
+    """Export Payment Master Bank Ledger vouchers (e.g. Axis Bank Ltd ( Corporate Office )) to Excel."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Payment Master"
+
+    ledger_name = bank_data.get("ledger_name") or "Axis Bank Ltd ( Corporate Office )"
+    company = bank_data.get("company_name") or "TallyPrime Live"
+    vouchers = bank_data.get("vouchers") or []
+
+    ws["A1"] = f"PAYMENT MASTER — {ledger_name}"
+    ws["A1"].font = Font(name="Calibri", size=14, bold=True, color="1E3A8A")
+    ws["A2"] = f"Company: {company} | Period: {bank_data.get('from_date') or 'All'} to {bank_data.get('to_date') or 'All'}"
+    ws["A2"].font = Font(name="Calibri", size=10, color="475569")
+    ws["A3"] = (
+        f"Total Debit (Receipts): {bank_data.get('total_debit', 0):,.2f} | "
+        f"Total Credit (Payments): {bank_data.get('total_credit', 0):,.2f} | "
+        f"Closing Balance: {bank_data.get('closing_balance', 0):,.2f}"
+    )
+    ws["A3"].font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+
+    hdr_row = 5
+    headers = ["Sr. No.", "Date", "Voucher Type", "Particulars / Vendor", "Debit (Receipt)", "Credit (Payment)"]
+    for c_idx, h in enumerate(headers, start=1):
+        cell = ws.cell(row=hdr_row, column=c_idx, value=h)
+        cell.font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+        cell.fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+        cell.alignment = Alignment(horizontal="center" if c_idx == 1 else ("right" if c_idx >= 5 else "left"), vertical="center")
+        cell.border = THIN_BORDER
+
+    for idx, v in enumerate(vouchers, start=1):
+        rr = hdr_row + idx
+        ws.cell(row=rr, column=1, value=idx)
+        ws.cell(row=rr, column=2, value=v.get("date") or "")
+        ws.cell(row=rr, column=3, value=v.get("voucher_type") or "")
+        ws.cell(row=rr, column=4, value=v.get("particulars") or "")
+        ws.cell(row=rr, column=5, value=float(v["debit"]) if v.get("debit") is not None else 0.0)
+        ws.cell(row=rr, column=6, value=float(v["credit"]) if v.get("credit") is not None else 0.0)
+        for c_idx in range(1, 7):
+            c = ws.cell(row=rr, column=c_idx)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if c_idx == 1:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif c_idx >= 5:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center")
+
+    last_row = max(hdr_row, ws.max_row)
+    ws.freeze_panes = f"A{hdr_row + 1}"
+    ws.auto_filter.ref = f"A{hdr_row}:F{last_row}"
+    for col_idx, w in enumerate([10, 16, 18, 44, 20, 20], start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = w
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def _cf_month_key(date_str: str) -> str:
+    import re as _re
+
+    s = (date_str or "").strip()
+    m = _re.match(r"^\d{1,2}[-/\s]([A-Za-z]{3})[-/\s](\d{2,4})$", s)
+    if m:
+        yr = f"20{m.group(2)}" if len(m.group(2)) == 2 else m.group(2)
+        return f"{m.group(1).title()}-{yr}"
+    m = _re.match(r"^(\d{4})-(\d{2})-\d{2}$", s)
+    if m:
+        months = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        mo = int(m.group(2))
+        return f"{months[mo] if 1 <= mo <= 12 else m.group(2)}-{m.group(1)}"
+    return "Unspecified"
+
+
+def export_cashflow_excel(cf_data: dict[str, Any]) -> bytes:
+    """Export Cashflow Report with 4 worksheets: Transactions, Monthwise, Vendorwise, Statewise."""
+    wb = Workbook()
+    vouchers = cf_data.get("vouchers") or []
+
+    def _style_sheet(ws, headers, rows, num_cols, widths):
+        for c_idx, h in enumerate(headers, start=1):
+            c = ws.cell(row=1, column=c_idx, value=h)
+            c.font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+            c.fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+            c.alignment = Alignment(horizontal="center" if c_idx == 1 else ("right" if c_idx in num_cols else "left"), vertical="center")
+            c.border = THIN_BORDER
+        for r_idx, r in enumerate(rows, start=2):
+            for c_idx, val in enumerate(r, start=1):
+                c = ws.cell(row=r_idx, column=c_idx, value=val)
+                c.border = THIN_BORDER
+                c.font = Font(name="Calibri", size=10, color="0F172A")
+                if c_idx == 1:
+                    c.alignment = Alignment(horizontal="center", vertical="center")
+                elif c_idx in num_cols:
+                    c.number_format = INDIAN_NUM_FMT
+                    c.alignment = Alignment(horizontal="right", vertical="center")
+                else:
+                    c.alignment = Alignment(horizontal="left", vertical="center")
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{max(1, ws.max_row)}"
+        for i, w in enumerate(widths, start=1):
+            ws.column_dimensions[get_column_letter(i)].width = w
+
+    # 1. Transactions
+    ws_tx = wb.active
+    ws_tx.title = "Transactions"
+    tx_rows = [
+        [
+            i,
+            v.get("date") or "",
+            _cf_month_key(v.get("date") or ""),
+            v.get("source_ledger") or "",
+            v.get("voucher_type") or "",
+            v.get("particulars") or "",
+            v.get("state") or "Unspecified",
+            float(v.get("debit") or 0.0),
+            float(v.get("credit") or 0.0),
+        ]
+        for i, v in enumerate(vouchers, start=1)
+    ]
+    _style_sheet(
+        ws_tx,
+        ["Sr. No.", "Date", "Month", "Source Ledger", "Voucher Type", "Vendor / Particulars", "State", "Debit (Inflow)", "Credit (Outflow)"],
+        tx_rows,
+        {8, 9},
+        [8, 14, 12, 30, 15, 36, 16, 18, 18],
+    )
+
+    # 2. Monthwise
+    by_month: dict[str, dict[str, Any]] = {}
+    for v in vouchers:
+        mk = _cf_month_key(v.get("date") or "")
+        b = by_month.setdefault(mk, {"count": 0, "bank": 0.0, "tds_c": 0.0, "tds_q": 0.0, "dr": 0.0, "cr": 0.0})
+        b["count"] += 1
+        src = (v.get("source_ledger") or "").lower()
+        cr = float(v.get("credit") or 0.0)
+        dr = float(v.get("debit") or 0.0)
+        b["dr"] += dr
+        b["cr"] += cr
+        if "194q" in src:
+            b["tds_q"] += cr - dr
+        elif "contractor" in src or "tds" in src:
+            b["tds_c"] += cr - dr
+        else:
+            b["bank"] += cr - dr
+    ws_m = wb.create_sheet("Monthwise")
+    m_rows = [
+        [i, mk, b["count"], round(b["bank"], 2), round(b["tds_c"], 2), round(b["tds_q"], 2), round(b["dr"], 2), round(b["cr"], 2), round(b["dr"] - b["cr"], 2)]
+        for i, (mk, b) in enumerate(by_month.items(), start=1)
+    ]
+    _style_sheet(
+        ws_m,
+        ["Sr. No.", "Month", "Vouchers", "Axis Bank Net", "TDS Contractor", "TDS 194Q@0.10%", "Total Debit", "Total Credit", "Net Cashflow"],
+        m_rows,
+        {4, 5, 6, 7, 8, 9},
+        [8, 14, 11, 18, 18, 18, 18, 18, 18],
+    )
+
+    # 3. Vendorwise
+    by_vendor: dict[str, dict[str, Any]] = {}
+    for v in vouchers:
+        vn = (v.get("particulars") or "Unspecified").strip() or "Unspecified"
+        b = by_vendor.setdefault(vn, {"state": v.get("state") or "Unspecified", "count": 0, "bank": 0.0, "tds_c": 0.0, "tds_q": 0.0, "dr": 0.0, "cr": 0.0})
+        b["count"] += 1
+        src = (v.get("source_ledger") or "").lower()
+        cr = float(v.get("credit") or 0.0)
+        dr = float(v.get("debit") or 0.0)
+        b["dr"] += dr
+        b["cr"] += cr
+        if "194q" in src:
+            b["tds_q"] += cr - dr
+        elif "contractor" in src or "tds" in src:
+            b["tds_c"] += cr - dr
+        else:
+            b["bank"] += cr - dr
+    ws_v = wb.create_sheet("Vendorwise")
+    v_rows = [
+        [i, vn, b["state"], b["count"], round(b["bank"], 2), round(b["tds_c"], 2), round(b["tds_q"], 2), round(b["dr"], 2), round(b["cr"], 2)]
+        for i, (vn, b) in enumerate(sorted(by_vendor.items(), key=lambda x: x[1]["cr"], reverse=True), start=1)
+    ]
+    _style_sheet(
+        ws_v,
+        ["Sr. No.", "Vendor / Particulars", "State", "Vouchers", "Axis Bank Net", "TDS Contractor", "TDS 194Q@0.10%", "Total Debit", "Total Credit"],
+        v_rows,
+        {5, 6, 7, 8, 9},
+        [8, 38, 16, 11, 18, 18, 18, 18, 18],
+    )
+
+    # 4. Statewise
+    by_state: dict[str, dict[str, Any]] = {}
+    for v in vouchers:
+        st = (v.get("state") or "Unspecified").strip() or "Unspecified"
+        b = by_state.setdefault(st, {"vendors": set(), "count": 0, "bank": 0.0, "tds_c": 0.0, "tds_q": 0.0, "dr": 0.0, "cr": 0.0})
+        b["count"] += 1
+        b["vendors"].add((v.get("particulars") or "").strip())
+        src = (v.get("source_ledger") or "").lower()
+        cr = float(v.get("credit") or 0.0)
+        dr = float(v.get("debit") or 0.0)
+        b["dr"] += dr
+        b["cr"] += cr
+        if "194q" in src:
+            b["tds_q"] += cr - dr
+        elif "contractor" in src or "tds" in src:
+            b["tds_c"] += cr - dr
+        else:
+            b["bank"] += cr - dr
+    ws_s = wb.create_sheet("Statewise")
+    s_rows = [
+        [i, st, len(b["vendors"]), b["count"], round(b["bank"], 2), round(b["tds_c"], 2), round(b["tds_q"], 2), round(b["dr"], 2), round(b["cr"], 2), round(b["dr"] - b["cr"], 2)]
+        for i, (st, b) in enumerate(sorted(by_state.items(), key=lambda x: x[1]["cr"], reverse=True), start=1)
+    ]
+    _style_sheet(
+        ws_s,
+        ["Sr. No.", "State", "Vendors", "Vouchers", "Axis Bank Net", "TDS Contractor", "TDS 194Q@0.10%", "Total Debit", "Total Credit", "Net Cashflow"],
+        s_rows,
+        {5, 6, 7, 8, 9, 10},
+        [8, 22, 11, 11, 18, 18, 18, 18, 18, 18],
+    )
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

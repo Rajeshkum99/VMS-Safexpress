@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VENDOR MANAGEMENT SYSTEM (VMS) | AI-Powered Vendor Intelligence</title>
+  <link rel="icon" type="image/png" href="/static/vms-icon.png?v=2" />
+  <link rel="shortcut icon" href="/static/favicon.ico?v=2" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
+</head>
+<body>
+  <div class="erp-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="/static/vms-icon.png?v=2" alt="VMS Logo" class="brand-logo" />
+        <div>
+          <div class="brand-name">VENDOR MANAGEMENT SYSTEM</div>
+          <div class="brand-sub">VMS | AI-Powered Vendor Intelligence</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="dashboard" type="button">
+          <span>Vendor Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="upload" type="button">
+          <span>Vendor Data Upload</span>
+        </button>
+        <button class="nav-item" data-view="review" type="button">
+          <span>AI Vendor Matching</span>
+          <span class="nav-badge hidden" id="nav-pending-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="master" type="button">
+          <span>Vendor Master Management</span>
+        </button>
+        <button class="nav-item" data-view="comparison" type="button">
+          <span>SafeXpress vs Assetmax Comparison</span>
+        </button>
+        <button class="nav-item" data-view="creditors" type="button">
+          <span>Sundry Creditors Report</span>
+        </button>
+        <button class="nav-item" data-view="payment-master" type="button">
+          <span>Payment Master</span>
+        </button>
+        <button class="nav-item" data-view="cashflow" type="button">
+          <span>Cashflow Report</span>
+        </button>
+        <button class="nav-item" data-view="reports" type="button">
+          <span>Reports &amp; Excel Export</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-meta-label">Configured Mapping</div>
+        <div class="sidebar-meta-val">Left: SafeXpress (Oracle)</div>
+        <div class="sidebar-meta-val">Right: Assetmax (Tally)</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Top Header -->
+      <header class="erp-header">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <img src="/static/vms-icon.png?v=2" alt="VMS Logo" class="header-logo" />
+          <div>
+            <h1>VENDOR MANAGEMENT SYSTEM (VMS)</h1>
+            <div class="header-meta">
+              <span>VMS | AI-Powered Vendor Intelligence</span>
+              <span>Reporting Date: <input type="date" id="reporting-date" class="date-input" /></span>
+              <span id="header-status-pill" class="status-pill status-idle">Awaiting Upload</span>
+            </div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-load-sample" class="btn btn-secondary" type="button">Load Sample Data</button>
+          <button id="btn-clear-session" class="btn btn-danger" type="button">Clear Data</button>
+          <button id="btn-save-report" class="btn btn-secondary" type="button" disabled>Save Report</button>
+          <button id="btn-print" class="btn btn-secondary" type="button">Print</button>
+          <button id="btn-export" class="btn btn-primary" type="button" disabled>Download Excel (.xlsx)</button>
+        </div>
+      </header>
+
+      <main class="view-container">
+        <div id="global-error" class="error-banner hidden"></div>
+
+        <!-- MODULE 1: VENDOR DASHBOARD -->
+        <section id="view-dashboard" class="view-panel">
+          <div id="dashboard-empty" class="card empty-banner">
+            <div>
+              <h3>Welcome to VENDOR MANAGEMENT SYSTEM (VMS)</h3>
+              <p>Upload <strong>SafeXpress (Book1.xlsx)</strong> and <strong>Assetmax (VMS19.xlsx)</strong> in <strong>Vendor Data Upload</strong> to compute live KPIs, AI vendor matching, and Sundry Creditors analytics.</p>
+            </div>
+            <button class="btn btn-primary" id="btn-go-upload" type="button">Go to Vendor Data Upload</button>
+          </div>
+
+          <div class="kpi-grid" id="kpi-grid"></div>
+
+          <div class="dash-two-col">
+            <div class="card">
+              <div class="card-title-row">
+                <h3>Vendor Matching Statistics</h3>
+                <span class="hint">AI Confidence Distribution</span>
+              </div>
+              <div id="chart-matching" class="chart-box"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <h3>Financial Reconciliation Summary</h3>
+                <span class="hint">Outstanding Balances (INR)</span>
+              </div>
+              <div id="chart-financial" class="chart-box"></div>
+            </div>
+          </div>
+
+          <div class="dash-two-col">
+            <div class="card">
+              <div class="card-title-row">
+                <h3>Exception Alerts</h3>
+                <span class="hint">Validation &amp; Grand Total Checks</span>
+              </div>
+              <div id="exception-alerts" class="alerts-list">
+                <div class="muted-empty">Upload files to run validation checks.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <h3>Recent Reconciliation Activity</h3>
+                <span class="hint">Audit Log</span>
+              </div>
+              <div id="recent-activity" class="activity-list">
+                <div class="muted-empty">No manual approvals or rejections recorded yet.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 2: VENDOR DATA UPLOAD -->
+        <section id="view-upload" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header">
+              <h2>Vendor Data Upload</h2>
+              <span class="hint">Drag &amp; drop or browse Excel (.xlsx, .xls) and CSV (.csv)</span>
+            </div>
+
+            <div id="reconcile-progress-wrap" class="progress-wrap hidden" style="margin-top:0;margin-bottom:14px;">
+              <div class="progress-head">
+                <span id="reconcile-progress-label">Starting reconciliation...</span>
+                <strong id="reconcile-progress-pct">0%</strong>
+              </div>
+              <div class="bar-track" style="height:12px;">
+                <div id="reconcile-progress-bar" class="bar-fill" style="width:0%;background:#2563eb;transition:width 0.25s ease;"></div>
+              </div>
+            </div>
+
+            <div class="upload-grid">
+              <div class="source-box">
+                <div class="source-title">
+                  <span class="dot dot-sx"></span>
+                  <h3>SafeXpress Oracle Excel</h3>
+                  <a href="/api/sample/safexpress" class="sample-link">Download sample</a>
+                </div>
+                <label class="dropzone" for="sx-file" id="sx-dropzone">
+                  <input type="file" id="sx-file" accept=".xlsx,.xls,.csv" hidden />
+                  <span class="dropzone-title" id="sx-file-label">Drop Book1.xlsx here or browse</span>
+                  <span class="dropzone-sub">Oracle: Vendor Number, Vendor Name, Vendor Type, Invoice/Prepayment/Applied/Balance Amount</span>
+                </label>
+                <div class="mapping-panel hidden" id="sx-mapping-panel">
+                  <div class="mapping-row hidden" id="sx-sheet-row">
+                    <label for="sx-sheet">Sheet</label>
+                    <select id="sx-sheet"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="sx-col-num">Vendor Number</label>
+                    <select id="sx-col-num"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="sx-col-name">Vendor Name *</label>
+                    <select id="sx-col-name"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="sx-col-amt">Balance Amount *</label>
+                    <select id="sx-col-amt"></select>
+                  </div>
+                </div>
+                <div id="sx-validation" class="validation-box hidden"></div>
+                <div id="sx-convert-bar" class="hidden" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="hint" id="sx-convert-status">Auto-converted to SFX Balance</span>
+                  <a href="/api/safexpress/download-converted" class="btn btn-secondary" style="text-decoration:none;font-size:12px;padding:6px 10px;">
+                    Download SFX Balance (.xlsx)
+                  </a>
+                </div>
+              </div>
+
+              <div class="source-box">
+                <div class="source-title">
+                  <span class="dot dot-am"></span>
+                  <h3>Assetmax Tally Excel</h3>
+                  <a href="/api/sample/assetmax" class="sample-link">Download sample</a>
+                </div>
+                <label class="dropzone" for="am-file" id="am-dropzone">
+                  <input type="file" id="am-file" accept=".xlsx,.xls,.csv" hidden />
+                  <span class="dropzone-title" id="am-file-label">Drop VMS19.xlsx here or browse</span>
+                  <span class="dropzone-sub">Tally (summarized): Vendor Name / Ledger Name, Closing Balance</span>
+                </label>
+                <div class="mapping-panel hidden" id="am-mapping-panel">
+                  <div class="mapping-row hidden" id="am-sheet-row">
+                    <label for="am-sheet">Sheet</label>
+                    <select id="am-sheet"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="am-col-num">Vendor Number (opt.)</label>
+                    <select id="am-col-num"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="am-col-name">Vendor Name *</label>
+                    <select id="am-col-name"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="am-col-amt">Closing Balance *</label>
+                    <select id="am-col-amt"></select>
+                  </div>
+                </div>
+                <div id="am-validation" class="validation-box hidden"></div>
+                <div id="am-convert-bar" class="hidden" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="hint" id="am-convert-status">Auto-converted to AMWPL Balance</span>
+                  <a href="/api/assetmax/download-converted" class="btn btn-secondary" style="text-decoration:none;font-size:12px;padding:6px 10px;">
+                    Download AMWPL Balance (.xlsx)
+                  </a>
+                </div>
+                <div style="margin-top:12px;padding-top:10px;border-top:1px dashed #cbd5e1;">
+                  <div class="hint" style="font-weight:700;margin-bottom:6px;color:#0f172a;">Or Auto-Fetch Live from TallyPrime (Port 9000)</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <input type="text" id="tally-url" value="http://localhost:9000" placeholder="http://localhost:9000" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;width:155px;" />
+                    <input type="text" id="tally-company" placeholder="Company Name (optional)" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;flex:1;min-width:130px;" />
+                    <button id="btn-tally-fetch" class="btn btn-secondary" type="button" style="padding:6px 10px;font-size:12px;">Fetch from TallyPrime</button>
+                  </div>
+                  <div id="tally-fetch-status" class="hint" style="margin-top:4px;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="reconcile-bar">
+              <span class="hint" style="margin-right:auto;">
+                SafeXpress Vendor Names &amp; Vendor Numbers are automatically stored in Vendor Master Management.
+              </span>
+              <button id="btn-reconcile" class="btn btn-primary btn-lg" type="button" disabled>
+                Run AI Reconciliation
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h2>Source Interpretation &amp; Reconciliation Assumptions</h2>
+              <span class="hint">Active column mapping &amp; AI matching rules</span>
+            </div>
+            <div id="assumptions-list">
+              <div class="muted-empty">Upload both source files to view detected column mappings and assumptions.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 3: AI VENDOR MATCHING -->
+        <section id="view-review" class="view-panel hidden">
+          <div class="card">
+            <div class="toolbar">
+              <div>
+                <h2 style="margin:0;font-size:16px;">AI Vendor Matching</h2>
+                <span class="hint">95–100% Auto-Matched | 80–94% Pending Approval | &lt;80% Manual Verification</span>
+              </div>
+              <div class="search-wrap" style="max-width:260px;">
+                <input type="search" id="review-search-input" placeholder="Search vendor in review..." />
+              </div>
+              <div class="filter-pills" id="review-filter-pills">
+                <button class="pill active" data-rfilter="ALL" type="button">All</button>
+                <button class="pill" data-rfilter="Pending Verification" type="button">Pending Approval (80–94%)</button>
+                <button class="pill" data-rfilter="Manual Verification" type="button">Manual Verification (&lt;80%)</button>
+                <button class="pill" data-rfilter="Auto-Matched" type="button">Auto-Matched (95–100%)</button>
+                <button class="pill" data-rfilter="Unmatched" type="button">Unmatched</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table id="review-table">
+                <thead>
+                  <tr>
+                    <th class="center col-sr">Sr. No.</th>
+                    <th class="col-vno">Vendor No.</th>
+                    <th class="col-vname">SafeXpress Vendor Name</th>
+                    <th class="right col-amt">SX Balance</th>
+                    <th class="col-vname">Assetmax Vendor (or Suggested)</th>
+                    <th class="right col-amt">AM Balance</th>
+                    <th class="center col-conf">Score</th>
+                    <th class="col-notes">Method &amp; Notes</th>
+                    <th class="center col-rem">Remarks</th>
+                    <th class="center col-act">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="review-tbody">
+                  <tr><td colspan="10" class="center">Upload files to inspect AI match scores.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 4: VENDOR MASTER MANAGEMENT -->
+        <section id="view-master" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header">
+              <div>
+                <h2 style="margin:0;font-size:16px;">Vendor Name Matching (SafeXpress &harr; Assetmax)</h2>
+                <span class="hint">Map SafeXpress vendor names to Assetmax vendor names directly; saved at 100% confidence</span>
+              </div>
+              <span class="hint" id="vm-match-summary">0 matched | 0 needs match</span>
+            </div>
+
+            <div class="toolbar" style="margin-bottom:12px;gap:10px;flex-wrap:wrap;">
+              <input type="text" id="vm-sx-input" list="vm-sx-datalist" placeholder="SafeXpress Vendor Name..." style="flex:1;min-width:210px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;" />
+              <datalist id="vm-sx-datalist"></datalist>
+              <span style="font-weight:700;color:#64748b;">&harr;</span>
+              <input type="text" id="vm-am-input" list="vm-am-datalist" placeholder="Assetmax Vendor Name..." style="flex:1;min-width:210px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;" />
+              <datalist id="vm-am-datalist"></datalist>
+              <button class="btn btn-primary" id="vm-save-match-btn" type="button">Save Name Match</button>
+              <span class="hint" id="vm-save-status" style="font-weight:600;"></span>
+            </div>
+
+            <div class="toolbar" style="margin-bottom:10px;justify-content:space-between;">
+              <div class="filter-pills" id="vm-match-pills">
+                <button class="pill active" data-vmfilter="ALL" type="button">All</button>
+                <button class="pill" data-vmfilter="NEEDS_MATCH" type="button">Needs Match / Unmatched</button>
+                <button class="pill" data-vmfilter="MATCHED" type="button">Matched</button>
+              </div>
+              <div class="search-wrap" style="max-width:280px;margin-left:auto;">
+                <input type="search" id="vm-match-search" placeholder="Search vendor name or number..." />
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center col-sr">Sr. No.</th>
+                    <th class="col-vno">Vendor No.</th>
+                    <th class="col-vname">SafeXpress Vendor Name</th>
+                    <th class="col-vname">Assetmax Vendor Name (Matched / Suggested)</th>
+                    <th class="center col-conf">Score</th>
+                    <th class="center">Match Status</th>
+                    <th class="center col-act">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="vm-match-tbody">
+                  <tr><td colspan="7" class="center">Upload files or load session to view vendor name matching.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h2>Stored SafeXpress Vendor Master</h2>
+              <span class="hint" id="master-count-hint">0 vendor(s) stored from SafeXpress</span>
+            </div>
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Vendor Number</th>
+                    <th>SafeXpress Vendor Name</th>
+                    <th>Last Updated</th>
+                  </tr>
+                </thead>
+                <tbody id="sx-master-tbody">
+                  <tr><td colspan="4" class="center">No SafeXpress vendors stored yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h2>Historical Approved Vendor Mappings</h2>
+              <span class="hint">Auto-applied at 100% confidence on future runs</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>SafeXpress Vendor</th>
+                    <th>Assetmax Vendor</th>
+                    <th>Updated</th>
+                  </tr>
+                </thead>
+                <tbody id="approved-mappings-tbody">
+                  <tr><td colspan="4" class="center">No approved mappings saved yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 5: SAFEXPRESS VS ASSETMAX COMPARISON (RECONCILIATION) -->
+        <section id="view-comparison" class="view-panel hidden">
+          <div class="card">
+            <div class="toolbar">
+              <div class="search-wrap">
+                <input
+                  type="search"
+                  id="search-input"
+                  placeholder="Search VENDOR NO., VENDOR_NAME, Remarks, or Remarks1..."
+                />
+              </div>
+              <div class="filter-pills" id="filter-pills">
+                <button class="pill active" data-filter="ALL" type="button">All</button>
+                <button class="pill" data-filter="SFX_UPLOADED" type="button">SafeXpress Oracle Only</button>
+                <button class="pill" data-filter="Matched" type="button">Matched</button>
+                <button class="pill" data-filter="Disputed" type="button">Disputed</button>
+                <button class="pill" data-filter="Not in Books" type="button">Not in Books</button>
+                <button class="pill" data-filter="Not in SafeXpress" type="button">Not in SafeXpress</button>
+                <button class="pill" data-filter="Invoice Not Booked by SFX" type="button">Invoice Not Booked by SFX</button>
+                <button class="pill" data-filter="Advance" type="button">Advance</button>
+                <button class="pill" data-filter="Ledger" type="button">Ledger</button>
+                <button class="pill pill-review" data-filter="MANUAL" type="button">Manually Updated</button>
+              </div>
+            </div>
+
+            <div class="totals-strip" id="recon-totals-strip">
+              <span>SafeXpress Vendors: <strong id="tot-sfx-vendors">0</strong></span>
+              <span>Total SFX Balance: <strong id="tot-sfx">₹0.00</strong></span>
+              <span>Total AMWPL Balance: <strong id="tot-amwpl">₹0.00</strong></span>
+              <span>Total Difference: <strong id="tot-diff">₹0.00</strong></span>
+              <span class="hint" id="visible-count" style="margin-left:auto;">Showing 0 records</span>
+              <button class="btn btn-secondary" id="btn-export-sx-only" type="button" style="padding:5px 10px;font-size:12px;">Download SafeXpress-Only (.xlsx)</button>
+            </div>
+
+            <div class="table-wrap">
+              <table id="results-table">
+                <thead>
+                  <tr>
+                    <th data-sort="vendor_number" class="sortable">VENDOR NO.</th>
+                    <th data-sort="safexpress_vendor_name" class="sortable">VENDOR_NAME</th>
+                    <th data-sort="safexpress_amount" class="sortable right">SFX Balance</th>
+                    <th data-sort="assetmax_amount" class="sortable right am-sub">AMWPL Balance</th>
+                    <th data-sort="difference" class="sortable right">Difference</th>
+                    <th data-sort="remarks" class="sortable center">Remarks</th>
+                    <th>Remarks1</th>
+                    <th class="center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="results-tbody">
+                  <tr><td colspan="8" class="center">Upload files to generate reconciliation table.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 6: SUNDRY CREDITORS REPORT -->
+        <section id="view-creditors" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Sundry Creditors Report Summary</h2>
+                <span class="hint" id="creditors-scope-meta">Tally Grand Total Validation &amp; Company-wise Totals</span>
+              </div>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:#1e3a8a;cursor:pointer;">
+                <input type="checkbox" id="creditors-sx-only" /> As per SafeXpress Data &amp; Vendors Count Only
+              </label>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Category</th>
+                    <th class="center">Record Count</th>
+                    <th class="right">SafeXpress Total (₹)</th>
+                    <th class="right">Assetmax Total (₹)</th>
+                    <th class="right">Net Difference (₹)</th>
+                  </tr>
+                </thead>
+                <tbody id="creditors-summary-tbody">
+                  <tr><td colspan="6" class="center">Run reconciliation to view Sundry Creditors summary.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="dash-two-col">
+            <div class="card">
+              <div class="section-header" style="flex-wrap:wrap;gap:8px;">
+                <div>
+                  <h2>Unmatched SafeXpress Creditors</h2>
+                  <span class="hint" id="unmatched-sx-meta">0 vendor(s) | Total: ₹0.00</span>
+                </div>
+                <select id="unmatched-sx-filter" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+                  <option value="all">All Unmatched</option>
+                  <option value="gt50">Above +50 or Below -50 (&gt;50 / &lt;-50)</option>
+                  <option value="within50">Within -50 to +50</option>
+                  <option value="nonzero">Non-Zero (!= 0)</option>
+                </select>
+              </div>
+              <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Vendor No.</th>
+                      <th>Vendor Name</th>
+                      <th class="right">Amount (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="unmatched-sx-tbody">
+                    <tr><td colspan="4" class="center">No unmatched SafeXpress records.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-header" style="flex-wrap:wrap;gap:8px;">
+                <div>
+                  <h2>Unmatched Assetmax Creditors</h2>
+                  <span class="hint" id="unmatched-am-meta">0 vendor(s) | Total: ₹0.00</span>
+                </div>
+                <select id="unmatched-am-filter" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+                  <option value="all">All Unmatched</option>
+                  <option value="gt50">Above +50 or Below -50 (&gt;50 / &lt;-50)</option>
+                  <option value="within50">Within -50 to +50</option>
+                  <option value="nonzero">Non-Zero (!= 0)</option>
+                </select>
+              </div>
+              <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Vendor Name</th>
+                      <th class="right">Amount (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="unmatched-am-tbody">
+                    <tr><td colspan="3" class="center">No unmatched Assetmax records.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zero vs Non-Zero Closing Balance Module -->
+          <div class="dash-two-col">
+            <div class="card">
+              <div class="section-header">
+                <h2>Section 1: Non-Zero Closing Balance</h2>
+                <span class="hint" id="nz-section-meta">0 vendors | Total: ₹0.00</span>
+              </div>
+              <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Serial No</th>
+                      <th>VENDOR_NAME</th>
+                      <th class="center" style="width:24px;"></th>
+                      <th class="right">AMWPL Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="amwpl-nonzero-tbody">
+                    <tr><td colspan="4" class="center">Upload Assetmax Tally file to classify balances.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="section-header">
+                <h2>Section 2: Exact &amp; Approx Match (Diff -50 to +50)</h2>
+                <span class="hint" id="z-section-meta">0 vendor(s) | Net Diff: ₹0.00</span>
+              </div>
+              <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>VENDOR_NAME</th>
+                      <th class="right">SFX Balance (₹)</th>
+                      <th class="right">AMWPL Balance (₹)</th>
+                      <th class="right">Difference (₹)</th>
+                      <th class="center">Type</th>
+                    </tr>
+                  </thead>
+                  <tbody id="amwpl-zero-tbody">
+                    <tr><td colspan="6" class="center">No exact or approximate (±50) matches found.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 7: REPORTS & EXCEL EXPORT -->
+        <section id="view-reports" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header">
+              <h2>Reports &amp; Excel Export</h2>
+              <span class="hint">Editable multi-sheet Excel workbook (.xlsx)</span>
+            </div>
+            <p style="font-size:13px;color:#334155;margin-top:0;">
+              Click below to download the consolidated <strong>VENDOR MANAGEMENT SYSTEM (VMS)</strong> Excel workbook containing 4 formatted sheets:
+            </p>
+            <ul class="assumptions-list" style="margin-bottom:16px;">
+              <li><strong>Comparison</strong>: Two-level SafeXpress &amp; yellow-highlighted Assetmax headers, Indian number format, frozen headers, auto-filters, and Totals row.</li>
+              <li><strong>Reconciliation Summary</strong>: Company-wise totals, Tally Grand Total validation, category breakdown, and assumptions.</li>
+              <li><strong>Unmatched SafeXpress</strong>: All SafeXpress vendors missing in Assetmax with verification notes.</li>
+              <li><strong>Unmatched Assetmax</strong>: All Assetmax vendors missing in SafeXpress with verification notes.</li>
+            </ul>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="btn-export-module" class="btn btn-primary btn-lg" type="button" disabled>
+                Download Consolidated Excel (.xlsx)
+              </button>
+              <button id="btn-print-module" class="btn btn-secondary" type="button">
+                Print Report
+              </button>
+              <a id="btn-download-sfx" href="/api/safexpress/download-converted" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
+                Download Converted SafeXpress (SFX Balance.xlsx)
+              </a>
+              <a id="btn-download-amwpl" href="/api/assetmax/download-converted" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
+                Download Converted Assetmax (AMWPL Balance.xlsx)
+              </a>
+              <a href="/api/sample/safexpress" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
+                Sample SafeXpress (Book1.xlsx)
+              </a>
+              <a href="/api/sample/assetmax" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
+                Sample Assetmax (VMS19.xlsx)
+              </a>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h2>Save &amp; Browse Reports by Date / Month</h2>
+              <span class="hint">Store monthly or daily reconciliation snapshots</span>
+            </div>
+
+            <div class="toolbar" style="margin-bottom:14px;">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="date" id="save-report-date" class="date-input" style="padding:7px 10px;" />
+                <input type="text" id="save-report-title" placeholder="Report title (e.g. Dec 2026 Closing)" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;min-width:230px;" />
+                <button id="btn-save-report-panel" class="btn btn-primary" type="button" disabled>Save Report</button>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <label class="hint">Filter Month: <input type="month" id="filter-report-month" class="date-input" style="padding:6px 8px;" /></label>
+                <label class="hint">Date: <input type="date" id="filter-report-date" class="date-input" style="padding:6px 8px;" /></label>
+                <button id="btn-clear-report-filter" class="btn btn-secondary" type="button" style="padding:6px 10px;font-size:12px;">Clear</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Report Date</th>
+                    <th>Month</th>
+                    <th>Title</th>
+                    <th class="center">Records</th>
+                    <th class="right">SFX Total (₹)</th>
+                    <th class="right">AMWPL Total (₹)</th>
+                    <th class="right">Net Diff (₹)</th>
+                    <th class="center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="saved-reports-tbody">
+                  <tr><td colspan="9" class="center">No reports saved yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 8: PAYMENT MASTER (TallyPrime Bank Ledger) -->
+        <section id="view-payment-master" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Payment Master — TallyPrime Bank Ledger</h2>
+                <span class="hint">Fetch live bank payments, receipts &amp; closing balance directly from TallyPrime</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button id="pm-fetch-btn" class="btn btn-primary" type="button">Fetch from TallyPrime</button>
+                <a id="pm-download-btn" class="btn btn-secondary hidden" href="/api/payment-master/download" target="_blank" style="text-decoration:none;">Download Excel (.xlsx)</a>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <span class="hint" style="font-weight:700;">Bank Ledgers:</span>
+              <button class="pill active pm-bank-pill" data-bank="Axis Bank Ltd ( Corporate Office )" type="button">Axis Bank Ltd ( Corporate Office )</button>
+              <button class="pill pm-bank-pill" data-bank="Axis Bank" type="button">Axis Bank</button>
+              <span class="hint" style="font-weight:700;margin-left:10px;">Yearly Fetch (Tally):</span>
+              <button class="pill pm-fy-btn" data-from="2026-04-01" data-to="2027-03-31" type="button">FY 2026-27</button>
+              <button class="pill pm-fy-btn" data-from="2025-04-01" data-to="2026-03-31" type="button">FY 2025-26</button>
+              <button class="pill pm-fy-btn" data-from="2024-04-01" data-to="2025-03-31" type="button">FY 2024-25</button>
+              <button class="pill pm-fy-btn" data-from="2024-04-01" data-to="2027-03-31" type="button">All Years (2024–27)</button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;">
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">TallyPrime Server URL</label>
+                <input type="text" id="pm-tally-url" value="http://127.0.0.1:9000" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Company Name (blank = active)</label>
+                <input type="text" id="pm-tally-company" placeholder="e.g. Safexpress Pvt. Ltd." style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Bank Ledger Name</label>
+                <input type="text" id="pm-ledger-name" value="Axis Bank Ltd ( Corporate Office )" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;font-weight:600;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">From Date</label>
+                <input type="date" id="pm-from-date" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">To Date</label>
+                <input type="date" id="pm-to-date" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+            </div>
+
+            <div class="kpi-grid" style="margin-bottom:14px;">
+              <div class="kpi-card kpi-dark">
+                <div class="kpi-label">Bank Ledger</div>
+                <div class="kpi-value" id="pm-kpi-ledger" style="font-size:15px;">Axis Bank Ltd ( Corporate Office )</div>
+                <div class="kpi-sub" id="pm-kpi-status">Not fetched yet</div>
+              </div>
+              <div class="kpi-card kpi-green">
+                <div class="kpi-label">Total Receipts (Debit)</div>
+                <div class="kpi-value" id="pm-kpi-dr">₹0.00</div>
+                <div class="kpi-sub">Inflow / Debit entries</div>
+              </div>
+              <div class="kpi-card kpi-red">
+                <div class="kpi-label">Total Payments (Credit)</div>
+                <div class="kpi-value" id="pm-kpi-cr">₹0.00</div>
+                <div class="kpi-sub">Outflow / Payment entries</div>
+              </div>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-label">Closing Balance</div>
+                <div class="kpi-value" id="pm-kpi-closing">₹0.00</div>
+                <div class="kpi-sub" id="pm-kpi-count">0 vouchers</div>
+              </div>
+            </div>
+
+            <div class="toolbar">
+              <div class="search-wrap">
+                <input type="text" id="pm-search" placeholder="Search vendor, particulars, voucher type, date..." />
+              </div>
+              <div class="filter-pills">
+                <button class="pill active pm-type-pill" data-vtype="all" type="button">All Vouchers</button>
+                <button class="pill pm-type-pill" data-vtype="Payment" type="button">Payments</button>
+                <button class="pill pm-type-pill" data-vtype="Receipt" type="button">Receipts</button>
+                <button class="pill pm-type-pill" data-vtype="Contra" type="button">Contra</button>
+                <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#1e3a8a;margin-left:6px;cursor:pointer;">
+                  <input type="checkbox" id="pm-sx-only" /> SafeXpress Oracle Vendors Only
+                </label>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:480px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Date</th>
+                    <th>Voucher Type</th>
+                    <th>Particulars / Vendor</th>
+                    <th class="right">Debit (Receipt ₹)</th>
+                    <th class="right">Credit (Payment ₹)</th>
+                  </tr>
+                </thead>
+                <tbody id="pm-tbody">
+                  <tr><td colspan="6" class="center">Click "Fetch from TallyPrime" to load Axis Bank Ltd ( Corporate Office ) transactions.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 9: CASHFLOW REPORT (Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10%) -->
+        <section id="view-cashflow" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Cashflow Report — Bank + TDS Combined</h2>
+                <span class="hint">Axis Bank Ltd ( Corporate Office ) + TDS on Contractor + TDS U/s 194Q@0.10% — Pagewise, Monthwise, Vendorwise &amp; Statewise</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button id="cf-fetch-btn" class="btn btn-primary" type="button">Fetch Cashflow from TallyPrime</button>
+                <a id="cf-download-btn" class="btn btn-secondary hidden" href="/api/cashflow/download" target="_blank" style="text-decoration:none;">Download Excel (.xlsx)</a>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <span class="hint" style="font-weight:700;">Yearly Fetch (Tally):</span>
+              <button class="pill cf-fy-btn" data-from="2026-04-01" data-to="2027-03-31" type="button">FY 2026-27</button>
+              <button class="pill cf-fy-btn" data-from="2025-04-01" data-to="2026-03-31" type="button">FY 2025-26</button>
+              <button class="pill cf-fy-btn" data-from="2024-04-01" data-to="2025-03-31" type="button">FY 2024-25</button>
+              <button class="pill cf-fy-btn" data-from="2024-04-01" data-to="2027-03-31" type="button">All Years (2024–27)</button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px;">
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">TallyPrime Server URL</label>
+                <input type="text" id="cf-tally-url" value="http://127.0.0.1:9000" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Company Name (blank = active)</label>
+                <input type="text" id="cf-tally-company" placeholder="e.g. Safexpress Pvt. Ltd." style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Bank Ledger</label>
+                <input type="text" id="cf-bank-ledger" value="Axis Bank Ltd ( Corporate Office )" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">TDS Contractor Ledger</label>
+                <input type="text" id="cf-tds-contractor" value="TDS on Contractor" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">TDS 194Q Ledger</label>
+                <input type="text" id="cf-tds-194q" value="TDS U/s 194Q@0.10%" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">From Date</label>
+                <input type="date" id="cf-from-date" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">To Date</label>
+                <input type="date" id="cf-to-date" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
+              </div>
+            </div>
+
+            <div class="kpi-grid" style="margin-bottom:14px;">
+              <div class="kpi-card kpi-dark">
+                <div class="kpi-label">Axis Bank Net</div>
+                <div class="kpi-value" id="cf-kpi-bank">₹0.00</div>
+                <div class="kpi-sub" id="cf-kpi-bank-sub">0 vouchers</div>
+              </div>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-label">TDS on Contractor</div>
+                <div class="kpi-value" id="cf-kpi-tdsc">₹0.00</div>
+                <div class="kpi-sub" id="cf-kpi-tdsc-sub">0 vouchers</div>
+              </div>
+              <div class="kpi-card kpi-green">
+                <div class="kpi-label">TDS U/s 194Q@0.10%</div>
+                <div class="kpi-value" id="cf-kpi-tdsq">₹0.00</div>
+                <div class="kpi-sub" id="cf-kpi-tdsq-sub">0 vouchers</div>
+              </div>
+              <div class="kpi-card kpi-red">
+                <div class="kpi-label">Combined Total Outflow (Cr)</div>
+                <div class="kpi-value" id="cf-kpi-cr">₹0.00</div>
+                <div class="kpi-sub" id="cf-kpi-dr-sub">Inflow (Dr): ₹0.00</div>
+              </div>
+            </div>
+
+            <div class="toolbar">
+              <div class="filter-pills">
+                <button class="pill active cf-tab-pill" data-cftab="pagewise" type="button">Pagewise Transactions</button>
+                <button class="pill cf-tab-pill" data-cftab="monthwise" type="button">Monthwise</button>
+                <button class="pill cf-tab-pill" data-cftab="vendorwise" type="button">Vendorwise</button>
+                <button class="pill cf-tab-pill" data-cftab="statewise" type="button">Statewise</button>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <select id="cf-source-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+                  <option value="all">All 3 Ledgers</option>
+                  <option value="bank">Axis Bank Only</option>
+                  <option value="tdsc">TDS on Contractor Only</option>
+                  <option value="tdsq">TDS U/s 194Q@0.10% Only</option>
+                </select>
+                <select id="cf-state-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+                  <option value="all">All States</option>
+                </select>
+                <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#1e3a8a;cursor:pointer;">
+                  <input type="checkbox" id="cf-sx-only" /> SafeXpress Oracle Only
+                </label>
+                <input type="text" id="cf-search" placeholder="Search vendor, month, state..." style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;min-width:190px;" />
+              </div>
+            </div>
+
+            <!-- Sub-tab 1: Pagewise Transactions -->
+            <div id="cf-panel-pagewise">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                <span class="hint" id="cf-page-meta">Page 1 of 1 (0 records)</span>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <label class="hint">Rows/Page:
+                    <select id="cf-page-size" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+                      <option value="25">25</option>
+                      <option value="50" selected>50</option>
+                      <option value="100">100</option>
+                      <option value="250">250</option>
+                    </select>
+                  </label>
+                  <button id="cf-prev-page" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:12px;">Prev</button>
+                  <button id="cf-next-page" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:12px;">Next</button>
+                </div>
+              </div>
+              <div class="table-wrap" style="max-height:460px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Date</th>
+                      <th>Month</th>
+                      <th>Source Ledger</th>
+                      <th>Type</th>
+                      <th>Vendor / Particulars</th>
+                      <th>State</th>
+                      <th class="right">Debit (₹)</th>
+                      <th class="right">Credit (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cf-pagewise-tbody">
+                    <tr><td colspan="9" class="center">Click "Fetch Cashflow from TallyPrime" to load combined Bank + TDS data.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Sub-tab 2: Monthwise -->
+            <div id="cf-panel-monthwise" class="hidden">
+              <div class="table-wrap" style="max-height:460px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Month</th>
+                      <th class="center">Vouchers</th>
+                      <th class="right">Axis Bank Net (₹)</th>
+                      <th class="right">TDS Contractor (₹)</th>
+                      <th class="right">TDS 194Q@0.10% (₹)</th>
+                      <th class="right">Total Debit (₹)</th>
+                      <th class="right">Total Credit (₹)</th>
+                      <th class="right">Net Cashflow (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cf-monthwise-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Sub-tab 3: Vendorwise -->
+            <div id="cf-panel-vendorwise" class="hidden">
+              <div class="table-wrap" style="max-height:460px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Vendor / Particulars</th>
+                      <th>State</th>
+                      <th class="center">Vouchers</th>
+                      <th class="right">Axis Bank Net (₹)</th>
+                      <th class="right">TDS Contractor (₹)</th>
+                      <th class="right">TDS 194Q@0.10% (₹)</th>
+                      <th class="right">Total Debit (₹)</th>
+                      <th class="right">Total Credit (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cf-vendorwise-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Sub-tab 4: Statewise -->
+            <div id="cf-panel-statewise" class="hidden">
+              <div class="table-wrap" style="max-height:460px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>State</th>
+                      <th class="center">Vendors</th>
+                      <th class="center">Vouchers</th>
+                      <th class="right">Axis Bank Net (₹)</th>
+                      <th class="right">TDS Contractor (₹)</th>
+                      <th class="right">TDS 194Q@0.10% (₹)</th>
+                      <th class="right">Total Debit (₹)</th>
+                      <th class="right">Total Credit (₹)</th>
+                      <th class="right">Net Cashflow (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cf-statewise-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Manual Update Modal -->
+  <div id="manual-update-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Manual Update — Reconciliation Record</h3>
+        <button id="mu-close" class="btn btn-secondary" type="button" style="padding:4px 10px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="mu-grid">
+          <div>
+            <label for="mu-vno">Vendor Number</label>
+            <input type="text" id="mu-vno" />
+          </div>
+          <div>
+            <label for="mu-vname">Vendor Name / Matched Vendor Name</label>
+            <input type="text" id="mu-vname" />
+          </div>
+          <div>
+            <label for="mu-sfx">SFX Balance</label>
+            <input type="number" step="0.01" id="mu-sfx" />
+          </div>
+          <div>
+            <label for="mu-amwpl">AMWPL Balance</label>
+            <input type="number" step="0.01" id="mu-amwpl" />
+          </div>
+          <div>
+            <label for="mu-diff">Difference (Auto-calculated)</label>
+            <input type="text" id="mu-diff" readonly style="background:#f1f5f9;font-weight:700;" />
+          </div>
+          <div>
+            <label for="mu-remarks">Remarks (Reconciliation Status)</label>
+            <select id="mu-remarks">
+              <option value="Matched">Matched</option>
+              <option value="Disputed">Disputed</option>
+              <option value="Not in Books">Not in Books</option>
+              <option value="Not in SafeXpress">Not in SafeXpress</option>
+              <option value="Invoice Not Booked by SFX">Invoice Not Booked by SFX</option>
+              <option value="Advance">Advance</option>
+              <option value="Ledger">Ledger</option>
+            </select>
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label for="mu-remarks1">Remarks1 (Detailed Explanation)</label>
+            <textarea id="mu-remarks1" rows="3"></textarea>
+          </div>
+          <div>
+            <label for="mu-user">Updated By</label>
+            <input type="text" id="mu-user" value="Finance User" />
+          </div>
+          <div>
+            <label for="mu-bill-file">Upload Bill (PDF / Image / Excel)</label>
+            <input type="file" id="mu-bill-file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" />
+            <div id="mu-bill-existing" class="hint" style="margin-top:4px;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="mu-cancel" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="mu-save" class="btn btn-primary" type="button">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vendor Ledger Drill-Down Modal -->
+  <div id="vendor-ledger-modal" class="modal-backdrop hidden">
+    <div id="vl-modal-card" class="modal-card" style="width:96vw;max-width:1380px;height:92vh;max-height:92vh;display:flex;flex-direction:column;">
+      <div class="modal-head">
+        <h3 id="vl-title">Vendor Ledger Details</h3>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="vl-expand-btn" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:12px;">Full Screen</button>
+          <button id="vl-close" class="btn btn-secondary" type="button" style="padding:4px 10px;">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" style="overflow-y:auto;flex:1;">
+        <div class="totals-strip" id="vl-totals-strip">
+          <span>Underlying Vendor: <strong id="vl-core">—</strong></span>
+          <span>SafeXpress Total: <strong id="vl-sx-total">₹0.00</strong></span>
+          <span>Assetmax Total: <strong id="vl-am-total">₹0.00</strong></span>
+          <span>Net Difference: <strong id="vl-net-diff">₹0.00</strong></span>
+        </div>
+
+        <!-- Period-wise, Month-wise & Yearly Filter Bar -->
+        <div id="vl-filter-bar" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin:10px 0 8px;">
+          <label style="font-size:12px;font-weight:600;color:#334155;">Filter Mode:
+            <select id="vl-filter-mode" style="margin-left:4px;padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+              <option value="all">All Dates</option>
+              <option value="period">Period-wise (From – To)</option>
+              <option value="month">Month-wise</option>
+              <option value="year">Yearly / FY</option>
+            </select>
+          </label>
+          <span id="vl-period-inputs" class="hidden" style="display:inline-flex;align-items:center;gap:6px;">
+            <label style="font-size:12px;">From: <input type="date" id="vl-from-date" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>
+            <label style="font-size:12px;">To: <input type="date" id="vl-to-date" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>
+          </span>
+          <span id="vl-month-inputs" class="hidden" style="display:inline-flex;align-items:center;gap:6px;">
+            <label style="font-size:12px;">Month: <input type="month" id="vl-month" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>
+          </span>
+          <span id="vl-year-inputs" class="hidden" style="display:inline-flex;align-items:center;gap:6px;">
+            <label style="font-size:12px;">Year / FY:
+              <select id="vl-year" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+                <option value="">All Years</option>
+              </select>
+            </label>
+          </span>
+          <input type="text" id="vl-search" placeholder="Search invoice, site, particulars, narration..." style="flex:1;min-width:190px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+          <button id="vl-apply-filter" class="btn btn-primary" type="button" style="padding:5px 10px;font-size:12px;">Apply &amp; Match</button>
+          <button id="vl-reset-filter" class="btn btn-secondary" type="button" style="padding:5px 10px;font-size:12px;">Reset</button>
+        </div>
+
+        <div id="vl-period-match-strip" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:12px;">
+          <span>SafeXpress Filtered: <strong id="vl-f-sx-summary">0 lines</strong></span>
+          <span>TallyPrime Vouchers Filtered: <strong id="vl-f-tp-summary">0 vouchers</strong></span>
+          <span>Period Match: <strong id="vl-f-match-status">—</strong></span>
+        </div>
+
+        <div id="vl-ai-diff-box" style="background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12px;color:#78350f;">
+          <strong style="display:block;margin-bottom:4px;">AI Match &amp; Why Difference Analysis:</strong>
+          <div id="vl-ai-diff-body">Loading analysis...</div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0 6px;">
+          <h4 style="margin:0;font-size:13px;">SafeXpress (Oracle) — Supplier Ledger <span id="vl-sx-count" class="hint"></span> <span id="vl-manual-badge" class="manual-badge hidden">Manually Uploaded</span></h4>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <input type="file" id="vl-upload-file" accept=".xlsx,.xls,.csv" style="font-size:12px;max-width:190px;" />
+            <select id="vl-upload-mode" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+              <option value="true">Update / Merge Old Data</option>
+              <option value="false">Replace Saved Ledger</option>
+            </select>
+            <button id="vl-upload-btn" class="btn btn-primary" type="button" style="padding:5px 10px;font-size:12px;">Upload &amp; Save</button>
+            <button id="vl-save-btn" class="btn btn-success" type="button" style="padding:5px 10px;font-size:12px;">Save Ledger</button>
+            <a id="vl-download-btn" class="btn btn-secondary" href="#" target="_blank" style="padding:5px 10px;font-size:12px;text-decoration:none;">Download Readable (.xlsx)</a>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:360px;overflow-y:auto;margin-bottom:14px;">
+          <table>
+            <thead>
+              <tr>
+                <th class="center">Sr. No.</th>
+                <th>Date</th>
+                <th>Type / Status</th>
+                <th>Site</th>
+                <th>Invoice No.</th>
+                <th class="right">Dr Val</th>
+                <th class="right">Cr Val</th>
+                <th class="right">Balance Amt</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody id="vl-sx-tbody"></tbody>
+          </table>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0 6px;">
+          <h4 style="margin:0;font-size:13px;">Assetmax (Tally) — Ledger Breakdown <span id="vl-tally-status" class="hint"></span></h4>
+          <button id="vl-tally-refresh-btn" class="btn btn-secondary" type="button" style="padding:5px 10px;font-size:12px;">Refresh Live from TallyPrime</button>
+        </div>
+        <div class="table-wrap" style="max-height:180px;overflow-y:auto;margin-bottom:10px;">
+          <table>
+            <thead>
+              <tr>
+                <th class="center">Sr. No.</th>
+                <th>Tally Ledger Name</th>
+                <th class="center">Ledger Type</th>
+                <th class="right">Closing Balance (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="vl-am-tbody"></tbody>
+          </table>
+        </div>
+        <div id="vl-vouchers-wrap" class="hidden">
+          <h4 style="margin:8px 0 6px;font-size:13px;">TallyPrime Live Ledger Vouchers <span id="vl-vouchers-count" class="hint"></span></h4>
+          <div class="table-wrap" style="max-height:300px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Voucher Type</th>
+                  <th>Particulars</th>
+                  <th class="right">Debit (₹)</th>
+                  <th class="right">Credit (₹)</th>
+                </tr>
+              </thead>
+              <tbody id="vl-vouchers-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="vl-close-btn" class="btn btn-secondary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=26"></script>
+</body>
+</html>

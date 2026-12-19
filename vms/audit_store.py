@@ -1,0 +1,334 @@
+"""Persistent historical vendor mapping and audit trail store for VMS."""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+DEFAULT_STORE_PATH = Path(__file__).resolve().parent.parent / "data" / "audit_store.json"
+
+
+def _norm_key(name: str) -> str:
+    return re.sub(r"\s+", " ", (name or "").strip()).casefold()
+
+
+def _pair_key(sx_name: str, am_name: str) -> str:
+    return f"{_norm_key(sx_name)}|||{_norm_key(am_name)}"
+
+
+class AuditStore:
+    """Stores historical approved/rejected vendor mappings and audit log events."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or DEFAULT_STORE_PATH
+        self.data: dict[str, Any] = {
+            "approved_mappings": {},  # norm(sx_name) -> {sx_name, am_name, confidence, updated_at}
+            "rejected_pairs": {},  # pair_key -> {sx_name, am_name, updated_at}
+            "safexpress_vendor_master": {},  # norm(sx_name) -> {vendor_number, vendor_name, updated_at}
+            "manual_overrides": {},  # record_key -> {...}
+            "bill_attachments": {},  # record_key -> {filename, stored_name, uploaded_at}
+            "vendor_ledgers": {},  # norm(vendor_name) -> {filename, uploaded_at, lines: [...], total: float}
+            "audit_log": [],  # list of audit events
+        }
+        self._load()
+
+    def _load(self) -> None:
+        if self.path.exists():
+            try:
+                loaded = json.loads(self.path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    self.data["approved_mappings"] = loaded.get("approved_mappings", {})
+                    self.data["rejected_pairs"] = loaded.get("rejected_pairs", {})
+                    self.data["safexpress_vendor_master"] = loaded.get("safexpress_vendor_master", {})
+                    self.data["manual_overrides"] = loaded.get("manual_overrides", {})
+                    self.data["bill_attachments"] = loaded.get("bill_attachments", {})
+                    self.data["vendor_ledgers"] = loaded.get("vendor_ledgers", {})
+                    self.data["audit_log"] = loaded.get("audit_log", [])
+            except Exception:
+                pass
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+
+    def is_approved(self, sx_name: str, am_name: str) -> bool:
+        entry = self.data["approved_mappings"].get(_norm_key(sx_name))
+        if not entry:
+            return False
+        return _norm_key(entry.get("am_name", "")) == _norm_key(am_name)
+
+    def get_approved_target(self, sx_name: str) -> str | None:
+        entry = self.data["approved_mappings"].get(_norm_key(sx_name))
+        return entry.get("am_name") if entry else None
+
+    def is_rejected(self, sx_name: str, am_name: str) -> bool:
+        return _pair_key(sx_name, am_name) in self.data["rejected_pairs"]
+
+    def record_decision(
+        self,
+        action: str,
+        sx_name: str,
+        am_name: str,
+        confidence: int = 0,
+        note: str = "",
+    ) -> dict[str, Any]:
+        ts = datetime.now(timezone.utc).isoformat()
+        act = action.upper()
+        pk = _pair_key(sx_name, am_name)
+
+        if act == "APPROVED":
+            self.data["approved_mappings"][_norm_key(sx_name)] = {
+                "sx_name": sx_name,
+                "am_name": am_name,
+                "confidence": confidence,
+                "updated_at": ts,
+            }
+            self.data["rejected_pairs"].pop(pk, None)
+        elif act == "REJECTED":
+            self.data["rejected_pairs"][pk] = {
+                "sx_name": sx_name,
+                "am_name": am_name,
+                "updated_at": ts,
+            }
+            existing = self.data["approved_mappings"].get(_norm_key(sx_name))
+            if existing and _norm_key(existing.get("am_name", "")) == _norm_key(am_name):
+                self.data["approved_mappings"].pop(_norm_key(sx_name), None)
+
+        event = {
+            "timestamp": ts,
+            "action": act,
+            "safexpress_vendor_name": sx_name,
+            "assetmax_vendor_name": am_name,
+            "confidence": confidence,
+            "note": note,
+        }
+        self.data["audit_log"].insert(0, event)
+        self.data["audit_log"] = self.data["audit_log"][:500]
+        self._save()
+        return event
+
+    def update_safexpress_master(self, records: list[Any]) -> int:
+        """Store SafeXpress Vendor Name and Vendor Number pairs for future lookups."""
+        ts = datetime.now(timezone.utc).isoformat()
+        master = self.data.setdefault("safexpress_vendor_master", {})
+        added_or_updated = 0
+        for r in records:
+            v_name = getattr(r, "vendor_name", None)
+            v_num = getattr(r, "vendor_number", None)
+            if v_name and v_num:
+                key = _norm_key(v_name)
+                master[key] = {
+                    "vendor_number": v_num,
+                    "vendor_name": v_name,
+                    "updated_at": ts,
+                }
+                added_or_updated += 1
+        if added_or_updated:
+            self._save()
+        return added_or_updated
+
+    def get_vendor_master_map(self) -> dict[str, str]:
+        """Return {normalized_vendor_name: vendor_number} from stored SafeXpress master."""
+        master = self.data.get("safexpress_vendor_master", {})
+        return {
+            k: v["vendor_number"]
+            for k, v in master.items()
+            if isinstance(v, dict) and v.get("vendor_number")
+        }
+
+    def record_manual_update(
+        self,
+        record_key: str,
+        old_values: dict[str, Any],
+        new_values: dict[str, Any],
+        updated_by: str = "Finance User",
+    ) -> dict[str, Any]:
+        """Persist a manual reconciliation override and log field-level old/new audit trail."""
+        ts = datetime.now(timezone.utc).isoformat()
+        changes: list[dict[str, Any]] = []
+        tracked = [
+            "vendor_number",
+            "vendor_name",
+            "sfx_balance",
+            "amwpl_balance",
+            "difference",
+            "remarks",
+            "remarks1",
+        ]
+        for f in tracked:
+            old_v = old_values.get(f)
+            new_v = new_values.get(f)
+            if old_v != new_v:
+                changes.append({"field": f, "old_value": old_v, "new_value": new_v})
+
+        if not changes:
+            raise ValueError("No changes detected; manual update requires at least one modified field.")
+
+        overrides = self.data.setdefault("manual_overrides", {})
+        overrides[record_key] = {
+            "record_key": record_key,
+            "vendor_number": new_values.get("vendor_number", ""),
+            "vendor_name": new_values.get("vendor_name", ""),
+            "sfx_balance": new_values.get("sfx_balance"),
+            "amwpl_balance": new_values.get("amwpl_balance"),
+            "difference": new_values.get("difference"),
+            "remarks": new_values.get("remarks", ""),
+            "remarks1": new_values.get("remarks1", ""),
+            "updated_by": updated_by or "Finance User",
+            "updated_at": ts,
+        }
+
+        event = {
+            "timestamp": ts,
+            "action": "MANUAL_UPDATE",
+            "record_key": record_key,
+            "safexpress_vendor_name": new_values.get("vendor_name", ""),
+            "assetmax_vendor_name": "",
+            "confidence": 100,
+            "updated_by": updated_by or "Finance User",
+            "changes": changes,
+            "note": "; ".join(f"{c['field']}: '{c['old_value']}' -> '{c['new_value']}'" for c in changes),
+        }
+        self.data["audit_log"].insert(0, event)
+        self.data["audit_log"] = self.data["audit_log"][:500]
+        self._save()
+        return event
+
+    def get_manual_overrides(self) -> dict[str, Any]:
+        return self.data.get("manual_overrides", {})
+
+    def record_bill_attachment(
+        self,
+        record_key: str,
+        filename: str,
+        stored_name: str,
+        vendor_name: str = "",
+    ) -> dict[str, Any]:
+        ts = datetime.now(timezone.utc).isoformat()
+        att = {
+            "record_key": record_key,
+            "filename": filename,
+            "stored_name": stored_name,
+            "uploaded_at": ts,
+        }
+        self.data.setdefault("bill_attachments", {})[record_key] = att
+        self.data["audit_log"].insert(
+            0,
+            {
+                "timestamp": ts,
+                "action": "BILL_UPLOADED",
+                "record_key": record_key,
+                "safexpress_vendor_name": vendor_name,
+                "assetmax_vendor_name": "",
+                "confidence": 100,
+                "note": f"Bill attached: {filename}",
+            },
+        )
+        self.data["audit_log"] = self.data["audit_log"][:500]
+        self._save()
+        return att
+
+    def get_bill_attachments(self) -> dict[str, Any]:
+        return self.data.get("bill_attachments", {})
+
+    def record_vendor_ledger(
+        self,
+        vendor_name: str,
+        filename: str,
+        lines: list[dict[str, Any]],
+        total: float,
+        meta: dict[str, Any] | None = None,
+        total_dr: float | None = None,
+        total_cr: float | None = None,
+        merge: bool = False,
+    ) -> dict[str, Any]:
+        ts = datetime.now(timezone.utc).isoformat()
+        key = _norm_key(vendor_name)
+        existing = self.data.get("vendor_ledgers", {}).get(key)
+        history = list(existing.get("history", [])) if existing else []
+
+        final_lines = list(lines)
+        final_total = total
+        final_dr = total_dr if total_dr is not None else 0.0
+        final_cr = total_cr if total_cr is not None else 0.0
+        action_name = "VENDOR_LEDGER_UPLOADED"
+
+        if merge and existing and existing.get("lines"):
+            action_name = "VENDOR_LEDGER_UPDATED"
+            merged: list[dict[str, Any]] = [dict(x) for x in existing["lines"]]
+
+            def _line_sig(ln: dict[str, Any]) -> tuple[Any, ...]:
+                return (
+                    str(ln.get("accounting_date") or ln.get("invoice_date") or "").strip().lower(),
+                    str(ln.get("invoice_number") or "").strip().lower(),
+                    str(ln.get("invoice_type") or "").strip().lower(),
+                    round(float(ln.get("dr_val") or ln.get("invoice_amount") or 0.0), 2),
+                    round(float(ln.get("cr_val") or ln.get("applied_amount") or 0.0), 2),
+                )
+
+            sig_to_idx = {_line_sig(ln): idx for idx, ln in enumerate(merged)}
+            for new_ln in lines:
+                sig = _line_sig(new_ln)
+                if sig in sig_to_idx:
+                    merged[sig_to_idx[sig]] = dict(new_ln)
+                else:
+                    sig_to_idx[sig] = len(merged)
+                    merged.append(dict(new_ln))
+
+            for idx, ln in enumerate(merged, start=1):
+                ln["row_index"] = idx
+            final_lines = merged
+
+            # Recompute totals from merged lines
+            has_drcr = any("dr_val" in ln or "cr_val" in ln for ln in final_lines)
+            if has_drcr:
+                final_dr = round(sum(float(ln.get("dr_val") or 0.0) for ln in final_lines), 2)
+                final_cr = round(sum(float(ln.get("cr_val") or 0.0) for ln in final_lines), 2)
+                # Prefer the latest uploaded closing balance if new lines were appended, else Dr - Cr
+                final_total = round(total, 2) if lines else round(final_dr - final_cr, 2)
+            else:
+                final_total = round(sum(float(ln.get("balance_amount") or 0.0) for ln in final_lines), 2)
+
+        history.append({"filename": filename, "uploaded_at": ts, "line_count": len(lines), "merged": merge})
+        entry = {
+            "vendor_name": vendor_name,
+            "filename": filename,
+            "uploaded_at": ts,
+            "lines": final_lines,
+            "total": round(final_total, 2),
+            "closing_balance": round(final_total, 2),
+            "total_dr": round(final_dr, 2),
+            "total_cr": round(final_cr, 2),
+            "meta": meta or (existing.get("meta", {}) if existing else {}),
+            "history": history[-20:],
+        }
+        self.data.setdefault("vendor_ledgers", {})[key] = entry
+        self.data["audit_log"].insert(
+            0,
+            {
+                "timestamp": ts,
+                "action": action_name,
+                "safexpress_vendor_name": vendor_name,
+                "assetmax_vendor_name": "",
+                "confidence": 100,
+                "note": f"SafeXpress ledger {'updated/merged' if action_name == 'VENDOR_LEDGER_UPDATED' else 'saved'}: {filename} ({len(final_lines)} total lines)",
+            },
+        )
+        self.data["audit_log"] = self.data["audit_log"][:500]
+        self._save()
+        return entry
+
+    def get_vendor_ledger(self, vendor_name: str) -> dict[str, Any] | None:
+        return self.data.get("vendor_ledgers", {}).get(_norm_key(vendor_name))
+
+    def get_state(self) -> dict[str, Any]:
+        return {
+            "approved_mappings": list(self.data["approved_mappings"].values()),
+            "rejected_count": len(self.data["rejected_pairs"]),
+            "safexpress_vendor_master": list(self.data.get("safexpress_vendor_master", {}).values()),
+            "manual_overrides": list(self.data.get("manual_overrides", {}).values()),
+            "audit_log": self.data["audit_log"],
+        }

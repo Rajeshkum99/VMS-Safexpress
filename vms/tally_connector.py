@@ -1,0 +1,709 @@
+"""Direct XML/HTTP connector for TallyPrime Gateway (default http://localhost:9000)."""
+
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET
+from typing import Any
+
+import httpx
+
+from vms.parser import ParsedRecord, ParsedSource, parse_amount
+
+TALLY_COMPANIES_XML = """<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Export</TALLYREQUEST>
+    <TYPE>Collection</TYPE>
+    <ID>List of Companies</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+      </STATICVARIABLES>
+      <TDL>
+        <TDLMESSAGE>
+          <COLLECTION NAME="List of Companies" ISMODIFY="No">
+            <TYPE>Company</TYPE>
+            <FETCH>NAME</FETCH>
+          </COLLECTION>
+        </TDLMESSAGE>
+      </TDL>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+
+
+def _build_sundry_creditors_xml(company_name: str = "", to_date: str = "") -> str:
+    company_tag = f"<SVCURRENTCOMPANY>{company_name}</SVCURRENTCOMPANY>" if company_name else ""
+    date_tag = f"<SVTODATE>{to_date}</SVTODATE>" if to_date else ""
+    return f"""<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Export</TALLYREQUEST>
+    <TYPE>Collection</TYPE>
+    <ID>VMS Sundry Creditors</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+        {company_tag}
+        {date_tag}
+      </STATICVARIABLES>
+      <TDL>
+        <TDLMESSAGE>
+          <COLLECTION NAME="VMS Sundry Creditors" ISMODIFY="No">
+            <TYPE>Ledger</TYPE>
+            <CHILDOF>$$GroupSundryCreditors</CHILDOF>
+            <BELONGSTO>Yes</BELONGSTO>
+            <FETCH>NAME, PARENT, CLOSINGBALANCE, OPENINGBALANCE</FETCH>
+          </COLLECTION>
+        </TDLMESSAGE>
+      </TDL>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+
+
+def _clean_xml_text(raw_bytes: bytes) -> str:
+    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw_bytes.decode("utf-16", errors="replace")
+    else:
+        for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+            try:
+                text = raw_bytes.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        else:
+            text = raw_bytes.decode("utf-8", errors="replace")
+    # Strip invalid XML 1.0 control characters and numeric character references
+    text = re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F]", "", text)
+    text = re.sub(r"&#(?:[0-8]|1[12]|1[4-9]|2[0-9]|3[01]|x0?[0-8bcdefBCDEF]|x1[0-9a-fA-F]);", "", text)
+    return text
+
+
+def parse_tally_creditors_xml(xml_text: str, source_label: str = "TallyPrime_Live") -> ParsedSource:
+    """Parse TallyPrime XML response into a standardized ParsedSource."""
+    root = ET.fromstring(xml_text)
+    records: list[ParsedRecord] = []
+
+    ledgers = root.findall(".//LEDGER")
+    for idx, led in enumerate(ledgers, start=1):
+        name = (led.attrib.get("NAME") or "").strip()
+        if not name:
+            name_el = led.find("NAME")
+            if name_el is not None and name_el.text:
+                name = name_el.text.strip()
+        if not name:
+            continue
+
+        cb_el = led.find("CLOSINGBALANCE")
+        raw_cb = cb_el.text.strip() if (cb_el is not None and cb_el.text) else ""
+        amt_val, raw_amt, amt_invalid = parse_amount(raw_cb)
+        if raw_cb == "":
+            # Blank closing balance in Tally means 0.00
+            amt_val = 0.0
+            raw_amt = "0.00"
+            amt_invalid = False
+        elif amt_val is not None and amt_val != 0.0:
+            # TallyPrime XML exports Dr as negative and Cr as positive;
+            # flip sign so Dr is positive (+) and Cr is negative (-).
+            amt_val = -amt_val
+
+        records.append(
+            ParsedRecord(
+                row_index=idx,
+                vendor_number=None,
+                vendor_name=name,
+                amount=amt_val,
+                raw_amount=raw_amt,
+                amount_invalid=amt_invalid,
+            )
+        )
+
+    return ParsedSource(
+        source_name="Assetmax",
+        filename=source_label,
+        sheet_name="TallyPrime XML",
+        available_sheets=["TallyPrime XML"],
+        columns=["VENDOR_NAME", "Closing Balance"],
+        mapping={"vendor_number": None, "vendor_name": "VENDOR_NAME", "total_amount": "Closing Balance"},
+        records=records,
+        validation={
+            "file_type": "TALLY_XML",
+            "required_columns_ok": True,
+            "record_count": len(records),
+            "blank_records": 0,
+            "duplicate_vendors": 0,
+            "missing_balances": 0,
+            "invalid_numerical_values": sum(1 for r in records if r.amount_invalid),
+            "status": "Valid",
+        },
+    )
+
+
+def test_tally_connection(tally_url: str = "http://localhost:9000") -> dict[str, Any]:
+    """Check if TallyPrime XML/HTTP server is reachable and list open companies."""
+    try:
+        resp = httpx.post(
+            tally_url,
+            content=TALLY_COMPANIES_XML.encode("utf-8"),
+            headers={"Content-Type": "application/xml"},
+            timeout=4.0,
+        )
+        resp.raise_for_status()
+        text = _clean_xml_text(resp.content)
+        root = ET.fromstring(text)
+        companies = []
+        for comp in root.findall(".//COMPANY"):
+            cname = (comp.attrib.get("NAME") or "").strip()
+            if not cname:
+                n_el = comp.find("NAME")
+                if n_el is not None and n_el.text:
+                    cname = n_el.text.strip()
+            if cname:
+                companies.append(cname)
+        return {"connected": True, "url": tally_url, "companies": companies}
+    except Exception as exc:
+        return {
+            "connected": False,
+            "url": tally_url,
+            "companies": [],
+            "error": str(exc),
+        }
+
+
+def fetch_tally_sundry_creditors(
+    tally_url: str = "http://localhost:9000",
+    company_name: str = "",
+    to_date: str = "",
+) -> ParsedSource:
+    """Fetch Sundry Creditors ledgers and Closing Balances directly from TallyPrime."""
+    xml_req = _build_sundry_creditors_xml(company_name=company_name, to_date=to_date)
+    try:
+        resp = httpx.post(
+            tally_url,
+            content=xml_req.encode("utf-8"),
+            headers={"Content-Type": "application/xml"},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+    except Exception as exc:
+        raise ValueError(
+            f"Could not connect to TallyPrime at {tally_url}. "
+            "Make sure TallyPrime is open and XML/ODBC Server is enabled on port 9000 "
+            "(F1: Help -> Settings -> Connectivity -> Client/Server Configuration)."
+        ) from exc
+
+    text = _clean_xml_text(resp.content)
+    parsed = parse_tally_creditors_xml(text, source_label=f"TallyPrime ({company_name or 'Active Company'})")
+    if not parsed.records:
+        raise ValueError(
+            "Connected to TallyPrime, but 0 Sundry Creditors ledgers were returned. "
+            "Verify a company is open in TallyPrime or check the company name."
+        )
+    return parsed
+
+
+def _tally_xml_date(val: str) -> str:
+    """Convert YYYY-MM-DD or YYYYMMDD to Tally XML YYYYMMDD string."""
+    s = (val or "").strip()
+    if not s:
+        return ""
+    if len(s) == 10 and s[4] == "-" and s[7] == "-":
+        return s.replace("-", "")
+    return s
+
+
+_TALLY_MONTH_MAP = {
+    "april": 4, "apr": 4,
+    "may": 5,
+    "june": 6, "jun": 6,
+    "july": 7, "jul": 7,
+    "august": 8, "aug": 8,
+    "september": 9, "sep": 9,
+    "october": 10, "oct": 10,
+    "november": 11, "nov": 11,
+    "december": 12, "dec": 12,
+    "january": 1, "jan": 1,
+    "february": 2, "feb": 2,
+    "march": 3, "mar": 3,
+}
+
+
+def _parse_ledger_vouchers_xml(xml_content: bytes) -> list[dict[str, Any]]:
+    text = _clean_xml_text(xml_content)
+    root = ET.fromstring(text)
+    vouchers: list[dict[str, Any]] = []
+    dates = [el.text.strip() if el.text else "" for el in root.findall(".//DSPVCHDATE")]
+    vtypes = [el.text.strip() if el.text else "" for el in root.findall(".//DSPVCHTYPE")]
+    accounts = [el.text.strip() if el.text else "" for el in root.findall(".//DSPVCHLEDACCOUNT")]
+    dr_amts = [abs(v) if (v := parse_amount(el.text)[0]) is not None else None for el in root.findall(".//DSPVCHDRAMT")]
+    cr_amts = [abs(v) if (v := parse_amount(el.text)[0]) is not None else None for el in root.findall(".//DSPVCHCRAMT")]
+
+    for i in range(max(len(dates), len(accounts), len(dr_amts), len(cr_amts))):
+        vouchers.append(
+            {
+                "date": dates[i] if i < len(dates) else "",
+                "voucher_type": vtypes[i] if i < len(vtypes) else "",
+                "particulars": accounts[i] if i < len(accounts) else "",
+                "debit": dr_amts[i] if i < len(dr_amts) else None,
+                "credit": cr_amts[i] if i < len(cr_amts) else None,
+            }
+        )
+    return vouchers
+
+
+def _query_tally_ledger_vouchers_period(
+    escaped_name: str,
+    tally_url: str,
+    company_tag: str,
+    from_xml: str = "",
+    to_xml: str = "",
+) -> list[dict[str, Any]]:
+    from_tag = f"<SVFROMDATE>{from_xml}</SVFROMDATE>" if from_xml else ""
+    to_tag = f"<SVTODATE>{to_xml}</SVTODATE>" if to_xml else ""
+    cur_tag = f"<SVCURRENTDATE>{to_xml}</SVCURRENTDATE>" if to_xml else ""
+    xml_req = f"""<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Export</TALLYREQUEST>
+    <TYPE>Data</TYPE>
+    <ID>Ledger Vouchers</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+        <LEDGERNAME>{escaped_name}</LEDGERNAME>
+        {company_tag}
+        {cur_tag}
+        {from_tag}
+        {to_tag}
+      </STATICVARIABLES>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+    resp = httpx.post(
+        tally_url,
+        content=xml_req.encode("utf-8"),
+        headers={"Content-Type": "application/xml"},
+        timeout=10.0,
+    )
+    resp.raise_for_status()
+    return _parse_ledger_vouchers_xml(resp.content)
+
+
+def fetch_tally_vendor_vouchers(
+    ledger_name: str,
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+) -> dict[str, Any]:
+    """Fetch live Closing Balance & Voucher transactions for a specific ledger from TallyPrime."""
+    import calendar
+    from datetime import date as _date
+
+    company_tag = f"<SVCURRENTCOMPANY>{company_name}</SVCURRENTCOMPANY>" if company_name else ""
+    escaped_name = (
+        ledger_name.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+    f_xml = _tally_xml_date(from_date)
+    t_xml = _tally_xml_date(to_date)
+
+    # First check active months via Ledger Monthly Summary across relevant FYs
+    # (TallyPrime's 'Ledger Vouchers' report otherwise returns only the last month of SVTODATE).
+    try:
+        today = _date.today()
+        cur_fy_start = today.year if today.month >= 4 else today.year - 1
+        if f_xml and len(f_xml) == 8:
+            fy_s = int(f_xml[:4]) if int(f_xml[4:6]) >= 4 else int(f_xml[:4]) - 1
+        else:
+            fy_s = cur_fy_start - 2
+        if t_xml and len(t_xml) == 8:
+            fy_e = int(t_xml[:4]) if int(t_xml[4:6]) >= 4 else int(t_xml[:4]) - 1
+        else:
+            fy_e = cur_fy_start
+
+        active_months: list[tuple[str, str]] = []
+        summary_supported = False
+        for fy in range(fy_s, fy_e + 1):
+            fy_f = f"{fy}0401"
+            fy_t = f"{fy + 1}0331"
+            ms_xml = f"""<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Export</TALLYREQUEST>
+    <TYPE>Data</TYPE>
+    <ID>Ledger Monthly Summary</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+        <LEDGERNAME>{escaped_name}</LEDGERNAME>
+        {company_tag}
+        <SVCURRENTDATE>{fy_t}</SVCURRENTDATE>
+        <SVFROMDATE>{fy_f}</SVFROMDATE>
+        <SVTODATE>{fy_t}</SVTODATE>
+      </STATICVARIABLES>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+            m_resp = httpx.post(
+                tally_url,
+                content=ms_xml.encode("utf-8"),
+                headers={"Content-Type": "application/xml"},
+                timeout=10.0,
+            )
+            m_resp.raise_for_status()
+            m_root = ET.fromstring(_clean_xml_text(m_resp.content))
+            periods = m_root.findall(".//DSPPERIOD")
+            infos = m_root.findall(".//DSPACCINFO")
+            if periods and infos:
+                summary_supported = True
+            for p_el, info_el in zip(periods, infos):
+                p_name = (p_el.text or "").strip().lower()
+                mo = _TALLY_MONTH_MAP.get(p_name)
+                if not mo:
+                    continue
+                dr_txt = info_el.findtext(".//DSPDRAMTA") or ""
+                cr_txt = info_el.findtext(".//DSPCRAMTA") or ""
+                dr_v = parse_amount(dr_txt)[0] if dr_txt.strip() else 0.0
+                cr_v = parse_amount(cr_txt)[0] if cr_txt.strip() else 0.0
+                if abs(dr_v or 0.0) > 0.001 or abs(cr_v or 0.0) > 0.001:
+                    yr = fy if mo >= 4 else fy + 1
+                    last_d = calendar.monthrange(yr, mo)[1]
+                    m_start = f"{yr}{mo:02d}01"
+                    m_end = f"{yr}{mo:02d}{last_d:02d}"
+                    if f_xml and m_end < f_xml:
+                        continue
+                    if t_xml and m_start > t_xml:
+                        continue
+                    eff_s = max(m_start, f_xml) if f_xml else m_start
+                    eff_e = min(m_end, t_xml) if t_xml else m_end
+                    active_months.append((eff_s, eff_e))
+
+        if summary_supported:
+            vouchers: list[dict[str, Any]] = []
+            for ms, me in active_months:
+                vouchers.extend(
+                    _query_tally_ledger_vouchers_period(
+                        escaped_name=escaped_name,
+                        tally_url=tally_url,
+                        company_tag=company_tag,
+                        from_xml=ms,
+                        to_xml=me,
+                    )
+                )
+            return {"ledger_name": ledger_name, "vouchers": vouchers}
+
+        vouchers = _query_tally_ledger_vouchers_period(
+            escaped_name=escaped_name,
+            tally_url=tally_url,
+            company_tag=company_tag,
+            from_xml=f_xml,
+            to_xml=t_xml,
+        )
+        return {"ledger_name": ledger_name, "vouchers": vouchers}
+    except Exception as exc:
+        raise ValueError(f"Could not fetch live TallyPrime ledger for '{ledger_name}': {exc}") from exc
+
+
+def fetch_tally_bank_ledger(
+    ledger_name: str = "Axis Bank Ltd ( Corporate Office )",
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+) -> dict[str, Any]:
+    """Fetch live Bank Ledger vouchers & balance from TallyPrime (e.g. Axis Bank Ltd ( Corporate Office ))."""
+    v_res = fetch_tally_vendor_vouchers(
+        ledger_name=ledger_name,
+        tally_url=tally_url,
+        company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+    )
+    vouchers = v_res.get("vouchers", [])
+    total_dr = round(sum(float(v.get("debit") or 0.0) for v in vouchers), 2)
+    total_cr = round(sum(float(v.get("credit") or 0.0) for v in vouchers), 2)
+    net_flow = round(total_dr - total_cr, 2)
+
+    # Also try fetching exact Ledger ClosingBalance from TallyPrime XML Collection
+    closing_balance: float | None = None
+    company_tag = f"<SVCURRENTCOMPANY>{company_name}</SVCURRENTCOMPANY>" if company_name else ""
+    escaped_name = (
+        ledger_name.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+    bal_xml = f"""<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Export</TALLYREQUEST>
+    <TYPE>Collection</TYPE>
+    <ID>VMS_Bank_Ledger_Info</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+        {company_tag}
+      </STATICVARIABLES>
+      <TDL>
+        <TDLMESSAGE>
+          <COLLECTION NAME="VMS_Bank_Ledger_Info" ISMODIFY="No">
+            <TYPE>Ledger</TYPE>
+            <NATIVEMETHOD>Name</NATIVEMETHOD>
+            <NATIVEMETHOD>Parent</NATIVEMETHOD>
+            <NATIVEMETHOD>ClosingBalance</NATIVEMETHOD>
+            <FILTERS>VMS_ExactBankFilter</FILTERS>
+          </COLLECTION>
+          <SYSTEM TYPE="Formulae" NAME="VMS_ExactBankFilter">$Name = "{escaped_name}"</SYSTEM>
+        </TDLMESSAGE>
+      </TDL>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+    try:
+        resp = httpx.post(
+            tally_url,
+            content=bal_xml.encode("utf-8"),
+            headers={"Content-Type": "application/xml"},
+            timeout=10.0,
+        )
+        if resp.status_code == 200:
+            b_root = ET.fromstring(_clean_xml_text(resp.content))
+            for led in b_root.findall(".//LEDGER"):
+                cb_el = led.find("CLOSINGBALANCE")
+                if cb_el is not None and cb_el.text:
+                    val, _ = parse_amount(cb_el.text)
+                    if val is not None:
+                        # Tally XML: negative = Dr (asset/bank balance), positive = Cr (overdraft)
+                        closing_balance = round(-val, 2)
+                        break
+    except Exception:
+        pass
+
+    return {
+        "ledger_name": ledger_name,
+        "company_name": company_name,
+        "from_date": from_date,
+        "to_date": to_date,
+        "vouchers": vouchers,
+        "voucher_count": len(vouchers),
+        "total_debit": total_dr,
+        "total_credit": total_cr,
+        "net_flow": net_flow,
+        "closing_balance": closing_balance if closing_balance is not None else net_flow,
+    }
+
+
+def fetch_tally_ledger_states(
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+) -> dict[str, str]:
+    """Best-effort fetch of Ledger -> State Name mapping from TallyPrime."""
+    company_tag = f"<SVCURRENTCOMPANY>{company_name}</SVCURRENTCOMPANY>" if company_name else ""
+    xml_req = f"""<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Export</TALLYREQUEST>
+    <TYPE>Collection</TYPE>
+    <ID>VMS_Ledger_States</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+        {company_tag}
+      </STATICVARIABLES>
+      <TDL>
+        <TDLMESSAGE>
+          <COLLECTION NAME="VMS_Ledger_States" ISMODIFY="No">
+            <TYPE>Ledger</TYPE>
+            <NATIVEMETHOD>Name</NATIVEMETHOD>
+            <NATIVEMETHOD>LedStateName</NATIVEMETHOD>
+            <NATIVEMETHOD>StateName</NATIVEMETHOD>
+          </COLLECTION>
+        </TDLMESSAGE>
+      </TDL>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+    state_map: dict[str, str] = {}
+    try:
+        resp = httpx.post(
+            tally_url,
+            content=xml_req.encode("utf-8"),
+            headers={"Content-Type": "application/xml"},
+            timeout=10.0,
+        )
+        if resp.status_code == 200:
+            root = ET.fromstring(_clean_xml_text(resp.content))
+            for led in root.findall(".//LEDGER"):
+                name = (led.attrib.get("NAME") or "").strip()
+                if not name:
+                    nel = led.find("NAME")
+                    if nel is not None and nel.text:
+                        name = nel.text.strip()
+                st_el = led.find("LEDSTATENAME")
+                if st_el is None or not (st_el.text or "").strip():
+                    st_el = led.find("STATENAME")
+                st = (st_el.text or "").strip() if st_el is not None else ""
+                if name and st and st.lower() not in {"not applicable", "none", "india"}:
+                    state_map[name.lower()] = st
+    except Exception:
+        pass
+    return state_map
+
+
+_SITE_STATE_HINTS = {
+    "DLI": "Delhi",
+    "DEL": "Delhi",
+    "GGN": "Haryana",
+    "GUR": "Haryana",
+    "FBD": "Haryana",
+    "NOI": "Uttar Pradesh",
+    "LKO": "Uttar Pradesh",
+    "KAN": "Uttar Pradesh",
+    "MUM": "Maharashtra",
+    "BOM": "Maharashtra",
+    "PUN": "Maharashtra",
+    "NGP": "Maharashtra",
+    "NAS": "Maharashtra",
+    "BLR": "Karnataka",
+    "MYS": "Karnataka",
+    "HYD": "Telangana",
+    "CHE": "Tamil Nadu",
+    "MAA": "Tamil Nadu",
+    "CBE": "Tamil Nadu",
+    "KOL": "West Bengal",
+    "CCU": "West Bengal",
+    "AHM": "Gujarat",
+    "AMD": "Gujarat",
+    "SRT": "Gujarat",
+    "BRD": "Gujarat",
+    "JAI": "Rajasthan",
+    "UDR": "Rajasthan",
+    "CHD": "Chandigarh",
+    "LDH": "Punjab",
+    "BPL": "Madhya Pradesh",
+    "IDR": "Madhya Pradesh",
+    "PAT": "Bihar",
+    "BBI": "Odisha",
+    "GAU": "Assam",
+    "COK": "Kerala",
+    "TVM": "Kerala",
+}
+
+
+def infer_state_name(vendor_name: str, tally_states: dict[str, str], sx_sites: dict[str, str]) -> str:
+    """Resolve Indian state from TallyPrime ledger state, SafeXpress site code, or vendor name."""
+    key = (vendor_name or "").strip().lower()
+    if key in tally_states:
+        return tally_states[key]
+    site = (sx_sites.get(key) or "").strip().upper()
+    for prefix, state in _SITE_STATE_HINTS.items():
+        if site.startswith(prefix):
+            return state
+    upper_v = (vendor_name or "").upper()
+    for prefix, state in _SITE_STATE_HINTS.items():
+        if f" {prefix}" in upper_v or f"({prefix}" in upper_v or state.upper() in upper_v:
+            return state
+    return "Unspecified"
+
+
+def fetch_tally_cashflow_report(
+    ledgers: list[str] | None = None,
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+    sx_sites: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Fetch and combine Cashflow vouchers from Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10%."""
+    target_ledgers = ledgers or [
+        "Axis Bank Ltd ( Corporate Office )",
+        "TDS on Contractor",
+        "TDS U/s 194Q@0.10%",
+    ]
+    tally_states = fetch_tally_ledger_states(tally_url=tally_url, company_name=company_name)
+    sites_map = sx_sites or {}
+
+    ledger_summaries: list[dict[str, Any]] = []
+    all_vouchers: list[dict[str, Any]] = []
+    errors: list[str] = []
+
+    for led in target_ledgers:
+        led_clean = led.strip()
+        if not led_clean:
+            continue
+        try:
+            res = fetch_tally_bank_ledger(
+                ledger_name=led_clean,
+                tally_url=tally_url,
+                company_name=company_name,
+                from_date=from_date,
+                to_date=to_date,
+            )
+            ledger_summaries.append(
+                {
+                    "ledger_name": led_clean,
+                    "voucher_count": res["voucher_count"],
+                    "total_debit": res["total_debit"],
+                    "total_credit": res["total_credit"],
+                    "closing_balance": res["closing_balance"],
+                }
+            )
+            for v in res["vouchers"]:
+                part = v.get("particulars") or ""
+                all_vouchers.append(
+                    {
+                        "source_ledger": led_clean,
+                        "date": v.get("date") or "",
+                        "voucher_type": v.get("voucher_type") or "",
+                        "particulars": part,
+                        "state": infer_state_name(part, tally_states, sites_map),
+                        "debit": float(v.get("debit") or 0.0),
+                        "credit": float(v.get("credit") or 0.0),
+                    }
+                )
+        except Exception as exc:
+            errors.append(f"{led_clean}: {exc}")
+            ledger_summaries.append(
+                {
+                    "ledger_name": led_clean,
+                    "voucher_count": 0,
+                    "total_debit": 0.0,
+                    "total_credit": 0.0,
+                    "closing_balance": 0.0,
+                    "error": str(exc),
+                }
+            )
+
+    if errors and len(errors) == len([l for l in target_ledgers if l.strip()]):
+        raise ValueError("; ".join(errors))
+
+    total_dr = round(sum(v["debit"] for v in all_vouchers), 2)
+    total_cr = round(sum(v["credit"] for v in all_vouchers), 2)
+    return {
+        "ledgers": target_ledgers,
+        "ledger_summaries": ledger_summaries,
+        "company_name": company_name,
+        "from_date": from_date,
+        "to_date": to_date,
+        "vouchers": all_vouchers,
+        "voucher_count": len(all_vouchers),
+        "total_debit": total_dr,
+        "total_credit": total_cr,
+        "net_cashflow": round(total_dr - total_cr, 2),
+        "warnings": errors,
+    }

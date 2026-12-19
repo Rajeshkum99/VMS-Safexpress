@@ -317,9 +317,24 @@ def fetch_tally_vendor_vouchers(
     f_xml = _tally_xml_date(from_date)
     t_xml = _tally_xml_date(to_date)
 
-    # First check active months via Ledger Monthly Summary across relevant FYs
-    # (TallyPrime's 'Ledger Vouchers' report otherwise returns only the last month of SVTODATE).
+    # Fast path: try direct single Ledger Vouchers query first (0.3-0.6s for active ledgers like Axis Bank).
+    # Only scan multi-FY active months via Ledger Monthly Summary if:
+    #   (a) an explicit multi-month / past date range was requested, OR
+    #   (b) the fast path returned 0 vouchers (e.g. vendor with transactions only in prior FYs).
     try:
+        explicit_past_range = bool(f_xml or t_xml)
+        fast_vouchers: list[dict[str, Any]] = []
+        if not explicit_past_range:
+            fast_vouchers = _query_tally_ledger_vouchers_period(
+                escaped_name=escaped_name,
+                tally_url=tally_url,
+                company_tag=company_tag,
+                from_xml="",
+                to_xml="",
+            )
+            if fast_vouchers:
+                return {"ledger_name": ledger_name, "vouchers": fast_vouchers}
+
         today = _date.today()
         cur_fy_start = today.year if today.month >= 4 else today.year - 1
         if f_xml and len(f_xml) == 8:
@@ -391,17 +406,24 @@ def fetch_tally_vendor_vouchers(
                     active_months.append((eff_s, eff_e))
 
         if summary_supported:
-            vouchers: list[dict[str, Any]] = []
-            for ms, me in active_months:
-                vouchers.extend(
-                    _query_tally_ledger_vouchers_period(
-                        escaped_name=escaped_name,
-                        tally_url=tally_url,
-                        company_tag=company_tag,
-                        from_xml=ms,
-                        to_xml=me,
+            from concurrent.futures import ThreadPoolExecutor
+
+            if not active_months:
+                return {"ledger_name": ledger_name, "vouchers": []}
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(
+                    pool.map(
+                        lambda pair: _query_tally_ledger_vouchers_period(
+                            escaped_name=escaped_name,
+                            tally_url=tally_url,
+                            company_tag=company_tag,
+                            from_xml=pair[0],
+                            to_xml=pair[1],
+                        ),
+                        active_months,
                     )
                 )
+            vouchers = [v for chunk in results for v in chunk]
             return {"ledger_name": ledger_name, "vouchers": vouchers}
 
         vouchers = _query_tally_ledger_vouchers_period(

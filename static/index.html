@@ -6,10 +6,50 @@
   <title>VENDOR MANAGEMENT SYSTEM (VMS) | AI-Powered Vendor Intelligence</title>
   <link rel="icon" type="image/png" href="/static/vms-icon.png?v=2" />
   <link rel="shortcut icon" href="/static/favicon.ico?v=2" />
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
-  <div class="erp-shell">
+  <!-- Login Page -->
+  <div id="login-screen" class="login-backdrop">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/static/vms-icon.png?v=2" alt="VMS Logo" class="login-logo" />
+        <div>
+          <h1>VENDOR MANAGEMENT SYSTEM</h1>
+          <p>VMS | AI-Powered Vendor Intelligence</p>
+        </div>
+      </div>
+
+      <div class="login-badge-row">
+        <span class="badge badge-missing-am">SafeXpress Oracle</span>
+        <span class="badge badge-matched">Assetmax TallyPrime</span>
+        <span class="badge badge-mismatch">AI Reconciliation</span>
+      </div>
+
+      <div id="login-error" class="error-banner hidden" style="margin-bottom:12px;"></div>
+
+      <form id="login-form" class="login-form">
+        <div class="login-field">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" placeholder="Enter username" value="admin" required autocomplete="username" />
+        </div>
+        <div class="login-field">
+          <label for="login-password">Password</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="password" id="login-password" placeholder="Enter password" required autocomplete="current-password" style="flex:1;" />
+            <button type="button" id="login-toggle-pw" class="btn btn-secondary" style="padding:9px 11px;font-size:12px;">Show</button>
+          </div>
+        </div>
+        <button type="submit" id="login-submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Sign In to VMS</button>
+      </form>
+
+      <div class="login-hint">
+        Default login: <strong>admin</strong> / <strong>vms@2026</strong> (you can change your password after signing in).
+      </div>
+    </div>
+  </div>
+
+  <div id="erp-shell" class="erp-shell hidden">
     <!-- Sidebar Navigation -->
     <aside class="sidebar">
       <div class="sidebar-brand">
@@ -79,6 +119,8 @@
           <button id="btn-save-report" class="btn btn-secondary" type="button" disabled>Save Report</button>
           <button id="btn-print" class="btn btn-secondary" type="button">Print</button>
           <button id="btn-export" class="btn btn-primary" type="button" disabled>Download Excel (.xlsx)</button>
+          <button id="auth-user-pill" class="btn btn-secondary" type="button" title="Change Password" style="background:linear-gradient(135deg,#0f172a,#312e81);">Admin</button>
+          <button id="btn-logout" class="btn btn-danger" type="button" style="padding:8px 12px;font-size:13px;">Logout</button>
         </div>
       </header>
 
@@ -1196,6 +1238,31 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=27"></script>
+  <!-- Change Password Modal -->
+  <div id="change-pw-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="modal-head">
+        <h3>Change Password</h3>
+        <button id="cpw-close" class="btn btn-secondary" type="button" style="padding:4px 10px;">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="cpw-msg" class="error-banner hidden" style="margin-bottom:10px;"></div>
+        <div class="login-field" style="margin-bottom:10px;">
+          <label for="cpw-old">Current Password</label>
+          <input type="password" id="cpw-old" placeholder="Enter current password" />
+        </div>
+        <div class="login-field">
+          <label for="cpw-new">New Password (min 4 chars)</label>
+          <input type="password" id="cpw-new" placeholder="Enter new password" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="cpw-cancel" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="cpw-save" class="btn btn-primary" type="button">Update Password</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=28"></script>
 </body>
 </html>

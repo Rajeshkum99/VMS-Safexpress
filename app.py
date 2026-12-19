@@ -10,12 +10,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Cookie, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from vms.audit_store import AuditStore
+from vms.auth_store import AuthStore
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_excel,
@@ -54,7 +55,67 @@ app = FastAPI(title="VENDOR MANAGEMENT SYSTEM (VMS) | AI-Powered Vendor Intellig
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 audit_store = AuditStore(path=DATA_DIR / "audit_store.json")
+auth_store = AuthStore(path=DATA_DIR / "users.json")
 report_store = ReportStore(base_dir=DATA_DIR / "reports")
+
+
+class LoginPayload(BaseModel):
+    username: str
+    password: str
+
+
+class ChangePasswordPayload(BaseModel):
+    old_password: str
+    new_password: str
+
+
+@app.get("/api/auth/me")
+def api_auth_me(vms_session: str | None = Cookie(default=None)) -> JSONResponse:
+    user = auth_store.verify_token(vms_session)
+    if not user:
+        return JSONResponse({"authenticated": False})
+    return JSONResponse({"authenticated": True, **user})
+
+
+@app.post("/api/auth/login")
+def api_auth_login(payload: LoginPayload) -> JSONResponse:
+    user = auth_store.verify_user(payload.username, payload.password)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid username or password.")
+    token = auth_store.sign_token(user["username"])
+    resp = JSONResponse({"authenticated": True, **user})
+    resp.set_cookie(
+        key="vms_session",
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 7,
+    )
+    return resp
+
+
+@app.post("/api/auth/logout")
+def api_auth_logout() -> JSONResponse:
+    resp = JSONResponse({"authenticated": False})
+    resp.delete_cookie("vms_session")
+    return resp
+
+
+@app.post("/api/auth/change-password")
+def api_auth_change_password(
+    payload: ChangePasswordPayload,
+    vms_session: str | None = Cookie(default=None),
+) -> JSONResponse:
+    user = auth_store.verify_token(vms_session)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in first.")
+    try:
+        ok = auth_store.change_password(user["username"], payload.old_password, payload.new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not ok:
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    return JSONResponse({"ok": True, "message": "Password updated successfully."})
 
 # Holds the active session's parsed sources so Approve/Reject/Manual Update/Refresh persist
 _ACTIVE_SESSION: dict[str, Any] = {

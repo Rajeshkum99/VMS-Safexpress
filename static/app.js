@@ -2711,8 +2711,123 @@
     });
   }
 
-  // Restore last active reconciliation session & tab on page refresh
+  // Authentication / Login Page
+  const showLoginScreen = () => {
+    el("login-screen")?.classList.remove("hidden");
+    el("erp-shell")?.classList.add("hidden");
+  };
+
+  const showAppShell = (user) => {
+    el("login-screen")?.classList.add("hidden");
+    el("erp-shell")?.classList.remove("hidden");
+    if (el("auth-user-pill") && user) {
+      el("auth-user-pill").textContent = user.display_name || user.username || "Admin";
+    }
+  };
+
+  if (el("login-toggle-pw") && el("login-password")) {
+    el("login-toggle-pw").addEventListener("click", () => {
+      const inp = el("login-password");
+      const isPw = inp.type === "password";
+      inp.type = isPw ? "text" : "password";
+      el("login-toggle-pw").textContent = isPw ? "Hide" : "Show";
+    });
+  }
+
+  if (el("login-form")) {
+    el("login-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const errEl = el("login-error");
+      const btn = el("login-submit");
+      if (errEl) errEl.classList.add("hidden");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Signing in...";
+      }
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: el("login-username")?.value || "",
+            password: el("login-password")?.value || "",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Login failed.");
+        if (el("login-password")) el("login-password").value = "";
+        showAppShell(data);
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message;
+          errEl.classList.remove("hidden");
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "Sign In to VMS";
+        }
+      }
+    });
+  }
+
+  if (el("btn-logout")) {
+    el("btn-logout").addEventListener("click", async () => {
+      try {
+        await fetch("/api/auth/logout", { method: "POST" });
+      } catch (_) {}
+      showLoginScreen();
+    });
+  }
+
+  if (el("auth-user-pill")) {
+    el("auth-user-pill").addEventListener("click", () => {
+      el("cpw-msg")?.classList.add("hidden");
+      if (el("cpw-old")) el("cpw-old").value = "";
+      if (el("cpw-new")) el("cpw-new").value = "";
+      el("change-pw-modal")?.classList.remove("hidden");
+    });
+  }
+  if (el("cpw-close")) el("cpw-close").addEventListener("click", () => el("change-pw-modal")?.classList.add("hidden"));
+  if (el("cpw-cancel")) el("cpw-cancel").addEventListener("click", () => el("change-pw-modal")?.classList.add("hidden"));
+  if (el("cpw-save")) {
+    el("cpw-save").addEventListener("click", async () => {
+      const msgEl = el("cpw-msg");
+      if (msgEl) msgEl.classList.add("hidden");
+      try {
+        const res = await fetch("/api/auth/change-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            old_password: el("cpw-old")?.value || "",
+            new_password: el("cpw-new")?.value || "",
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Password update failed.");
+        el("change-pw-modal")?.classList.add("hidden");
+      } catch (err) {
+        if (msgEl) {
+          msgEl.textContent = err.message;
+          msgEl.classList.remove("hidden");
+        }
+      }
+    });
+  }
+
+  // Restore auth session + last active reconciliation session & tab on page refresh
   (async () => {
+    try {
+      const authRes = await fetch("/api/auth/me");
+      const authData = await authRes.json();
+      if (authData && authData.authenticated) {
+        showAppShell(authData);
+      } else {
+        showLoginScreen();
+      }
+    } catch (_) {
+      showLoginScreen();
+    }
     try {
       const savedView = sessionStorage.getItem("vms_active_view");
       if (savedView && el(`view-${savedView}`)) {

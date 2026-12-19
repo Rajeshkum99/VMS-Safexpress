@@ -691,6 +691,38 @@ def test_payment_master_tally_bank_and_excel(monkeypatch) -> None:
     assert "Payment Master" in wb.sheetnames
 
 
+def test_auth_login_session_and_change_password(tmp_path) -> None:
+    from fastapi.testclient import TestClient
+    import app as app_mod
+    from vms.auth_store import AuthStore
+
+    orig_auth = app_mod.auth_store
+    app_mod.auth_store = AuthStore(path=tmp_path / "users.json")
+    try:
+        client = TestClient(app_mod.app)
+        assert client.get("/api/auth/me").json()["authenticated"] is False
+
+        bad = client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
+        assert bad.status_code == 401
+
+        ok = client.post("/api/auth/login", json={"username": "admin", "password": "vms@2026"})
+        assert ok.status_code == 200
+        assert ok.json()["authenticated"] is True
+        assert client.get("/api/auth/me").json()["authenticated"] is True
+
+        cpw = client.post("/api/auth/change-password", json={"old_password": "vms@2026", "new_password": "newpass99"})
+        assert cpw.status_code == 200
+
+        out = client.post("/api/auth/logout")
+        assert out.status_code == 200
+        assert client.get("/api/auth/me").json()["authenticated"] is False
+
+        ok2 = client.post("/api/auth/login", json={"username": "admin", "password": "newpass99"})
+        assert ok2.status_code == 200
+    finally:
+        app_mod.auth_store = orig_auth
+
+
 def test_cashflow_report_and_excel(monkeypatch) -> None:
     import httpx
     from openpyxl import load_workbook
@@ -779,3 +811,35 @@ def test_payment_master_upload_excel() -> None:
     assert dl.status_code == 200
     wb = load_workbook(io.BytesIO(dl.content))
     assert "Payment Master" in wb.sheetnames
+
+
+def test_auth_login_session_and_change_password(tmp_path) -> None:
+    from fastapi.testclient import TestClient
+    import app as app_mod
+    from vms.auth_store import AuthStore
+
+    orig_auth = app_mod.auth_store
+    app_mod.auth_store = AuthStore(path=tmp_path / "users.json")
+    try:
+        client = TestClient(app_mod.app)
+        assert client.get("/api/auth/me").json()["authenticated"] is False
+
+        bad = client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
+        assert bad.status_code == 401
+
+        ok = client.post("/api/auth/login", json={"username": "admin", "password": "vms@2026"})
+        assert ok.status_code == 200
+        assert ok.json()["authenticated"] is True
+        assert client.get("/api/auth/me").json()["authenticated"] is True
+
+        cpw = client.post("/api/auth/change-password", json={"old_password": "vms@2026", "new_password": "newpass99"})
+        assert cpw.status_code == 200
+
+        out = client.post("/api/auth/logout")
+        assert out.status_code == 200
+        assert client.get("/api/auth/me").json()["authenticated"] is False
+
+        ok2 = client.post("/api/auth/login", json={"username": "admin", "password": "newpass99"})
+        assert ok2.status_code == 200
+    finally:
+        app_mod.auth_store = orig_auth

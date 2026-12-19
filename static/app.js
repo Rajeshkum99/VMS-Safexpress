@@ -2207,7 +2207,7 @@
     const tbody = el("pm-tbody");
     if (!tbody) return;
     if (!_pmData || !(_pmData.vouchers || []).length) {
-      tbody.innerHTML = `<tr><td colspan="6" class="center">No vouchers found for ${escapeHtml((_pmData && _pmData.ledger_name) || "Axis Bank Ltd ( Corporate Office )")}.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="center">No vouchers found for ${escapeHtml((_pmData && _pmData.ledger_name) || "Axis Bank Ltd ( Corporate Office )")}.</td></tr>`;
       return;
     }
     const vtypeMatches = (vt, filter) => {
@@ -2230,7 +2230,7 @@
         return false;
       }
       if (q) {
-        const blob = `${v.date || ""} ${v.voucher_type || ""} ${v.particulars || ""}`.toLowerCase();
+        const blob = `${v.date || ""} ${v.voucher_type || ""} ${v.voucher_no || ""} ${v.particulars || ""}`.toLowerCase();
         if (!blob.includes(q)) return false;
       }
       return true;
@@ -2247,13 +2247,14 @@
             <td class="center">${idx + 1}</td>
             <td>${escapeHtml(v.date || "—")}</td>
             <td><span class="badge ${vtypeMatches(v.voucher_type, "payment") ? "badge-missing-sx" : "badge-matched"}">${escapeHtml(v.voucher_type || "—")}</span></td>
+            <td>${escapeHtml(v.voucher_no || "—")}</td>
             <td><span class="vendor-link pm-vendor-jump" data-vendor="${escapeHtml(v.particulars || "")}">${escapeHtml(v.particulars || "—")}</span></td>
             <td class="right">${fmtAmount(v.debit)}</td>
             <td class="right"><strong>${fmtAmount(v.credit)}</strong></td>
           </tr>`
           )
           .join("")
-      : `<tr><td colspan="6" class="center">No vouchers match the current search/filter.</td></tr>`;
+      : `<tr><td colspan="7" class="center">No vouchers match the current search/filter.</td></tr>`;
   };
 
   if (el("pm-tbody")) {
@@ -2374,7 +2375,8 @@
         _pmData = data;
         fInput.value = "";
         if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = data.ledger_name || ledgerName;
-        if (el("pm-kpi-status")) el("pm-kpi-status").textContent = data.company_name || "Uploaded file";
+        const opText = data.opening_balance != null ? ` | Opening: ₹${fmtAmount(data.opening_balance)}` : "";
+        if (el("pm-kpi-status")) el("pm-kpi-status").textContent = `${data.company_name || "Uploaded file"}${opText}`;
         if (el("pm-kpi-dr")) el("pm-kpi-dr").textContent = `₹${fmtAmount(data.total_debit)}`;
         if (el("pm-kpi-cr")) el("pm-kpi-cr").textContent = `₹${fmtAmount(data.total_credit)}`;
         if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(data.closing_balance)}`;

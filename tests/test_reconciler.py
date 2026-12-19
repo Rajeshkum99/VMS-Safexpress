@@ -691,6 +691,64 @@ def test_payment_master_tally_bank_and_excel(monkeypatch) -> None:
     assert "Payment Master" in wb.sheetnames
 
 
+def test_tally_bank_book_excel_upload() -> None:
+    from openpyxl import Workbook
+    from fastapi.testclient import TestClient
+    from app import app
+
+    wb = Workbook()
+    ws = wb.active
+    ws["A1"] = "Safexpress Pvt. Ltd."
+    ws["A2"] = "Safexpress House, RZ-279"
+    ws["A5"] = "Axis Bank Ltd ( Corporate Office ) Book"
+    ws["A7"] = "1-Apr-26 to 30-Nov-26"
+    # Row 8: Date | (Dr/Cr) | Particulars | ... | Vch Type | Vch No. | Debit | Credit
+    ws.cell(row=8, column=1, value="Date")
+    ws.cell(row=8, column=3, value="Particulars")
+    ws.cell(row=8, column=7, value="Vch Type")
+    ws.cell(row=8, column=8, value="Vch No.")
+    ws.cell(row=8, column=9, value="Debit")
+    ws.cell(row=8, column=10, value="Credit")
+
+    ws.cell(row=9, column=1, value="01-Apr-26")
+    ws.cell(row=9, column=2, value="Dr")
+    ws.cell(row=9, column=3, value="Opening Balance")
+    ws.cell(row=9, column=10, value=5541560202.58)
+
+    ws.cell(row=10, column=1, value="01-Apr-26")
+    ws.cell(row=10, column=2, value="Dr")
+    ws.cell(row=10, column=3, value="M.H ENTERPRISES")
+    ws.cell(row=10, column=7, value="Payment")
+    ws.cell(row=10, column=8, value="Orissa Behrampur")
+    ws.cell(row=10, column=10, value=198000.00)
+
+    ws.cell(row=11, column=1, value="03-Apr-26")
+    ws.cell(row=11, column=2, value="Cr")
+    ws.cell(row=11, column=3, value="Rocky Kumar")
+    ws.cell(row=11, column=7, value="Receipt")
+    ws.cell(row=11, column=8, value="Guwahati")
+    ws.cell(row=11, column=9, value=1600.00)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    client = TestClient(app)
+    res = client.post(
+        "/api/payment-master/upload",
+        data={"ledger_name": "Axis Bank Ltd ( Corporate Office )"},
+        files={"file": ("Axisbank.xlsx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["ledger_name"] == "Axis Bank Ltd ( Corporate Office )"
+    assert body["opening_balance"] == 5541560202.58
+    assert body["voucher_count"] == 2
+    assert body["total_debit"] == 1600.0
+    assert body["total_credit"] == 198000.0
+    assert body["vouchers"][0]["voucher_no"] == "Orissa Behrampur"
+    assert body["vouchers"][1]["voucher_no"] == "Guwahati"
+
+
 def test_auth_login_session_and_change_password(tmp_path) -> None:
     from fastapi.testclient import TestClient
     import app as app_mod
@@ -811,6 +869,64 @@ def test_payment_master_upload_excel() -> None:
     assert dl.status_code == 200
     wb = load_workbook(io.BytesIO(dl.content))
     assert "Payment Master" in wb.sheetnames
+
+
+def test_tally_bank_book_excel_upload() -> None:
+    from openpyxl import Workbook
+    from fastapi.testclient import TestClient
+    from app import app
+
+    wb = Workbook()
+    ws = wb.active
+    ws["A1"] = "Safexpress Pvt. Ltd."
+    ws["A2"] = "Safexpress House, RZ-279"
+    ws["A5"] = "Axis Bank Ltd ( Corporate Office ) Book"
+    ws["A7"] = "1-Apr-26 to 30-Nov-26"
+    # Row 8: Date | (Dr/Cr) | Particulars | ... | Vch Type | Vch No. | Debit | Credit
+    ws.cell(row=8, column=1, value="Date")
+    ws.cell(row=8, column=3, value="Particulars")
+    ws.cell(row=8, column=7, value="Vch Type")
+    ws.cell(row=8, column=8, value="Vch No.")
+    ws.cell(row=8, column=9, value="Debit")
+    ws.cell(row=8, column=10, value="Credit")
+
+    ws.cell(row=9, column=1, value="01-Apr-26")
+    ws.cell(row=9, column=2, value="Dr")
+    ws.cell(row=9, column=3, value="Opening Balance")
+    ws.cell(row=9, column=10, value=5541560202.58)
+
+    ws.cell(row=10, column=1, value="01-Apr-26")
+    ws.cell(row=10, column=2, value="Dr")
+    ws.cell(row=10, column=3, value="M.H ENTERPRISES")
+    ws.cell(row=10, column=7, value="Payment")
+    ws.cell(row=10, column=8, value="Orissa Behrampur")
+    ws.cell(row=10, column=10, value=198000.00)
+
+    ws.cell(row=11, column=1, value="03-Apr-26")
+    ws.cell(row=11, column=2, value="Cr")
+    ws.cell(row=11, column=3, value="Rocky Kumar")
+    ws.cell(row=11, column=7, value="Receipt")
+    ws.cell(row=11, column=8, value="Guwahati")
+    ws.cell(row=11, column=9, value=1600.00)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    client = TestClient(app)
+    res = client.post(
+        "/api/payment-master/upload",
+        data={"ledger_name": "Axis Bank Ltd ( Corporate Office )"},
+        files={"file": ("Axisbank.xlsx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["ledger_name"] == "Axis Bank Ltd ( Corporate Office )"
+    assert body["opening_balance"] == 5541560202.58
+    assert body["voucher_count"] == 2
+    assert body["total_debit"] == 1600.0
+    assert body["total_credit"] == 198000.0
+    assert body["vouchers"][0]["voucher_no"] == "Orissa Behrampur"
+    assert body["vouchers"][1]["voucher_no"] == "Guwahati"
 
 
 def test_auth_login_session_and_change_password(tmp_path) -> None:

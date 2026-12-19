@@ -763,3 +763,212 @@ def parse_sfx_supplier_ledger(
         "total_cr": round(total_cr, 2),
         "closing_balance": closing_balance,
     }
+
+
+def _fmt_date_cell(val: Any) -> str:
+    if val is None:
+        return ""
+    if hasattr(val, "strftime"):
+        return val.strftime("%d-%b-%y")
+    return _clean_cell(val)
+
+
+def parse_tally_bank_book(
+    file_bytes: bytes,
+    filename: str,
+    fallback_ledger_name: str = "",
+) -> dict[str, Any]:
+    """Parse Tally Bank Book Excel/CSV exports (e.g. Axisbank.xlsx) and generic bank statements.
+
+    Handles Tally's multi-row header (Company, Address, '<Bank> Book', Date Range,
+    and Row 8 headers: Date | [Dr/Cr] | Particulars | ... | Vch Type | Vch No. | Debit | Credit),
+    plus Opening Balance, Closing Balance, and Total rows.
+    """
+    from pathlib import Path as _Path
+
+    ext = _Path(filename or "").suffix.lower()
+    rows: list[list[Any]] = []
+    if ext in {".xlsx", ".xlsm"}:
+        from openpyxl import load_workbook
+
+        wb = load_workbook(io.BytesIO(file_bytes), read_only=True, data_only=True)
+        ws = wb.active
+        for r in ws.iter_rows(values_only=True):
+            rows.append(list(r))
+        wb.close()
+    else:
+        raw_df, _, _ = _read_raw_dataframe(file_bytes, filename)
+        rows = raw_df.values.tolist()
+
+    if not rows:
+        raise ValueError("Uploaded payment bank file is empty.")
+
+    company_name = ""
+    book_title = ""
+    period_text = ""
+    hdr_idx: int | None = None
+    col_map: dict[str, int] = {}
+
+    for i, r in enumerate(rows[:30]):
+        cells = [_clean_cell(c) for c in r]
+        non_empty = [c for c in cells if c]
+        if not non_empty:
+            continue
+        low_cells = [c.lower() for c in cells]
+        has_date = any(c in {"date", "txn date", "value date", "accounting date", "voucher date"} for c in low_cells)
+        has_part = any(
+            c in {"particulars", "vendor", "vendor name", "party", "narration", "description", "beneficiary", "payee"}
+            for c in low_cells
+        )
+        has_amt = any(c in {"debit", "credit", "dr", "cr", "vch type", "voucher type", "amount"} for c in low_cells)
+        if has_date and (has_part or has_amt):
+            hdr_idx = i
+            for idx_c, lc in enumerate(low_cells):
+                if lc in {"date", "txn date", "value date", "accounting date", "voucher date"} and "date" not in col_map:
+                    col_map["date"] = idx_c
+                elif lc in {"particulars", "vendor", "vendor name", "party", "narration", "description", "beneficiary", "payee"} and "particulars" not in col_map:
+                    col_map["particulars"] = idx_c
+                elif lc in {"vch type", "voucher type", "vch_type", "txn type", "type", "mode"} and "vch_type" not in col_map:
+                    col_map["vch_type"] = idx_c
+                elif lc in {"vch no.", "vch no", "voucher no.", "voucher no", "voucher number", "ref no"} and "vch_no" not in col_map:
+                    col_map["vch_no"] = idx_c
+                elif lc in {"debit", "dr", "receipt", "deposit"} and "debit" not in col_map:
+                    col_map["debit"] = idx_c
+                elif lc in {"credit", "cr", "payment", "withdrawal"} and "credit" not in col_map:
+                    col_map["credit"] = idx_c
+                elif lc in {"amount", "net amount", "total"} and "amount" not in col_map:
+                    col_map["amount"] = idx_c
+                elif lc in {"closing balance", "balance", "closing"} and "balance" not in col_map:
+                    col_map["balance"] = idx_c
+            break
+        joined = " ".join(non_empty)
+        if i == 0 and not company_name:
+            company_name = non_empty[0]
+        elif "book" in joined.lower() and not book_title:
+            book_title = re.sub(r"\s+book\s*$", "", non_empty[0], flags=re.IGNORECASE).strip()
+        elif re.search(r"\bto\b", joined.lower()) and re.search(r"\d{2}", joined) and not period_text:
+            period_text = non_empty[0]
+
+    if hdr_idx is None:
+        # Fallback to generic dataframe parser
+        raw_df, _, _ = _read_raw_dataframe(file_bytes, filename)
+        _, columns, data_df = _build_columns_and_data(raw_df)
+        d_col = _match_column(columns, [r"date", r"txn[\s_]*date"], set())
+        vt_col = _match_column(columns, [r"vch[\s_]*type", r"voucher[\s_]*type", r"^type$"], set())
+        vn_col = _match_column(columns, [r"vch[\s_]*no", r"voucher[\s_]*no"], set())
+        p_col = _match_column(columns, [r"particulars", r"vendor", r"party", r"narration", r"description"], set())
+        dr_col = _match_column(columns, [r"^debit", r"^dr$", r"receipt", r"deposit"], set())
+        cr_col = _match_column(columns, [r"^credit", r"^cr$", r"payment", r"withdrawal"], set())
+        b_col = _match_column(columns, [r"closing[\s_]*balance", r"^balance"], set())
+        rows_iter = [
+            {
+                "date": _fmt_date_cell(row[d_col]) if d_col else "",
+                "vch_type": _clean_cell(row[vt_col]) if vt_col else "",
+                "vch_no": _clean_cell(row[vn_col]) if vn_col else "",
+                "particulars": _clean_cell(row[p_col]) if p_col else "",
+                "debit": parse_amount(row[dr_col])[0] if dr_col else None,
+                "credit": parse_amount(row[cr_col])[0] if cr_col else None,
+                "balance": parse_amount(row[b_col])[0] if b_col else None,
+            }
+            for _, row in data_df.iterrows()
+        ]
+    else:
+        rows_iter = []
+        for r in rows[hdr_idx + 1 :]:
+            def _get(k: str) -> Any:
+                idx_c = col_map.get(k)
+                return r[idx_c] if idx_c is not None and idx_c < len(r) else None
+
+            dr_v = parse_amount(_get("debit"))[0] if "debit" in col_map else None
+            cr_v = parse_amount(_get("credit"))[0] if "credit" in col_map else None
+            if dr_v is None and cr_v is None and "amount" in col_map:
+                av = parse_amount(_get("amount"))[0]
+                if av is not None:
+                    if av >= 0:
+                        cr_v = av
+                    else:
+                        dr_v = abs(av)
+            rows_iter.append(
+                {
+                    "date": _fmt_date_cell(_get("date")),
+                    "vch_type": _clean_cell(_get("vch_type")),
+                    "vch_no": _clean_cell(_get("vch_no")),
+                    "particulars": _clean_cell(_get("particulars")),
+                    "debit": dr_v,
+                    "credit": cr_v,
+                    "balance": parse_amount(_get("balance"))[0] if "balance" in col_map else None,
+                }
+            )
+
+    vouchers: list[dict[str, Any]] = []
+    opening_balance: float | None = None
+    closing_balance: float | None = None
+
+    for item in rows_iter:
+        dt = item["date"]
+        vt = item["vch_type"]
+        vn = item["vch_no"]
+        part = item["particulars"]
+        dr_v = item["debit"]
+        cr_v = item["credit"]
+        bal_v = item["balance"]
+
+        if not any([dt, vt, vn, part, dr_v is not None, cr_v is not None]):
+            continue
+
+        low_part = part.lower().strip()
+        if low_part in {"opening balance", "op. balance", "opening"} or "opening balance" in low_part:
+            # In Tally Bank Book, Opening Balance Dr is shown in Debit/Credit column
+            ob = dr_v if dr_v is not None else cr_v
+            if ob is not None:
+                opening_balance = round(abs(ob), 2)
+            continue
+        if low_part in {"closing balance", "cl. balance"} or "closing balance" in low_part:
+            cb = cr_v if cr_v is not None else dr_v
+            if cb is not None:
+                closing_balance = round(abs(cb), 2)
+            continue
+        if low_part in {"grand total", "total", "carried over", "brought forward"}:
+            continue
+
+        if bal_v is not None:
+            closing_balance = round(bal_v, 2)
+        if not vt:
+            vt = "Payment" if (cr_v or 0) > 0 else ("Receipt" if (dr_v or 0) > 0 else "Entry")
+
+        vouchers.append(
+            {
+                "date": dt,
+                "voucher_type": vt,
+                "voucher_no": vn,
+                "particulars": part or "—",
+                "debit": abs(dr_v) if dr_v is not None else None,
+                "credit": abs(cr_v) if cr_v is not None else None,
+            }
+        )
+
+    if not vouchers:
+        raise ValueError("No bank transaction rows could be extracted from the uploaded file.")
+
+    total_dr = round(sum(float(v.get("debit") or 0.0) for v in vouchers), 2)
+    total_cr = round(sum(float(v.get("credit") or 0.0) for v in vouchers), 2)
+    net_flow = round(total_dr - total_cr, 2)
+    eff_closing = (
+        closing_balance
+        if closing_balance is not None
+        else (round((opening_balance or 0.0) + total_dr - total_cr, 2) if opening_balance is not None else net_flow)
+    )
+
+    return {
+        "ledger_name": book_title or fallback_ledger_name or filename,
+        "company_name": company_name or f"Uploaded: {filename}",
+        "from_date": period_text,
+        "to_date": "",
+        "opening_balance": opening_balance,
+        "vouchers": vouchers,
+        "voucher_count": len(vouchers),
+        "total_debit": total_dr,
+        "total_credit": total_cr,
+        "net_flow": net_flow,
+        "closing_balance": eff_closing,
+    }

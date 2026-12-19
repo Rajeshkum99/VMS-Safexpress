@@ -1040,84 +1040,17 @@ async def api_payment_master_upload(
     file: UploadFile = File(...),
     ledger_name: str = Form("Uploaded Payment Bank"),
 ) -> JSONResponse:
-    """Upload a Payment Bank Excel/CSV file into Payment Master."""
-    from vms.parser import _build_columns_and_data, _clean_cell, _match_column, _read_raw_dataframe, parse_amount
+    """Upload a Tally Bank Book or Excel/CSV file into Payment Master."""
+    from vms.parser import parse_tally_bank_book
 
     try:
         content = await file.read()
         fname = file.filename or "payment_bank.xlsx"
-        raw_df, _, _ = _read_raw_dataframe(content, fname)
-        if raw_df.empty:
-            raise ValueError("Uploaded payment bank file is empty.")
-        _, columns, data_df = _build_columns_and_data(raw_df)
-
-        date_col = _match_column(columns, [r"date", r"txn[\s_]*date", r"value[\s_]*date", r"accounting[\s_]*date"], set())
-        vtype_col = _match_column(columns, [r"voucher[\s_]*type", r"vch[\s_]*type", r"txn[\s_]*type", r"^type$", r"mode"], set())
-        part_col = _match_column(
-            columns,
-            [r"particulars", r"vendor", r"party", r"beneficiary", r"payee", r"narration", r"description"],
-            set(),
+        bank_data = parse_tally_bank_book(
+            file_bytes=content,
+            filename=fname,
+            fallback_ledger_name=ledger_name.strip() or fname,
         )
-        dr_col = _match_column(columns, [r"^debit", r"debit[\s_]*\(", r"^dr$", r"receipt", r"deposit"], set())
-        cr_col = _match_column(columns, [r"^credit", r"credit[\s_]*\(", r"^cr$", r"payment", r"withdrawal"], set())
-        amt_col = _match_column(columns, [r"^amount", r"net[\s_]*amount", r"total"], set())
-        bal_col = _match_column(columns, [r"closing[\s_]*balance", r"^balance"], set())
-
-        vouchers: list[dict[str, Any]] = []
-        last_bal: float | None = None
-        for _, row in data_df.iterrows():
-            dt = _clean_cell(row[date_col]) if date_col else ""
-            vt = _clean_cell(row[vtype_col]) if vtype_col else ""
-            part = _clean_cell(row[part_col]) if part_col else ""
-            dr_val = parse_amount(row[dr_col])[0] if dr_col else None
-            cr_val = parse_amount(row[cr_col])[0] if cr_col else None
-            if dr_val is None and cr_val is None and amt_col:
-                av = parse_amount(row[amt_col])[0]
-                if av is not None:
-                    if av >= 0:
-                        cr_val = av
-                    else:
-                        dr_val = abs(av)
-            if bal_col:
-                bv = parse_amount(row[bal_col])[0]
-                if bv is not None:
-                    last_bal = bv
-
-            if not any([dt, vt, part, dr_val is not None, cr_val is not None]):
-                continue
-            if part.lower() in {"grand total", "total"}:
-                continue
-            if not vt:
-                vt = "Payment" if (cr_val or 0) > 0 else ("Receipt" if (dr_val or 0) > 0 else "Entry")
-
-            vouchers.append(
-                {
-                    "date": dt,
-                    "voucher_type": vt,
-                    "particulars": part or "—",
-                    "debit": abs(dr_val) if dr_val is not None else None,
-                    "credit": abs(cr_val) if cr_val is not None else None,
-                }
-            )
-
-        if not vouchers:
-            raise ValueError("No bank transaction rows could be extracted from the uploaded file.")
-
-        total_dr = round(sum(float(v.get("debit") or 0.0) for v in vouchers), 2)
-        total_cr = round(sum(float(v.get("credit") or 0.0) for v in vouchers), 2)
-        net_flow = round(total_dr - total_cr, 2)
-        bank_data = {
-            "ledger_name": ledger_name.strip() or fname,
-            "company_name": f"Uploaded: {fname}",
-            "from_date": "",
-            "to_date": "",
-            "vouchers": vouchers,
-            "voucher_count": len(vouchers),
-            "total_debit": total_dr,
-            "total_credit": total_cr,
-            "net_flow": net_flow,
-            "closing_balance": round(last_bal, 2) if last_bal is not None else net_flow,
-        }
         _ACTIVE_SESSION["payment_master"] = bank_data
         return JSONResponse(bank_data)
     except ValueError as exc:

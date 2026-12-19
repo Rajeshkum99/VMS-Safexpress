@@ -886,7 +886,9 @@ def export_payment_master_excel(bank_data: dict[str, Any]) -> bytes:
     ws["A1"].font = Font(name="Calibri", size=14, bold=True, color="1E3A8A")
     ws["A2"] = f"Company: {company} | Period: {bank_data.get('from_date') or 'All'} to {bank_data.get('to_date') or 'All'}"
     ws["A2"].font = Font(name="Calibri", size=10, color="475569")
+    op_str = f"Opening Balance: {bank_data['opening_balance']:,.2f} | " if bank_data.get("opening_balance") is not None else ""
     ws["A3"] = (
+        f"{op_str}"
         f"Total Debit (Receipts): {bank_data.get('total_debit', 0):,.2f} | "
         f"Total Credit (Payments): {bank_data.get('total_credit', 0):,.2f} | "
         f"Closing Balance: {bank_data.get('closing_balance', 0):,.2f}"
@@ -894,12 +896,12 @@ def export_payment_master_excel(bank_data: dict[str, Any]) -> bytes:
     ws["A3"].font = Font(name="Calibri", size=10, bold=True, color="0F172A")
 
     hdr_row = 5
-    headers = ["Sr. No.", "Date", "Voucher Type", "Particulars / Vendor", "Debit (Receipt)", "Credit (Payment)"]
+    headers = ["Sr. No.", "Date", "Voucher Type", "Vch No. / Site", "Particulars / Vendor", "Debit (Receipt)", "Credit (Payment)"]
     for c_idx, h in enumerate(headers, start=1):
         cell = ws.cell(row=hdr_row, column=c_idx, value=h)
         cell.font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
         cell.fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
-        cell.alignment = Alignment(horizontal="center" if c_idx == 1 else ("right" if c_idx >= 5 else "left"), vertical="center")
+        cell.alignment = Alignment(horizontal="center" if c_idx == 1 else ("right" if c_idx >= 6 else "left"), vertical="center")
         cell.border = THIN_BORDER
 
     for idx, v in enumerate(vouchers, start=1):
@@ -907,16 +909,17 @@ def export_payment_master_excel(bank_data: dict[str, Any]) -> bytes:
         ws.cell(row=rr, column=1, value=idx)
         ws.cell(row=rr, column=2, value=v.get("date") or "")
         ws.cell(row=rr, column=3, value=v.get("voucher_type") or "")
-        ws.cell(row=rr, column=4, value=v.get("particulars") or "")
-        ws.cell(row=rr, column=5, value=float(v["debit"]) if v.get("debit") is not None else 0.0)
-        ws.cell(row=rr, column=6, value=float(v["credit"]) if v.get("credit") is not None else 0.0)
-        for c_idx in range(1, 7):
+        ws.cell(row=rr, column=4, value=v.get("voucher_no") or "")
+        ws.cell(row=rr, column=5, value=v.get("particulars") or "")
+        ws.cell(row=rr, column=6, value=float(v["debit"]) if v.get("debit") is not None else 0.0)
+        ws.cell(row=rr, column=7, value=float(v["credit"]) if v.get("credit") is not None else 0.0)
+        for c_idx in range(1, 8):
             c = ws.cell(row=rr, column=c_idx)
             c.border = THIN_BORDER
             c.font = Font(name="Calibri", size=10, color="0F172A")
             if c_idx == 1:
                 c.alignment = Alignment(horizontal="center", vertical="center")
-            elif c_idx >= 5:
+            elif c_idx >= 6:
                 c.number_format = INDIAN_NUM_FMT
                 c.alignment = Alignment(horizontal="right", vertical="center")
             else:
@@ -924,8 +927,8 @@ def export_payment_master_excel(bank_data: dict[str, Any]) -> bytes:
 
     last_row = max(hdr_row, ws.max_row)
     ws.freeze_panes = f"A{hdr_row + 1}"
-    ws.auto_filter.ref = f"A{hdr_row}:F{last_row}"
-    for col_idx, w in enumerate([10, 16, 18, 44, 20, 20], start=1):
+    ws.auto_filter.ref = f"A{hdr_row}:G{last_row}"
+    for col_idx, w in enumerate([10, 15, 16, 22, 42, 20, 20], start=1):
         ws.column_dimensions[get_column_letter(col_idx)].width = w
 
     out = io.BytesIO()

@@ -692,6 +692,8 @@
                 <span class="hint">Fetch live bank payments, receipts &amp; closing balance directly from TallyPrime</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="file" id="pm-upload-file" accept=".xlsx,.xls,.csv" style="font-size:12px;max-width:200px;" />
+                <button id="pm-upload-btn" class="btn btn-success" type="button" style="padding:8px 14px;font-size:13px;">Upload Payment Bank</button>
                 <button id="pm-fetch-btn" class="btn btn-primary" type="button">Fetch from TallyPrime</button>
                 <a id="pm-download-btn" class="btn btn-secondary hidden" href="/api/payment-master/download" target="_blank" style="text-decoration:none;">Download Excel (.xlsx)</a>
               </div>
@@ -1194,6 +1196,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=26"></script>
+  <script src="/static/app.js?v=27"></script>
 </body>
 </html>

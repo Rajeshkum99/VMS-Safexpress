@@ -2350,6 +2350,46 @@
     });
   }
 
+  if (el("pm-upload-btn")) {
+    el("pm-upload-btn").addEventListener("click", async () => {
+      const fInput = el("pm-upload-file");
+      if (!fInput || !fInput.files.length) {
+        showError("Please choose an Excel/CSV payment bank file first.");
+        return;
+      }
+      const btn = el("pm-upload-btn");
+      const ledgerName = (el("pm-ledger-name")?.value || "Uploaded Payment Bank").trim();
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      hideError();
+
+      try {
+        const fd = new FormData();
+        fd.append("file", fInput.files[0]);
+        fd.append("ledger_name", ledgerName);
+        const res = await fetch("/api/payment-master/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Payment bank upload failed.");
+
+        _pmData = data;
+        fInput.value = "";
+        if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = data.ledger_name || ledgerName;
+        if (el("pm-kpi-status")) el("pm-kpi-status").textContent = data.company_name || "Uploaded file";
+        if (el("pm-kpi-dr")) el("pm-kpi-dr").textContent = `₹${fmtAmount(data.total_debit)}`;
+        if (el("pm-kpi-cr")) el("pm-kpi-cr").textContent = `₹${fmtAmount(data.total_credit)}`;
+        if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(data.closing_balance)}`;
+        if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${data.voucher_count || 0} voucher(s)`;
+        if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
+        renderPaymentMasterTable();
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload Payment Bank";
+      }
+    });
+  }
+
   // Cashflow Report (Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10%)
   let _cfData = null;
   let _cfActiveTab = "pagewise";

@@ -749,3 +749,33 @@ def test_cashflow_report_and_excel(monkeypatch) -> None:
     assert dl.status_code == 200
     wb = load_workbook(io.BytesIO(dl.content))
     assert wb.sheetnames == ["Transactions", "Monthwise", "Vendorwise", "Statewise"]
+
+
+def test_payment_master_upload_excel() -> None:
+    from openpyxl import load_workbook
+    from fastapi.testclient import TestClient
+    from app import app
+
+    csv_bytes = (
+        "Date,Voucher Type,Particulars,Debit,Credit,Closing Balance\n"
+        "10-Apr-25,Payment,Alpha Traders,0,25000,175000\n"
+        "12-Apr-25,Receipt,SafeXpress HQ,50000,0,225000\n"
+    ).encode("utf-8")
+
+    client = TestClient(app)
+    res = client.post(
+        "/api/payment-master/upload",
+        data={"ledger_name": "Axis Bank Ltd ( Corporate Office )"},
+        files={"file": ("axis_bank.csv", csv_bytes, "text/csv")},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["voucher_count"] == 2
+    assert body["total_debit"] == 50000.0
+    assert body["total_credit"] == 25000.0
+    assert body["closing_balance"] == 225000.0
+
+    dl = client.get("/api/payment-master/download")
+    assert dl.status_code == 200
+    wb = load_workbook(io.BytesIO(dl.content))
+    assert "Payment Master" in wb.sheetnames

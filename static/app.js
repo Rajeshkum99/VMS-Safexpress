@@ -54,6 +54,9 @@
     banner.classList.remove("hidden");
   };
 
+  let _pmAutoFetched = false;
+  let _cfAutoFetched = false;
+
   const switchView = (viewName) => {
     try {
       sessionStorage.setItem("vms_active_view", viewName);
@@ -64,6 +67,22 @@
     document.querySelectorAll(".view-panel").forEach((panel) => {
       panel.classList.toggle("hidden", panel.id !== `view-${viewName}`);
     });
+    if (viewName === "payment-master" && !_pmAutoFetched) {
+      _pmAutoFetched = true;
+      setTimeout(() => {
+        if (el("pm-fetch-btn") && !el("pm-fetch-btn").disabled) {
+          el("pm-fetch-btn").click();
+        }
+      }, 50);
+    }
+    if (viewName === "cashflow" && !_cfAutoFetched) {
+      _cfAutoFetched = true;
+      setTimeout(() => {
+        if (el("cf-fetch-btn") && !el("cf-fetch-btn").disabled) {
+          el("cf-fetch-btn").click();
+        }
+      }, 50);
+    }
   };
 
   document.querySelectorAll(".nav-item").forEach((btn) => {

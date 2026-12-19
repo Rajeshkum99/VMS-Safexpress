@@ -48,6 +48,8 @@ else:
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 BILLS_DIR = DATA_DIR / "bills"
+STATEMENTS_DIR = DATA_DIR / "statements"
+STATEMENTS_DIR.mkdir(parents=True, exist_ok=True)
 STATIC_DIR = RESOURCE_DIR / "static"
 SESSION_FILE = DATA_DIR / "last_session.json"
 
@@ -1129,3 +1131,101 @@ def api_cashflow_download() -> Response:
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="VMS_Cashflow_Report.xlsx"'},
     )
+
+
+@app.get("/api/vendor-statements")
+def api_list_vendor_statements() -> JSONResponse:
+    """List all uploaded vendor statements grouped by vendor."""
+    items = audit_store.list_vendor_statements()
+    return JSONResponse({"statements": items, "count": len(items)})
+
+
+@app.post("/api/vendor-statements/upload")
+async def api_upload_vendor_statement(
+    file: UploadFile = File(...),
+    vendor_name: str = Form(""),
+) -> JSONResponse:
+    """Upload a vendor statement in any format (.xlsx, .xls, .csv, .pdf, image, etc.)."""
+    import re as _re
+    from vms.parser import parse_tally_bank_book
+
+    content = await file.read()
+    fname = file.filename or "statement.xlsx"
+    ext = Path(fname).suffix.lower()
+    safe_stem = _re.sub(r"[^A-Za-z0-9_-]+", "_", Path(fname).stem).strip("_") or "statement"
+    stored_name = f"{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{safe_stem}{ext}"
+    (STATEMENTS_DIR / stored_name).write_bytes(content)
+
+    vname = vendor_name.strip()
+    lines: list[dict[str, Any]] = []
+    total_dr = 0.0
+    total_cr = 0.0
+    closing = 0.0
+    fmt_label = ext.lstrip(".").upper() or "FILE"
+
+    if ext in {".xlsx", ".xlsm", ".xls", ".csv"}:
+        try:
+            parsed = parse_sfx_supplier_ledger(content, fname, fallback_vendor_name=vname or Path(fname).stem)
+            vname = vname or parsed["meta"].get("supplier_name") or Path(fname).stem
+            lines = parsed["lines"]
+            total_dr = parsed["total_dr"]
+            total_cr = parsed["total_cr"]
+            closing = parsed["closing_balance"]
+            fmt_label = f"Oracle/Excel ({ext.lstrip('.').upper()})"
+        except Exception:
+            try:
+                bank_p = parse_tally_bank_book(content, fname, fallback_ledger_name=vname or Path(fname).stem)
+                vname = vname or bank_p.get("ledger_name") or Path(fname).stem
+                lines = [
+                    {
+                        "row_index": i,
+                        "accounting_date": v.get("date") or "",
+                        "invoice_type": v.get("voucher_type") or "",
+                        "invoice_number": v.get("voucher_no") or "",
+                        "description": v.get("particulars") or "",
+                        "dr_val": v.get("debit"),
+                        "cr_val": v.get("credit"),
+                        "balance_amount": (v.get("debit") or 0.0) - (v.get("credit") or 0.0),
+                    }
+                    for i, v in enumerate(bank_p.get("vouchers") or [], start=1)
+                ]
+                total_dr = bank_p.get("total_debit", 0.0)
+                total_cr = bank_p.get("total_credit", 0.0)
+                closing = bank_p.get("closing_balance", 0.0)
+                fmt_label = f"Tally/Excel ({ext.lstrip('.').upper()})"
+            except Exception:
+                vname = vname or Path(fname).stem
+                fmt_label = f"Attachment ({ext.lstrip('.').upper()})"
+    else:
+        vname = vname or Path(fname).stem
+
+    entry = audit_store.record_vendor_statement(
+        vendor_name=vname,
+        filename=fname,
+        file_format=fmt_label,
+        stored_filename=stored_name,
+        lines=lines,
+        total_dr=total_dr,
+        total_cr=total_cr,
+        closing_balance=closing,
+    )
+    return JSONResponse({"ok": True, "statement": entry, "statements": audit_store.list_vendor_statements()})
+
+
+@app.get("/api/vendor-statements/file/{stored_name}")
+def api_get_vendor_statement_file(stored_name: str) -> FileResponse:
+    """Download/view a stored vendor statement file."""
+    safe = Path(stored_name).name
+    target = STATEMENTS_DIR / safe
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="Statement file not found.")
+    return FileResponse(str(target), filename=safe)
+
+
+@app.delete("/api/vendor-statements/{vendor_key}")
+def api_delete_vendor_statement(vendor_key: str) -> JSONResponse:
+    """Delete a saved vendor statement entry."""
+    ok = audit_store.delete_vendor_statement(vendor_key)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Vendor statement not found.")
+    return JSONResponse({"ok": True, "statements": audit_store.list_vendor_statements()})

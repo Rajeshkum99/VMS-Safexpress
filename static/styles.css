@@ -526,6 +526,27 @@ tr.row-missing-am { background: var(--missing-am-bg); }
   text-align: center;
 }
 
+/* Global Sortable Table Headers */
+thead th.th-sortable {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+thead th.th-sortable:hover {
+  filter: brightness(1.16);
+}
+.sort-ind {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 10px;
+  opacity: 0.72;
+}
+thead th.th-sortable[data-sort-dir="asc"] .sort-ind,
+thead th.th-sortable[data-sort-dir="desc"] .sort-ind {
+  opacity: 1;
+  color: #fde047;
+}
+
 .assumptions-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));

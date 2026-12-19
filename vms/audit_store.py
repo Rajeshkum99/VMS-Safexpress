@@ -324,6 +324,75 @@ class AuditStore:
     def get_vendor_ledger(self, vendor_name: str) -> dict[str, Any] | None:
         return self.data.get("vendor_ledgers", {}).get(_norm_key(vendor_name))
 
+    def record_vendor_statement(
+        self,
+        vendor_name: str,
+        filename: str,
+        file_format: str,
+        stored_filename: str,
+        lines: list[dict[str, Any]],
+        total_dr: float = 0.0,
+        total_cr: float = 0.0,
+        closing_balance: float = 0.0,
+    ) -> dict[str, Any]:
+        ts = datetime.now(timezone.utc).isoformat()
+        key = _norm_key(vendor_name) or _norm_key(filename)
+        entry = {
+            "vendor_key": key,
+            "vendor_name": vendor_name,
+            "filename": filename,
+            "file_format": file_format,
+            "stored_filename": stored_filename,
+            "uploaded_at": ts,
+            "line_count": len(lines),
+            "lines": lines,
+            "total_dr": round(total_dr, 2),
+            "total_cr": round(total_cr, 2),
+            "closing_balance": round(closing_balance, 2),
+        }
+        self.data.setdefault("vendor_statements", {})[key] = entry
+        if lines:
+            # Also sync into vendor_ledgers so Vendor Ledger modal sees it automatically
+            self.data.setdefault("vendor_ledgers", {})[key] = {
+                "vendor_name": vendor_name,
+                "filename": filename,
+                "uploaded_at": ts,
+                "lines": lines,
+                "total": round(closing_balance, 2),
+                "closing_balance": round(closing_balance, 2),
+                "total_dr": round(total_dr, 2),
+                "total_cr": round(total_cr, 2),
+                "meta": {"supplier_name": vendor_name},
+                "history": [{"filename": filename, "uploaded_at": ts, "line_count": len(lines), "merged": False}],
+            }
+        self.data["audit_log"].insert(
+            0,
+            {
+                "timestamp": ts,
+                "action": "VENDOR_STATEMENT_UPLOADED",
+                "safexpress_vendor_name": vendor_name,
+                "assetmax_vendor_name": "",
+                "confidence": 100,
+                "note": f"Vendor statement uploaded ({file_format}): {filename} ({len(lines)} lines)",
+            },
+        )
+        self.data["audit_log"] = self.data["audit_log"][:500]
+        self._save()
+        return entry
+
+    def list_vendor_statements(self) -> list[dict[str, Any]]:
+        items = list(self.data.get("vendor_statements", {}).values())
+        items.sort(key=lambda x: x.get("uploaded_at", ""), reverse=True)
+        return items
+
+    def delete_vendor_statement(self, vendor_key: str) -> bool:
+        store = self.data.get("vendor_statements", {})
+        if vendor_key in store:
+            del store[vendor_key]
+            self._save()
+            return True
+        return False
+
     def get_state(self) -> dict[str, Any]:
         return {
             "approved_mappings": list(self.data["approved_mappings"].values()),

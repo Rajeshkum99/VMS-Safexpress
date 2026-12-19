@@ -781,6 +781,45 @@ def test_auth_login_session_and_change_password(tmp_path) -> None:
         app_mod.auth_store = orig_auth
 
 
+def test_vendor_statements_multi_format_and_list(tmp_path) -> None:
+    from fastapi.testclient import TestClient
+    import app as app_mod
+
+    orig_st = app_mod.STATEMENTS_DIR
+    app_mod.STATEMENTS_DIR = tmp_path / "statements"
+    app_mod.STATEMENTS_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        client = TestClient(app_mod.app)
+        csv_bytes = (
+            "Date,Voucher Type,Particulars,Debit,Credit\n"
+            "10-Apr-25,Payment,Invoice 101,0,12000\n"
+        ).encode("utf-8")
+        res1 = client.post(
+            "/api/vendor-statements/upload",
+            data={"vendor_name": "Statement Test Vendor"},
+            files={"file": ("stmt.csv", csv_bytes, "text/csv")},
+        )
+        assert res1.status_code == 200
+        st1 = res1.json()["statement"]
+        assert st1["vendor_name"] == "Statement Test Vendor"
+        assert st1["line_count"] == 1
+        assert st1["total_credit"] if "total_credit" in st1 else st1["total_cr"] == 12000.0
+
+        # Also upload PDF attachment format
+        res2 = client.post(
+            "/api/vendor-statements/upload",
+            data={"vendor_name": "PDF Statement Vendor"},
+            files={"file": ("vendor_stmt.pdf", b"%PDF-1.4 sample", "application/pdf")},
+        )
+        assert res2.status_code == 200
+        lst = client.get("/api/vendor-statements").json()["statements"]
+        names = {s["vendor_name"] for s in lst}
+        assert "Statement Test Vendor" in names
+        assert "PDF Statement Vendor" in names
+    finally:
+        app_mod.STATEMENTS_DIR = orig_st
+
+
 def test_cashflow_report_and_excel(monkeypatch) -> None:
     import httpx
     from openpyxl import load_workbook
@@ -959,3 +998,42 @@ def test_auth_login_session_and_change_password(tmp_path) -> None:
         assert ok2.status_code == 200
     finally:
         app_mod.auth_store = orig_auth
+
+
+def test_vendor_statements_multi_format_and_list(tmp_path) -> None:
+    from fastapi.testclient import TestClient
+    import app as app_mod
+
+    orig_st = app_mod.STATEMENTS_DIR
+    app_mod.STATEMENTS_DIR = tmp_path / "statements"
+    app_mod.STATEMENTS_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        client = TestClient(app_mod.app)
+        csv_bytes = (
+            "Date,Voucher Type,Particulars,Debit,Credit\n"
+            "10-Apr-25,Payment,Invoice 101,0,12000\n"
+        ).encode("utf-8")
+        res1 = client.post(
+            "/api/vendor-statements/upload",
+            data={"vendor_name": "Statement Test Vendor"},
+            files={"file": ("stmt.csv", csv_bytes, "text/csv")},
+        )
+        assert res1.status_code == 200
+        st1 = res1.json()["statement"]
+        assert st1["vendor_name"] == "Statement Test Vendor"
+        assert st1["line_count"] == 1
+        assert st1["total_credit"] if "total_credit" in st1 else st1["total_cr"] == 12000.0
+
+        # Also upload PDF attachment format
+        res2 = client.post(
+            "/api/vendor-statements/upload",
+            data={"vendor_name": "PDF Statement Vendor"},
+            files={"file": ("vendor_stmt.pdf", b"%PDF-1.4 sample", "application/pdf")},
+        )
+        assert res2.status_code == 200
+        lst = client.get("/api/vendor-statements").json()["statements"]
+        names = {s["vendor_name"] for s in lst}
+        assert "Statement Test Vendor" in names
+        assert "PDF Statement Vendor" in names
+    finally:
+        app_mod.STATEMENTS_DIR = orig_st

@@ -2713,6 +2713,194 @@
     });
   }
 
+  // Vendor Statements (Any Format, Listed by Vendor)
+  let _vsStatements = [];
+
+  const renderVendorStatements = () => {
+    const tbody = el("vs-tbody");
+    if (!tbody) return;
+    const q = (el("vs-search")?.value || "").trim().toLowerCase();
+    const filtered = _vsStatements.filter((s) => {
+      if (!q) return true;
+      return `${s.vendor_name || ""} ${s.filename || ""} ${s.file_format || ""}`.toLowerCase().includes(q);
+    });
+    if (el("vs-count-meta")) {
+      el("vs-count-meta").textContent = `${filtered.length} of ${_vsStatements.length} vendor statement(s)`;
+    }
+    tbody.innerHTML = filtered.length
+      ? filtered
+          .map((s, idx) => {
+            const dtStr = s.uploaded_at ? new Date(s.uploaded_at).toLocaleString() : "—";
+            return `
+          <tr>
+            <td class="center">${idx + 1}</td>
+            <td><span class="vendor-link vs-open-modal" data-vendor="${escapeHtml(s.vendor_name)}">${escapeHtml(s.vendor_name)}</span></td>
+            <td>${escapeHtml(s.filename)}</td>
+            <td><span class="badge badge-missing-am">${escapeHtml(s.file_format || "FILE")}</span></td>
+            <td>${escapeHtml(dtStr)}</td>
+            <td class="center">${s.line_count || 0}</td>
+            <td class="right">${fmtAmount(s.total_dr)}</td>
+            <td class="right">${fmtAmount(s.total_cr)}</td>
+            <td class="right"><strong>${fmtAmount(s.closing_balance)}</strong></td>
+            <td class="center" style="white-space:nowrap;">
+              ${(s.lines || []).length ? `<button class="btn btn-primary vs-view-lines" data-key="${escapeHtml(s.vendor_key)}" type="button" style="padding:4px 8px;font-size:11px;">View Lines</button>` : ""}
+              <a class="btn btn-secondary" href="/api/vendor-statements/file/${encodeURIComponent(s.stored_filename || "")}" target="_blank" style="padding:4px 8px;font-size:11px;text-decoration:none;">Download</a>
+              <button class="btn btn-danger vs-del-btn" data-key="${escapeHtml(s.vendor_key)}" type="button" style="padding:4px 8px;font-size:11px;">Delete</button>
+            </td>
+          </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="10" class="center">No vendor statements found.</td></tr>`;
+  };
+
+  const loadVendorStatements = async () => {
+    try {
+      const res = await fetch("/api/vendor-statements");
+      if (!res.ok) return;
+      const data = await res.json();
+      _vsStatements = data.statements || [];
+      renderVendorStatements();
+    } catch (_) {}
+  };
+
+  if (el("vs-upload-btn")) {
+    el("vs-upload-btn").addEventListener("click", async () => {
+      const fInput = el("vs-upload-file");
+      if (!fInput || !fInput.files.length) {
+        showError("Please choose a vendor statement file first.");
+        return;
+      }
+      const btn = el("vs-upload-btn");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      hideError();
+      try {
+        const fd = new FormData();
+        fd.append("file", fInput.files[0]);
+        fd.append("vendor_name", (el("vs-vendor-name")?.value || "").trim());
+        const res = await fetch("/api/vendor-statements/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Vendor statement upload failed.");
+        _vsStatements = data.statements || [];
+        fInput.value = "";
+        if (el("vs-vendor-name")) el("vs-vendor-name").value = "";
+        renderVendorStatements();
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload Statement";
+      }
+    });
+  }
+
+  if (el("vs-search")) el("vs-search").addEventListener("input", renderVendorStatements);
+  if (el("vs-lines-close")) el("vs-lines-close").addEventListener("click", () => el("vs-lines-card")?.classList.add("hidden"));
+
+  if (el("vs-tbody")) {
+    el("vs-tbody").addEventListener("click", async (ev) => {
+      const viewBtn = ev.target.closest(".vs-view-lines");
+      if (viewBtn) {
+        const item = _vsStatements.find((s) => s.vendor_key === viewBtn.dataset.key);
+        if (item && el("vs-lines-card") && el("vs-lines-tbody")) {
+          el("vs-lines-title").textContent = `Statement Lines — ${item.vendor_name}`;
+          el("vs-lines-meta").textContent = `${(item.lines || []).length} line(s) | Dr ₹${fmtAmount(item.total_dr)} | Cr ₹${fmtAmount(item.total_cr)} | Closing ₹${fmtAmount(item.closing_balance)}`;
+          el("vs-lines-tbody").innerHTML = (item.lines || []).length
+            ? item.lines
+                .map(
+                  (ln, i) => `
+                <tr>
+                  <td class="center">${i + 1}</td>
+                  <td>${escapeHtml(ln.accounting_date || ln.invoice_date || "—")}</td>
+                  <td>${escapeHtml([ln.invoice_type, ln.invoice_status].filter(Boolean).join(" / ") || "—")}</td>
+                  <td>${escapeHtml(ln.invoice_number || "—")}</td>
+                  <td class="right">${fmtAmount(ln.dr_val !== undefined ? ln.dr_val : ln.invoice_amount)}</td>
+                  <td class="right">${fmtAmount(ln.cr_val !== undefined ? ln.cr_val : ln.applied_amount)}</td>
+                  <td class="right"><strong>${fmtAmount(ln.balance_amount)}</strong></td>
+                  <td>${escapeHtml(ln.description || "—")}</td>
+                </tr>`
+                )
+                .join("")
+            : `<tr><td colspan="8" class="center">Attachment stored (no tabular rows).</td></tr>`;
+          el("vs-lines-card").classList.remove("hidden");
+        }
+        return;
+      }
+
+      const delBtn = ev.target.closest(".vs-del-btn");
+      if (delBtn) {
+        try {
+          const res = await fetch(`/api/vendor-statements/${encodeURIComponent(delBtn.dataset.key)}`, { method: "DELETE" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Delete failed.");
+          _vsStatements = data.statements || [];
+          renderVendorStatements();
+        } catch (err) {
+          showError(err.message);
+        }
+      }
+    });
+  }
+
+  // Global Sorting Buttons Everywhere (for all tables except #results-table which has its own custom sorter)
+  const enableGlobalTableSorting = () => {
+    const parseSortVal = (txt) => {
+      const s = String(txt || "").replace(/[₹,\s]/g, "").trim();
+      if (/^-?\d+(\.\d+)?$/.test(s)) return { type: "num", val: parseFloat(s) };
+      const dt = parseLedgerDateObj(txt);
+      if (dt) return { type: "str", val: dt.iso };
+      return { type: "str", val: String(txt || "").trim().toLowerCase() };
+    };
+
+    document.querySelectorAll("table").forEach((tbl) => {
+      if (tbl.id === "results-table") return;
+      const thead = tbl.querySelector("thead");
+      const tbody = tbl.querySelector("tbody");
+      if (!thead || !tbody) return;
+      const rows = Array.from(thead.querySelectorAll("tr"));
+      const hdrRow = rows[rows.length - 1];
+      if (!hdrRow) return;
+
+      Array.from(hdrRow.querySelectorAll("th")).forEach((th, colIdx) => {
+        if (th.hasAttribute("colspan") && Number(th.getAttribute("colspan")) > 1) return;
+        if (th.dataset.sortWired === "1") return;
+        th.dataset.sortWired = "1";
+        th.classList.add("th-sortable");
+        const ind = document.createElement("span");
+        ind.className = "sort-ind";
+        ind.textContent = "⇅";
+        th.appendChild(ind);
+
+        th.addEventListener("click", () => {
+          const cur = th.dataset.sortDir === "asc" ? "desc" : "asc";
+          Array.from(hdrRow.querySelectorAll("th")).forEach((other) => {
+            other.removeAttribute("data-sort-dir");
+            const oi = other.querySelector(".sort-ind");
+            if (oi) oi.textContent = "⇅";
+          });
+          th.dataset.sortDir = cur;
+          ind.textContent = cur === "asc" ? "▲" : "▼";
+
+          const trs = Array.from(tbody.querySelectorAll("tr")).filter((tr) => tr.children.length > 1);
+          if (!trs.length) return;
+          trs.sort((a, b) => {
+            const va = parseSortVal(a.children[colIdx]?.innerText || "");
+            const vb = parseSortVal(b.children[colIdx]?.innerText || "");
+            let cmp = 0;
+            if (va.type === "num" && vb.type === "num") {
+              cmp = va.val - vb.val;
+            } else {
+              cmp = String(va.val).localeCompare(String(vb.val));
+            }
+            return cur === "asc" ? cmp : -cmp;
+          });
+          trs.forEach((tr) => tbody.appendChild(tr));
+        });
+      });
+    });
+  };
+  enableGlobalTableSorting();
+
   // Authentication / Login Page
   const showLoginScreen = () => {
     el("login-screen")?.classList.remove("hidden");
@@ -2855,6 +3043,7 @@
         renderAudit(data.audit);
       }
       fetchSavedReports();
+      loadVendorStatements();
     } catch (_) {}
   })();
 })();

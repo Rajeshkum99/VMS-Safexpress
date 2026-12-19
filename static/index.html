@@ -6,7 +6,7 @@
   <title>VENDOR MANAGEMENT SYSTEM (VMS) | AI-Powered Vendor Intelligence</title>
   <link rel="icon" type="image/png" href="/static/vms-icon.png?v=2" />
   <link rel="shortcut icon" href="/static/favicon.ico?v=2" />
-  <link rel="stylesheet" href="/static/styles.css?v=9" />
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
 </head>
 <body>
   <!-- Login Page -->
@@ -85,6 +85,9 @@
         </button>
         <button class="nav-item" data-view="cashflow" type="button">
           <span>Cashflow Report</span>
+        </button>
+        <button class="nav-item" data-view="vendor-statements" type="button">
+          <span>Vendor Statements</span>
         </button>
         <button class="nav-item" data-view="reports" type="button">
           <span>Reports &amp; Excel Export</span>
@@ -1041,6 +1044,86 @@
             </div>
           </div>
         </section>
+
+        <!-- VIEW 10: VENDOR STATEMENTS (Any Format, Listed by Vendor) -->
+        <section id="view-vendor-statements" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Vendor Statements — Multi-Format Upload &amp; Vendor Directory</h2>
+                <span class="hint">Upload any vendor statement format (.xlsx, .xls, .csv, .pdf, images) — auto-parsed &amp; saved by Vendor</span>
+              </div>
+              <span class="hint" id="vs-count-meta">0 vendor statement(s) saved</span>
+            </div>
+
+            <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+              <div style="flex:1;min-width:210px;">
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:700;">Vendor Name (optional — auto-detected from file)</label>
+                <input type="text" id="vs-vendor-name" placeholder="e.g. LOKESH KUMAR K S or WORK STATION" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+              <div style="flex:1;min-width:230px;">
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:700;">Statement File (Excel, CSV, PDF, Image, Any)</label>
+                <input type="file" id="vs-upload-file" accept=".xlsx,.xls,.xlsm,.csv,.pdf,.png,.jpg,.jpeg,.webp,*/*" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;font-size:12.5px;" />
+              </div>
+              <button id="vs-upload-btn" class="btn btn-primary" type="button" style="padding:9px 16px;">Upload Statement</button>
+            </div>
+
+            <div class="toolbar">
+              <div class="search-wrap">
+                <input type="text" id="vs-search" placeholder="Search by vendor name, filename, or format..." />
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Vendor Name</th>
+                    <th>File Name</th>
+                    <th>Format</th>
+                    <th>Uploaded</th>
+                    <th class="center">Lines</th>
+                    <th class="right">Total Dr (₹)</th>
+                    <th class="right">Total Cr (₹)</th>
+                    <th class="right">Closing / Net (₹)</th>
+                    <th class="center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="vs-tbody">
+                  <tr><td colspan="10" class="center">No vendor statements uploaded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="vs-lines-card" class="card hidden">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2 id="vs-lines-title">Statement Details</h2>
+                <span class="hint" id="vs-lines-meta">0 lines</span>
+              </div>
+              <button id="vs-lines-close" class="btn btn-secondary" type="button" style="padding:5px 10px;font-size:12px;">Hide Details</button>
+            </div>
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Date</th>
+                    <th>Type / Status</th>
+                    <th>Invoice / Ref No.</th>
+                    <th class="right">Dr Val (₹)</th>
+                    <th class="right">Cr Val (₹)</th>
+                    <th class="right">Balance (₹)</th>
+                    <th>Description / Particulars</th>
+                  </tr>
+                </thead>
+                <tbody id="vs-lines-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -1264,6 +1347,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=29"></script>
+  <script src="/static/app.js?v=30"></script>
 </body>
 </html>

@@ -1312,6 +1312,12 @@
               </div>
             </div>
 
+            <div class="filter-pills" style="margin-bottom:12px;">
+              <button class="pill active gst-tab-pill" data-gsttab="records" type="button">All Mismatch Records</button>
+              <button class="pill gst-tab-pill" data-gsttab="summary" type="button">Vendorwise Summary &amp; Follow-up</button>
+            </div>
+
+            <div id="gst-panel-records">
             <div class="toolbar" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
               <div class="search-wrap" style="min-width:230px;flex:1;">
                 <input type="search" id="gst-search" placeholder="Search Supplier Name, GSTIN, Invoice No., Error Message, State..." />
@@ -1376,9 +1382,10 @@
                 </tbody>
               </table>
             </div>
+            </div>
           </div>
 
-          <div class="card">
+          <div class="card hidden" id="gst-panel-summary">
             <div class="section-header" style="flex-wrap:wrap;gap:10px;">
               <div>
                 <h2>Vendor-wise GST Mismatch Summary &amp; Follow-up</h2>
@@ -1779,6 +1786,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=68"></script>
+  <script src="/static/app.js?v=69"></script>
 </body>
 </html>

@@ -4572,6 +4572,17 @@
     }
   });
 
+  document.querySelectorAll(".gst-tab-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      document.querySelectorAll(".gst-tab-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      const tab = pill.dataset.gsttab || "records";
+      if (el("gst-panel-records")) el("gst-panel-records").classList.toggle("hidden", tab !== "records");
+      if (el("gst-panel-summary")) el("gst-panel-summary").classList.toggle("hidden", tab !== "summary");
+      if (tab === "summary") renderGstVendorSummary();
+    });
+  });
+
   if (el("gst-summary-search")) {
     el("gst-summary-search").addEventListener("input", () => renderGstVendorSummary());
   }
@@ -4592,6 +4603,11 @@
           _gstPage = 1;
           renderGstMismatchView();
         }
+        document.querySelectorAll(".gst-tab-pill").forEach((p) => {
+          p.classList.toggle("active", p.dataset.gsttab === "records");
+        });
+        if (el("gst-panel-records")) el("gst-panel-records").classList.remove("hidden");
+        if (el("gst-panel-summary")) el("gst-panel-summary").classList.add("hidden");
         return;
       }
       const editBtn = ev.target.closest(".gst-fu-edit-btn");

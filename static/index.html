@@ -1129,6 +1129,7 @@
                 <button class="pill cf-tab-pill" data-cftab="statewise" type="button">Statewise</button>
                 <button class="pill cf-tab-pill" data-cftab="vendor-monthly" type="button">Vendorwise + Monthly</button>
                 <button class="pill cf-tab-pill" data-cftab="state-monthly" type="button">Statewise + Monthly</button>
+                <button id="cf-popup-btn" class="btn btn-secondary" type="button" style="padding:5px 12px;font-size:12px;" title="Open active Cashflow table in full-screen popup window">⤢ Open Popup Window</button>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <select id="cf-source-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
@@ -1786,6 +1787,23 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=76"></script>
+  <!-- Cashflow Full-Screen Popup Window Modal -->
+  <div id="cf-popup-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:96vw;width:96vw;">
+      <div class="modal-head">
+        <h3 id="cf-popup-title">Cashflow Report — Full View</h3>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="cf-popup-print" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:12px;">Print</button>
+          <button id="cf-popup-close" class="btn btn-secondary" type="button" style="padding:4px 10px;">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="cf-popup-body" style="max-height:78vh;overflow:auto;"></div>
+      <div class="modal-foot">
+        <button id="cf-popup-ok" class="btn btn-primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=77"></script>
 </body>
 </html>

@@ -1439,6 +1439,11 @@
 
   const displayResults = (data) => {
     state.result = data;
+    if (el("btn-export")) el("btn-export").disabled = false;
+    if (el("btn-save-report")) el("btn-save-report").disabled = false;
+    if (el("btn-save-report-panel")) el("btn-save-report-panel").disabled = false;
+    const modExport = el("btn-export-module");
+    if (modExport) modExport.disabled = false;
     renderDashboard(data);
     renderAssumptions(data);
     renderReviewTable();
@@ -1449,11 +1454,6 @@
     if (data.assetmax_sections) renderAssetmaxSections(data.assetmax_sections);
     if (data.audit) renderAudit(data.audit);
     renderMasterNameMatching(data.audit?.safexpress_vendor_master || []);
-    el("btn-export").disabled = false;
-    if (el("btn-save-report")) el("btn-save-report").disabled = false;
-    if (el("btn-save-report-panel")) el("btn-save-report-panel").disabled = false;
-    const modExport = el("btn-export-module");
-    if (modExport) modExport.disabled = false;
   };
 
   const renderSavedReports = (reports) => {

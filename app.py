@@ -52,6 +52,7 @@ STATEMENTS_DIR = DATA_DIR / "statements"
 STATEMENTS_DIR.mkdir(parents=True, exist_ok=True)
 STATIC_DIR = RESOURCE_DIR / "static"
 SESSION_FILE = DATA_DIR / "last_session.json"
+SESSION_RESULT_FILE = DATA_DIR / "last_session_reconciled.json"
 
 app = FastAPI(title="VENDOR MANAGEMENT SYSTEM (VMS) | AI-Powered Vendor Intelligence", version="2.1.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -127,7 +128,60 @@ _ACTIVE_SESSION: dict[str, Any] = {
     "safexpress_converted_xlsx": None,
     "assetmax_converted_xlsx": None,
     "uploaded_at": None,
+    "reconciled_payload": None,
+    "reconciled_audit_sig": None,
 }
+
+
+def _get_audit_sig() -> float:
+    try:
+        return float(audit_store.path.stat().st_mtime) if audit_store.path.exists() else 0.0
+    except Exception:
+        return 0.0
+
+
+def _save_reconciled_cache(payload: dict[str, Any]) -> None:
+    sig = _get_audit_sig()
+    cached = dict(payload)
+    cached["has_session"] = True
+    _ACTIVE_SESSION["reconciled_payload"] = cached
+    _ACTIVE_SESSION["reconciled_audit_sig"] = sig
+    try:
+        SESSION_RESULT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SESSION_RESULT_FILE.write_text(
+            json.dumps(
+                {
+                    "uploaded_at": _ACTIVE_SESSION.get("uploaded_at"),
+                    "audit_sig": sig,
+                    "payload": cached,
+                }
+            ),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+
+def _load_reconciled_cache() -> dict[str, Any] | None:
+    sig = _get_audit_sig()
+    mem = _ACTIVE_SESSION.get("reconciled_payload")
+    if mem is not None and _ACTIVE_SESSION.get("reconciled_audit_sig") == sig:
+        return mem
+    if not SESSION_RESULT_FILE.exists():
+        return None
+    try:
+        raw = json.loads(SESSION_RESULT_FILE.read_text(encoding="utf-8"))
+        if (
+            raw.get("uploaded_at") == _ACTIVE_SESSION.get("uploaded_at")
+            and raw.get("audit_sig") == sig
+            and isinstance(raw.get("payload"), dict)
+        ):
+            _ACTIVE_SESSION["reconciled_payload"] = raw["payload"]
+            _ACTIVE_SESSION["reconciled_audit_sig"] = sig
+            return raw["payload"]
+    except Exception:
+        pass
+    return None
 
 
 def _serialize_parsed_source(ps: ParsedSource) -> dict[str, Any]:
@@ -340,6 +394,7 @@ async def api_reconcile(
         payload["uploaded_at"] = _ACTIVE_SESSION["uploaded_at"]
         payload["audit"] = audit_store.get_state()
         payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+        _save_reconciled_cache(payload)
         return JSONResponse(payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -790,12 +845,16 @@ def api_download_vendor_ledger(vendor_name: str) -> Response:
 
 @app.get("/api/session")
 def api_session() -> JSONResponse:
-    """Restore the last active reconciliation session on page refresh."""
+    """Restore the last active reconciliation session on page refresh (cached for instant load)."""
     _restore_session_if_needed()
     sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
     am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
     if sx_parsed is None or am_parsed is None:
         return JSONResponse({"has_session": False, "audit": audit_store.get_state()})
+
+    cached = _load_reconciled_cache()
+    if cached is not None:
+        return JSONResponse(cached)
 
     result = reconcile_sources(
         sx_parsed,
@@ -808,6 +867,7 @@ def api_session() -> JSONResponse:
     payload["uploaded_at"] = _ACTIVE_SESSION.get("uploaded_at")
     payload["audit"] = audit_store.get_state()
     payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+    _save_reconciled_cache(payload)
     return JSONResponse(payload)
 
 
@@ -820,8 +880,12 @@ def api_clear_session() -> JSONResponse:
     _ACTIVE_SESSION["safexpress_converted_xlsx"] = None
     _ACTIVE_SESSION["assetmax_converted_xlsx"] = None
     _ACTIVE_SESSION["uploaded_at"] = None
+    _ACTIVE_SESSION["reconciled_payload"] = None
+    _ACTIVE_SESSION["reconciled_audit_sig"] = None
     if SESSION_FILE.exists():
         SESSION_FILE.unlink()
+    if SESSION_RESULT_FILE.exists():
+        SESSION_RESULT_FILE.unlink()
     return JSONResponse({"cleared": True, "audit": audit_store.get_state()})
 
 

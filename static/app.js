@@ -3392,8 +3392,6 @@
           <tr>
             <td class="center">${i + 1}</td>
             <td><span class="vendor-link cf-vendor-jump" data-vendor="${escapeHtml(b.vendor)}">${escapeHtml(b.vendor)}</span></td>
-            <td>${escapeHtml(b.state)}</td>
-            <td class="center">${b.count}</td>
             <td class="right">${fmtAmount(b.bank)}</td>
             <td class="right">${fmtAmount(b.tdsc)}</td>
             <td class="right">${fmtAmount(b.tdsq)}</td>
@@ -3402,7 +3400,7 @@
           </tr>`
             )
             .join("")
-        : `<tr><td colspan="9" class="center">No vendorwise data available.</td></tr>`;
+        : `<tr><td colspan="7" class="center">No vendorwise data available.</td></tr>`;
     }
 
     // 4. Statewise

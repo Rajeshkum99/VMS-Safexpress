@@ -687,9 +687,25 @@
     }
 
     const baseRows = rowsAll.filter((r) => r.safexpress_vendor_name);
+    const vSel = el("vm-vendor-select");
+    if (vSel) {
+      const prevV = state.vmVendorFilter || "ALL";
+      const seen = new Map();
+      baseRows.forEach((r) => {
+        if (r.safexpress_vendor_name && !seen.has(r.safexpress_vendor_name)) {
+          seen.set(r.safexpress_vendor_name, r.vendor_number || "");
+        }
+      });
+      const opts = Array.from(seen.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      vSel.innerHTML = `<option value="ALL">Select Vendor: All (${opts.length})</option>` +
+        opts.map(([vn, vno]) => `<option value="${escapeHtml(vn)}">${escapeHtml(vno ? `${vn} (${vno})` : vn)}</option>`).join("");
+      vSel.value = seen.has(prevV) ? prevV : "ALL";
+      state.vmVendorFilter = vSel.value;
+    }
+
     if (!baseRows.length) {
       if (el("vm-match-summary")) el("vm-match-summary").textContent = "0 matched | 0 needs match";
-      tbody.innerHTML = `<tr><td colspan="7" class="center">Upload files or load session to view vendor name matching.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="center">Upload files or load session to view vendor name matching.</td></tr>`;
       return;
     }
 
@@ -701,7 +717,9 @@
     }
 
     const q = state.vmMatchSearch.trim().toLowerCase();
+    const vFilter = state.vmVendorFilter || "ALL";
     const filtered = baseRows.filter((r) => {
+      if (vFilter !== "ALL" && r.safexpress_vendor_name !== vFilter) return false;
       const matched = isMatchedRow(r);
       if (state.vmMatchFilter === "MATCHED" && !matched) return false;
       if (state.vmMatchFilter === "NEEDS_MATCH" && matched) return false;
@@ -713,9 +731,16 @@
     });
 
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="7" class="center">No matching vendors found for this filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="center">No matching vendors found for this filter.</td></tr>`;
       return;
     }
+
+    if (!state.vmSelectedVendors) state.vmSelectedVendors = new Set();
+    const updateSelCount = () => {
+      if (el("vm-selected-count")) {
+        el("vm-selected-count").textContent = `${state.vmSelectedVendors.size} selected`;
+      }
+    };
 
     tbody.innerHTML = filtered
       .map((r, idx) => {
@@ -724,8 +749,10 @@
         const confCls = r.confidence >= 95 ? "conf-high" : r.confidence >= 80 ? "conf-mid" : "conf-low";
         const statusCls = matched ? "badge-matched" : r.suggested_assetmax_name ? "badge-mismatch" : "badge-missing-am";
         const btnLabel = matched ? "Edit Match" : "Match Name";
+        const isChecked = state.vmSelectedVendors.has(r.safexpress_vendor_name) ? "checked" : "";
         return `
           <tr>
+            <td class="center"><input type="checkbox" class="vm-row-check" data-sx="${escapeHtml(r.safexpress_vendor_name)}" data-am="${escapeHtml(r.assetmax_vendor_name || r.suggested_assetmax_name || "")}" ${isChecked} /></td>
             <td class="center">${idx + 1}</td>
             <td>${escapeHtml(r.vendor_number || "—")}</td>
             <td>${vendorLinkHtml(r.safexpress_vendor_name, r.record_key)}</td>
@@ -739,6 +766,37 @@
         `;
       })
       .join("");
+    updateSelCount();
+
+    tbody.querySelectorAll(".vm-row-check").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const sx = chk.dataset.sx || "";
+        if (chk.checked) {
+          state.vmSelectedVendors.add(sx);
+          if (state.vmSelectedVendors.size === 1) {
+            if (el("vm-sx-input")) el("vm-sx-input").value = sx;
+            if (el("vm-am-input") && chk.dataset.am) el("vm-am-input").value = chk.dataset.am;
+          }
+        } else {
+          state.vmSelectedVendors.delete(sx);
+        }
+        updateSelCount();
+      });
+    });
+
+    const selAll = el("vm-select-all");
+    if (selAll) {
+      selAll.checked = filtered.length > 0 && filtered.every((r) => state.vmSelectedVendors.has(r.safexpress_vendor_name));
+      selAll.onchange = () => {
+        tbody.querySelectorAll(".vm-row-check").forEach((chk) => {
+          chk.checked = selAll.checked;
+          const sx = chk.dataset.sx || "";
+          if (selAll.checked) state.vmSelectedVendors.add(sx);
+          else state.vmSelectedVendors.delete(sx);
+        });
+        updateSelCount();
+      };
+    }
 
     tbody.querySelectorAll(".btn-vm-pick").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -752,6 +810,15 @@
   };
 
   if (el("vm-save-match-btn")) {
+    if (el("vm-vendor-select")) {
+      el("vm-vendor-select").addEventListener("change", () => {
+        state.vmVendorFilter = el("vm-vendor-select").value || "ALL";
+        if (state.vmVendorFilter !== "ALL" && el("vm-sx-input")) {
+          el("vm-sx-input").value = state.vmVendorFilter;
+        }
+        renderMasterNameMatching(state.result?.audit?.safexpress_vendor_master || []);
+      });
+    }
     el("vm-save-match-btn").addEventListener("click", async () => {
       const sxName = (el("vm-sx-input")?.value || "").trim();
       const amName = (el("vm-am-input")?.value || "").trim();

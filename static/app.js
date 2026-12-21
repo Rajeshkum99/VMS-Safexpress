@@ -246,45 +246,45 @@
     }
 
     el("kpi-grid").innerHTML = `
-      <div class="kpi-card">
+      <div class="kpi-card kpi-jump" data-jump-view="comparison" data-jump-filter="SFX_UPLOADED" style="cursor:pointer;" title="Click to open SafeXpress Vendors list">
         <div class="kpi-label">Total SafeXpress Vendors</div>
         <div class="kpi-value">${s.total_safexpress_vendors}</div>
-        <div class="kpi-sub">Oracle source records</div>
+        <div class="kpi-sub">Oracle source records · <span class="vendor-link">Open List →</span></div>
       </div>
-      <div class="kpi-card">
+      <div class="kpi-card kpi-jump" data-jump-view="creditors" data-jump-filter="" style="cursor:pointer;" title="Click to open Assetmax Creditors breakdown">
         <div class="kpi-label">Total Assetmax Vendors</div>
         <div class="kpi-value">${s.total_assetmax_vendors}</div>
-        <div class="kpi-sub">Tally source records</div>
+        <div class="kpi-sub">Tally source records · <span class="vendor-link">Open List →</span></div>
       </div>
-      <div class="kpi-card kpi-green">
+      <div class="kpi-card kpi-green kpi-jump" data-jump-view="review" data-jump-filter="AUTO" style="cursor:pointer;" title="Click to open AI Matched Vendors list">
         <div class="kpi-label">AI Matched Vendors</div>
         <div class="kpi-value">${s.ai_matched_vendors}</div>
-        <div class="kpi-sub">95–100% confidence</div>
+        <div class="kpi-sub">95–100% confidence · <span class="vendor-link">Open List →</span></div>
       </div>
-      <div class="kpi-card kpi-amber">
+      <div class="kpi-card kpi-amber kpi-jump" data-jump-view="review" data-jump-filter="PENDING" style="cursor:pointer;" title="Click to open Pending Verification list">
         <div class="kpi-label">Pending Verification</div>
         <div class="kpi-value">${s.pending_verification_count}</div>
-        <div class="kpi-sub">80–94% awaiting approval</div>
+        <div class="kpi-sub">80–94% awaiting approval · <span class="vendor-link">Open List →</span></div>
       </div>
-      <div class="kpi-card kpi-red">
+      <div class="kpi-card kpi-red kpi-jump" data-jump-view="review" data-jump-filter="UNMATCHED" style="cursor:pointer;" title="Click to open Unmatched Vendors list">
         <div class="kpi-label">Unmatched Vendors</div>
         <div class="kpi-value">${s.unmatched_vendors_count}</div>
-        <div class="kpi-sub">Below 80% / unmatched</div>
+        <div class="kpi-sub">Below 80% / unmatched · <span class="vendor-link">Open List →</span></div>
       </div>
-      <div class="kpi-card kpi-dark">
+      <div class="kpi-card kpi-dark kpi-jump" data-jump-view="comparison" data-jump-filter="SFX_UPLOADED" style="cursor:pointer;" title="Click to open SafeXpress Outstanding list">
         <div class="kpi-label">SafeXpress Outstanding</div>
         <div class="kpi-value">₹${fmtAmount(s.safexpress_total_amount)}</div>
-        <div class="kpi-sub">Extracted Balance Amount</div>
+        <div class="kpi-sub">Extracted Balance Amount · <span class="vendor-link">Open List →</span></div>
       </div>
-      <div class="kpi-card kpi-dark">
+      <div class="kpi-card kpi-dark kpi-jump" data-jump-view="creditors" data-jump-filter="" style="cursor:pointer;" title="Click to open Assetmax Outstanding list">
         <div class="kpi-label">Assetmax Outstanding</div>
         <div class="kpi-value">₹${fmtAmount(s.assetmax_total_amount)}</div>
-        <div class="kpi-sub">Extracted Closing Balance</div>
+        <div class="kpi-sub">Extracted Closing Balance · <span class="vendor-link">Open List →</span></div>
       </div>
-      <div class="kpi-card ${Math.abs(s.net_difference) > 0.01 ? "kpi-amber" : "kpi-green"}">
+      <div class="kpi-card ${Math.abs(s.net_difference) > 0.01 ? "kpi-amber" : "kpi-green"} kpi-jump" data-jump-view="comparison" data-jump-filter="Disputed" style="cursor:pointer;" title="Click to open Disputed / Difference list">
         <div class="kpi-label">Net Difference</div>
         <div class="kpi-value">₹${fmtAmount(s.net_difference)}</div>
-        <div class="kpi-sub">SafeXpress − Assetmax</div>
+        <div class="kpi-sub">SafeXpress − Assetmax · <span class="vendor-link">Open List →</span></div>
       </div>
     `;
 
@@ -1072,16 +1072,23 @@
       const cats = sxOnly
         ? ["Matched", "Amount Mismatch", "Missing in Assetmax"]
         : ["Matched", "Amount Mismatch", "Missing in SafeXpress", "Missing in Assetmax"];
+      const catToCompFilter = {
+        "Matched": "Matched",
+        "Amount Mismatch": "Disputed",
+        "Missing in SafeXpress": "Not in SafeXpress",
+        "Missing in Assetmax": "Not in Books",
+      };
       tbody.innerHTML =
         cats
           .map((cat, idx) => {
             const info = by[cat] || { count: 0, safexpress_total: 0, assetmax_total: 0 };
             const diff = (info.safexpress_total || 0) - (info.assetmax_total || 0);
+            const fKey = catToCompFilter[cat] || "ALL";
             return `
               <tr>
                 <td class="center">${idx + 1}</td>
-                <td><strong>${escapeHtml(cat)}</strong></td>
-                <td class="center">${info.count}</td>
+                <td><span class="vendor-link dash-cat-jump" data-jump-filter="${escapeHtml(fKey)}">${escapeHtml(cat)}</span></td>
+                <td class="center"><span class="vendor-link dash-cat-jump" data-jump-filter="${escapeHtml(fKey)}">${info.count}</span></td>
                 <td class="right">${fmtAmount(info.safexpress_total)}</td>
                 <td class="right">${fmtAmount(info.assetmax_total)}</td>
                 <td class="right">${fmtAmount(diff)}</td>
@@ -1090,8 +1097,8 @@
           .join("") +
         `<tr style="background:#f1f5f9;font-weight:700;">
           <td class="center">—</td>
-          <td>Grand Total</td>
-          <td class="center">${s.total_rows || 0}</td>
+          <td><span class="vendor-link dash-cat-jump" data-jump-filter="${sxOnly ? "SFX_UPLOADED" : "ALL"}">Grand Total</span></td>
+          <td class="center"><span class="vendor-link dash-cat-jump" data-jump-filter="${sxOnly ? "SFX_UPLOADED" : "ALL"}">${s.total_rows || 0}</span></td>
           <td class="right">${fmtAmount(s.safexpress_total_amount)}</td>
           <td class="right">${fmtAmount(s.assetmax_total_amount)}</td>
           <td class="right">${fmtAmount(s.net_difference)}</td>
@@ -2225,9 +2232,52 @@
   if (el("vl-close")) el("vl-close").addEventListener("click", () => el("vendor-ledger-modal").classList.add("hidden"));
   if (el("vl-close-btn")) el("vl-close-btn").addEventListener("click", () => el("vendor-ledger-modal").classList.add("hidden"));
 
+  const openDashboardDrilldown = (targetView, filterKey) => {
+    if (!state.result) return;
+    if (targetView === "comparison") {
+      state.filter = filterKey || "ALL";
+      document.querySelectorAll("#filter-pills .pill").forEach((p) => {
+        p.classList.toggle("active", p.dataset.filter === state.filter);
+      });
+      renderComparisonTable();
+      switchView("comparison");
+    } else if (targetView === "review") {
+      state.reviewFilter = filterKey || "ALL";
+      document.querySelectorAll("#review-filter-pills .pill").forEach((p) => {
+        p.classList.toggle("active", p.dataset.rfilter === state.reviewFilter);
+      });
+      renderReviewTable();
+      switchView("review");
+    } else if (targetView === "creditors") {
+      switchView("creditors");
+    }
+  };
+
+  if (el("kpi-grid")) {
+    el("kpi-grid").addEventListener("click", (ev) => {
+      const card = ev.target.closest(".kpi-jump");
+      if (card) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openDashboardDrilldown(card.dataset.jumpView, card.dataset.jumpFilter);
+      }
+    });
+  }
+
+  if (el("creditors-summary-tbody")) {
+    el("creditors-summary-tbody").addEventListener("click", (ev) => {
+      const lnk = ev.target.closest(".dash-cat-jump");
+      if (lnk) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openDashboardDrilldown("comparison", lnk.dataset.jumpFilter);
+      }
+    });
+  }
+
   document.addEventListener("click", (e) => {
     const link = e.target.closest(".vendor-link");
-    if (link) {
+    if (link && !link.classList.contains("dash-cat-jump") && !link.closest(".kpi-jump") && !link.classList.contains("vl-tally-ledger-pick") && link.dataset.vendor) {
       e.preventDefault();
       openVendorLedger(link.dataset.vendor);
     }

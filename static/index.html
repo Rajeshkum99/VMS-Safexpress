@@ -826,8 +826,16 @@
                 <input type="text" id="pm-tally-company" placeholder="e.g. Safexpress Pvt. Ltd." style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
               </div>
               <div>
-                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Bank Ledger Name</label>
-                <input type="text" id="pm-ledger-name" value="Axis Bank Ltd ( Corporate Office )" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;font-weight:600;" />
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Bank Ledger (Dropdown)</label>
+                <select id="pm-ledger-name" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;font-weight:600;">
+                  <option value="Axis Bank Ltd ( Corporate Office )">Axis Bank Ltd ( Corporate Office )</option>
+                  <option value="Axis Bank">Axis Bank</option>
+                  <option value="Standard Chartered Bank">Standard Chartered Bank</option>
+                  <option value="Corporation Bank">Corporation Bank</option>
+                  <option value="HDFC BANK LTD">HDFC BANK LTD</option>
+                  <option value="IDBI BANK">IDBI BANK</option>
+                  <option value="State Bank of India">State Bank of India</option>
+                </select>
               </div>
               <div>
                 <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">From Date</label>
@@ -1471,6 +1479,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=39"></script>
+  <script src="/static/app.js?v=40"></script>
 </body>
 </html>

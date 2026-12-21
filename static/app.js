@@ -2566,6 +2566,16 @@
         if (el("pm-all-banks-meta")) {
           el("pm-all-banks-meta").textContent = `${data.bank_count || 0} bank(s) | Total Closing: ₹${fmtAmount(data.total_closing || 0)}`;
         }
+        const pmSel = el("pm-ledger-name");
+        if (pmSel && (data.banks || []).length) {
+          const prev = pmSel.value;
+          pmSel.innerHTML = data.banks
+            .map((b) => `<option value="${escapeHtml(b.ledger_name)}">${escapeHtml(b.ledger_name)}</option>`)
+            .join("");
+          if (prev && Array.from(pmSel.options).some((o) => o.value === prev)) {
+            pmSel.value = prev;
+          }
+        }
         if (wrap && tbody) {
           wrap.classList.remove("hidden");
           tbody.innerHTML = (data.banks || []).length
@@ -2592,6 +2602,14 @@
     });
   }
 
+  if (el("pm-ledger-name")) {
+    el("pm-ledger-name").addEventListener("change", () => {
+      const bName = el("pm-ledger-name").value;
+      if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = bName;
+      if (el("pm-fetch-btn")) el("pm-fetch-btn").click();
+    });
+  }
+
   if (el("pm-all-banks-tbody")) {
     el("pm-all-banks-tbody").addEventListener("click", (ev) => {
       const link = ev.target.closest(".pm-bank-select-row");
@@ -2599,7 +2617,16 @@
         ev.preventDefault();
         ev.stopPropagation();
         const bName = link.dataset.bank;
-        if (el("pm-ledger-name")) el("pm-ledger-name").value = bName;
+        const pmSel = el("pm-ledger-name");
+        if (pmSel) {
+          if (!Array.from(pmSel.options).some((o) => o.value === bName)) {
+            const opt = document.createElement("option");
+            opt.value = bName;
+            opt.textContent = bName;
+            pmSel.appendChild(opt);
+          }
+          pmSel.value = bName;
+        }
         if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = bName;
         if (el("pm-fetch-btn")) el("pm-fetch-btn").click();
       }

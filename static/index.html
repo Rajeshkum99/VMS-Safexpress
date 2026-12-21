@@ -803,42 +803,6 @@
         <section id="view-reports" class="view-panel hidden">
           <div class="card">
             <div class="section-header">
-              <h2>Reports &amp; Excel Export</h2>
-              <span class="hint">Editable multi-sheet Excel workbook (.xlsx)</span>
-            </div>
-            <p style="font-size:13px;color:#334155;margin-top:0;">
-              Click below to download the consolidated <strong>VENDOR MANAGEMENT SYSTEM (VMS)</strong> Excel workbook containing 4 formatted sheets:
-            </p>
-            <ul class="assumptions-list" style="margin-bottom:16px;">
-              <li><strong>Comparison</strong>: Two-level SafeXpress &amp; yellow-highlighted Assetmax headers, Indian number format, frozen headers, auto-filters, and Totals row.</li>
-              <li><strong>Reconciliation Summary</strong>: Company-wise totals, Tally Grand Total validation, category breakdown, and assumptions.</li>
-              <li><strong>Unmatched SafeXpress</strong>: All SafeXpress vendors missing in Assetmax with verification notes.</li>
-              <li><strong>Unmatched Assetmax</strong>: All Assetmax vendors missing in SafeXpress with verification notes.</li>
-            </ul>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button id="btn-export-module" class="btn btn-primary btn-lg" type="button" disabled>
-                Download Consolidated Excel (.xlsx)
-              </button>
-              <button id="btn-print-module" class="btn btn-secondary" type="button">
-                Print Report
-              </button>
-              <a id="btn-download-sfx" href="/api/safexpress/download-converted" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
-                Download Converted SafeXpress (SFX Balance.xlsx)
-              </a>
-              <a id="btn-download-amwpl" href="/api/assetmax/download-converted" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
-                Download Converted Assetmax (AMWPL Balance.xlsx)
-              </a>
-              <a href="/api/sample/safexpress" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
-                Sample SafeXpress Excel
-              </a>
-              <a href="/api/sample/assetmax" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
-                Sample Assetmax Excel
-              </a>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="section-header">
               <h2>Save &amp; Browse Reports by Date / Month</h2>
               <span class="hint">Store monthly or daily reconciliation snapshots</span>
             </div>
@@ -875,6 +839,42 @@
                   <tr><td colspan="9" class="center">No reports saved yet.</td></tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h2>Reports &amp; Excel Export</h2>
+              <span class="hint">Editable multi-sheet Excel workbook (.xlsx)</span>
+            </div>
+            <p style="font-size:13px;color:#334155;margin-top:0;">
+              Click below to download the consolidated <strong>VENDOR MANAGEMENT SYSTEM (VMS)</strong> Excel workbook containing 4 formatted sheets:
+            </p>
+            <ul class="assumptions-list" style="margin-bottom:16px;">
+              <li><strong>Comparison</strong>: Two-level SafeXpress &amp; yellow-highlighted Assetmax headers, Indian number format, frozen headers, auto-filters, and Totals row.</li>
+              <li><strong>Reconciliation Summary</strong>: Company-wise totals, Tally Grand Total validation, category breakdown, and assumptions.</li>
+              <li><strong>Unmatched SafeXpress</strong>: All SafeXpress vendors missing in Assetmax with verification notes.</li>
+              <li><strong>Unmatched Assetmax</strong>: All Assetmax vendors missing in SafeXpress with verification notes.</li>
+            </ul>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button id="btn-export-module" class="btn btn-primary btn-lg" type="button" disabled>
+                Download Consolidated Excel (.xlsx)
+              </button>
+              <button id="btn-print-module" class="btn btn-secondary" type="button">
+                Print Report
+              </button>
+              <a id="btn-download-sfx" href="/api/safexpress/download-converted" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
+                Download Converted SafeXpress (SFX Balance.xlsx)
+              </a>
+              <a id="btn-download-amwpl" href="/api/assetmax/download-converted" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
+                Download Converted Assetmax (AMWPL Balance.xlsx)
+              </a>
+              <a href="/api/sample/safexpress" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
+                Sample SafeXpress Excel
+              </a>
+              <a href="/api/sample/assetmax" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
+                Sample Assetmax Excel
+              </a>
             </div>
           </div>
         </section>

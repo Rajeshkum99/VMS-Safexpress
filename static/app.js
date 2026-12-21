@@ -2001,17 +2001,22 @@
     }
 
     const amTbody = el("vl-am-tbody");
+    const activeTallyLed = data.active_tally_ledger || (data.assetmax_ledgers && data.assetmax_ledgers[0] ? data.assetmax_ledgers[0].vendor_name : "");
     amTbody.innerHTML = (data.assetmax_ledgers || []).length
       ? data.assetmax_ledgers
-          .map(
-            (l, i) => `
-          <tr>
+          .map((l, i) => {
+            const isSel = activeTallyLed && l.vendor_name.toLowerCase() === activeTallyLed.toLowerCase();
+            return `
+          <tr style="${isSel ? "background:#eff6ff;" : ""}">
             <td class="center">${i + 1}</td>
-            <td>${escapeHtml(l.vendor_name)}</td>
+            <td>
+              <span class="vendor-link vl-tally-ledger-pick" data-ledger="${escapeHtml(l.vendor_name)}" title="Click to load TallyPrime statement for this ledger">${escapeHtml(l.vendor_name)}</span>
+              ${isSel ? `<span class="manual-badge" style="margin-left:6px;">Active Statement</span>` : ""}
+            </td>
             <td class="center"><span class="badge badge-missing-am">${escapeHtml(l.ledger_type)}</span></td>
             <td class="right"><strong>${fmtAmount(l.closing_balance)}</strong></td>
-          </tr>`
-          )
+          </tr>`;
+          })
           .join("")
       : `<tr><td colspan="4" class="center">No Assetmax ledgers found for this vendor.</td></tr>`;
 
@@ -2019,7 +2024,7 @@
     if (tStatus) {
       tStatus.textContent = data.tally_live_error
         ? `(${data.tally_live_error})`
-        : (data.tally_vouchers && data.tally_vouchers.length ? "(Live from TallyPrime)" : "");
+        : (activeTallyLed ? `(Statement: ${activeTallyLed})` : "");
     }
 
     populateYearFilterOptions(data);
@@ -2108,6 +2113,37 @@
       } finally {
         btn.disabled = false;
         btn.textContent = "Refresh Live from TallyPrime";
+      }
+    });
+  }
+
+  const loadSpecificTallyLedgerStatement = async (tallyLedgerName) => {
+    if (!_activeLedgerVendor || !tallyLedgerName) return;
+    const tStatus = el("vl-tally-status");
+    if (tStatus) tStatus.textContent = `(Loading ${tallyLedgerName}...)`;
+    try {
+      const tUrl = (el("tally-url") && el("tally-url").value.trim()) || "http://127.0.0.1:9000";
+      const tComp = (el("tally-company") && el("tally-company").value.trim()) || "";
+      const { fromDate, toDate } = getActivePeriodRange();
+      const dateQs = `${fromDate ? `&from_date=${encodeURIComponent(fromDate)}` : ""}${toDate ? `&to_date=${encodeURIComponent(toDate)}` : ""}`;
+      const res = await fetch(
+        `/api/vendor-ledger?vendor_name=${encodeURIComponent(_activeLedgerVendor)}&tally_ledger_name=${encodeURIComponent(tallyLedgerName)}&live_tally=true&tally_url=${encodeURIComponent(tUrl)}&company_name=${encodeURIComponent(tComp)}${dateQs}`
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Failed to load Tally ledger statement.");
+      renderVendorLedgerData(data);
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+
+  if (el("vl-am-tbody")) {
+    el("vl-am-tbody").addEventListener("click", (ev) => {
+      const pick = ev.target.closest(".vl-tally-ledger-pick");
+      if (pick && pick.dataset.ledger) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        loadSpecificTallyLedgerStatement(pick.dataset.ledger);
       }
     });
   }

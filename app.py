@@ -494,6 +494,7 @@ def api_vendor_ledger(
     company_name: str = "",
     from_date: str = "",
     to_date: str = "",
+    tally_ledger_name: str = "",
 ) -> JSONResponse:
     """Return full SafeXpress invoice/prepayment lines and Assetmax ledgers for a vendor."""
     from vms.reconciler import classify_ledger_type, extract_vendor_identity, normalize_name
@@ -567,8 +568,8 @@ def api_vendor_ledger(
         sx_lines = manual_ledger["lines"]
         sx_total = manual_ledger.get("total", sx_total)
 
+    target_tally_ledger = tally_ledger_name.strip() or (am_ledgers[0]["vendor_name"] if am_ledgers else vendor_name)
     if live_tally and not tally_live_error:
-        target_tally_ledger = am_ledgers[0]["vendor_name"] if am_ledgers else vendor_name
         try:
             v_res = fetch_tally_vendor_vouchers(
                 ledger_name=target_tally_ledger,
@@ -585,6 +586,7 @@ def api_vendor_ledger(
     return JSONResponse(
         {
             "vendor_name": vendor_name,
+            "active_tally_ledger": target_tally_ledger,
             "core_identity": target_id["core_identity"],
             "vendor_number": sx_vno,
             "safexpress_lines": sx_lines,

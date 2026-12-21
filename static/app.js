@@ -3585,4 +3585,37 @@
       loadVendorStatements();
     } catch (_) {}
   })();
+
+  if (el("btn-refresh-data")) {
+    el("btn-refresh-data").addEventListener("click", async () => {
+      const btn = el("btn-refresh-data");
+      btn.disabled = true;
+      btn.textContent = "Refreshing...";
+      hideError();
+      try {
+        const res = await fetch(`/api/session?_=${Date.now()}`);
+        if (!res.ok) throw new Error("Failed to refresh uploaded data.");
+        const data = await res.json();
+        if (data.has_session && data.rows) {
+          displayResults(data);
+          if (data.source_meta && data.source_meta.safexpress && el("sx-convert-bar")) {
+            el("sx-convert-bar").classList.remove("hidden");
+          }
+          if (data.source_meta && data.source_meta.assetmax && el("am-convert-bar")) {
+            el("am-convert-bar").classList.remove("hidden");
+          }
+        } else if (data.audit) {
+          renderAudit(data.audit);
+        }
+        await Promise.all([fetchSavedReports(), loadVendorStatements()]);
+        btn.textContent = "Refreshed!";
+        setTimeout(() => { btn.textContent = "Refresh Data"; }, 1200);
+      } catch (err) {
+        showError(err.message);
+        btn.textContent = "Refresh Data";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
 })();

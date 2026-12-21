@@ -230,7 +230,8 @@
     el("reconcile-progress-label").textContent = label;
   };
 
-  const renderDashboard = (data) => {
+  const renderDashboard = (raw) => {
+    const data = el("creditors-sx-only")?.checked ? buildSafexpressScopedResult(raw) : raw;
     const s = data.summary;
     el("dashboard-empty").classList.add("hidden");
     const matchPct = s.total_rows ? Math.round((s.ai_matched_vendors / s.total_rows) * 100) : 0;
@@ -725,9 +726,12 @@
   const renderComparisonTable = () => {
     if (!state.result) return;
     const q = state.search.trim().toLowerCase();
+    const sxScope = Boolean(el("creditors-sx-only")?.checked);
 
     const filtered = state.result.rows.filter((r) => {
-      if (state.filter === "SFX_UPLOADED" && !String(r.safexpress_vendor_name || "").trim()) return false;
+      if ((sxScope && state.filter === "ALL") || state.filter === "SFX_UPLOADED") {
+        if (!String(r.safexpress_vendor_name || "").trim()) return false;
+      }
       if (state.filter === "MANUAL" && !r.manually_updated) return false;
       if (state.filter !== "ALL" && state.filter !== "MANUAL" && state.filter !== "SFX_UPLOADED" && r.remarks !== state.filter) {
         return false;
@@ -1022,6 +1026,9 @@
     });
     let sfxTot = 0;
     let amTot = 0;
+    let aiMatched = 0;
+    let pendingVer = 0;
+    let unmatchedCnt = 0;
     const sfxSet = new Set();
     const amSet = new Set();
     sxRows.forEach((r) => {
@@ -1034,6 +1041,14 @@
       amTot += Number(r.assetmax_amount || 0);
       if (r.safexpress_vendor_name) sfxSet.add(r.safexpress_vendor_name.trim().toLowerCase());
       if (r.assetmax_vendor_name) amSet.add(r.assetmax_vendor_name.trim().toLowerCase());
+      const conf = Number(r.confidence || 0);
+      if (r.match_status === "Missing in Assetmax" || conf < 80) {
+        unmatchedCnt += 1;
+      } else if (r.needs_review || (conf >= 80 && conf < 95)) {
+        pendingVer += 1;
+      } else {
+        aiMatched += 1;
+      }
     });
     const baseSum = data.summary || {};
     return {
@@ -1042,8 +1057,13 @@
       summary: {
         ...baseSum,
         total_rows: sxRows.length,
+        total_safexpress_vendors: sfxSet.size,
+        total_assetmax_vendors: amSet.size,
         safexpress_vendor_count: sfxSet.size,
         assetmax_vendor_count: amSet.size,
+        ai_matched_vendors: aiMatched,
+        pending_verification_count: pendingVer,
+        unmatched_vendors_count: unmatchedCnt,
         safexpress_total_amount: Math.round(sfxTot * 100) / 100,
         assetmax_total_amount: Math.round(amTot * 100) / 100,
         net_difference: Math.round((sfxTot - amTot) * 100) / 100,
@@ -1175,7 +1195,11 @@
   }
   if (el("creditors-sx-only")) {
     el("creditors-sx-only").addEventListener("change", () => {
-      if (state.result) renderCreditorsReport(state.result);
+      if (state.result) {
+        renderDashboard(state.result);
+        renderCreditorsReport(state.result);
+        renderComparisonTable();
+      }
     });
   }
 
@@ -1497,7 +1521,7 @@
   const triggerExport = async (forceSxOnly = false) => {
     if (!state.result) return;
     try {
-      const useSxOnly = forceSxOnly || state.filter === "SFX_UPLOADED";
+      const useSxOnly = forceSxOnly || state.filter === "SFX_UPLOADED" || Boolean(el("creditors-sx-only")?.checked);
       const payload = useSxOnly ? buildSafexpressScopedResult(state.result) : state.result;
       const res = await fetch("/api/export", {
         method: "POST",

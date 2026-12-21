@@ -1055,24 +1055,22 @@ def export_cashflow_excel(cf_data: dict[str, Any]) -> bytes:
             b["bank"] += cr - dr
     ws_v = wb.create_sheet("Vendorwise")
     v_rows = [
-        [i, vn, b["state"], b["count"], round(b["bank"], 2), round(b["tds_c"], 2), round(b["tds_q"], 2), round(b["dr"], 2), round(b["cr"], 2)]
+        [i, vn, round(b["bank"], 2), round(b["tds_c"], 2), round(b["tds_q"], 2), round(b["dr"], 2), round(b["cr"], 2)]
         for i, (vn, b) in enumerate(sorted(by_vendor.items(), key=lambda x: x[1]["cr"], reverse=True), start=1)
     ]
     _style_sheet(
         ws_v,
-        ["Sr. No.", "Vendor / Particulars", "State", "Vouchers", "Axis Bank Net", "TDS Contractor", "TDS 194Q@0.10%", "Total Debit", "Total Credit"],
+        ["Sr. No.", "Vendor / Particulars", "Axis Bank Net", "TDS Contractor", "TDS 194Q@0.10%", "Total Debit", "Total Credit"],
         v_rows,
-        {5, 6, 7, 8, 9},
-        [8, 38, 16, 11, 18, 18, 18, 18, 18],
+        {3, 4, 5, 6, 7},
+        [8, 40, 18, 18, 18, 18, 18],
     )
 
     # 4. Statewise
     by_state: dict[str, dict[str, Any]] = {}
     for v in vouchers:
         st = (v.get("state") or "Unspecified").strip() or "Unspecified"
-        b = by_state.setdefault(st, {"vendors": set(), "count": 0, "bank": 0.0, "tds_c": 0.0, "tds_q": 0.0, "dr": 0.0, "cr": 0.0})
-        b["count"] += 1
-        b["vendors"].add((v.get("particulars") or "").strip())
+        b = by_state.setdefault(st, {"bank": 0.0, "tds_c": 0.0, "tds_q": 0.0, "dr": 0.0, "cr": 0.0})
         src = (v.get("source_ledger") or "").lower()
         cr = float(v.get("credit") or 0.0)
         dr = float(v.get("debit") or 0.0)
@@ -1086,17 +1084,278 @@ def export_cashflow_excel(cf_data: dict[str, Any]) -> bytes:
             b["bank"] += cr - dr
     ws_s = wb.create_sheet("Statewise")
     s_rows = [
-        [i, st, len(b["vendors"]), b["count"], round(b["bank"], 2), round(b["tds_c"], 2), round(b["tds_q"], 2), round(b["dr"], 2), round(b["cr"], 2), round(b["dr"] - b["cr"], 2)]
+        [i, st, round(b["bank"], 2), round(b["tds_c"], 2), round(b["tds_q"], 2), round(b["dr"], 2), round(b["cr"], 2), round(b["dr"] - b["cr"], 2)]
         for i, (st, b) in enumerate(sorted(by_state.items(), key=lambda x: x[1]["cr"], reverse=True), start=1)
     ]
     _style_sheet(
         ws_s,
-        ["Sr. No.", "State", "Vendors", "Vouchers", "Axis Bank Net", "TDS Contractor", "TDS 194Q@0.10%", "Total Debit", "Total Credit", "Net Cashflow"],
+        ["Sr. No.", "State", "Axis Bank Net", "TDS Contractor", "TDS 194Q@0.10%", "Total Debit", "Total Credit", "Net Cashflow"],
         s_rows,
-        {5, 6, 7, 8, 9, 10},
-        [8, 22, 11, 11, 18, 18, 18, 18, 18, 18],
+        {3, 4, 5, 6, 7, 8},
+        [8, 22, 18, 18, 18, 18, 18, 18],
     )
 
+    # 5. Vendorwise + Monthly & 6. Statewise + Monthly (State -> City Pivot)
+    month_order = list(by_month.keys())
+    ws_vm = wb.create_sheet("Vendorwise + Monthly")
+    vm_data: dict[str, dict[str, float]] = {}
+    for v in vouchers:
+        vn = (v.get("particulars") or "Unspecified").strip() or "Unspecified"
+        mk = _cf_month_key(v.get("date") or "")
+        amt = float(v.get("credit") or 0.0)
+        vm_data.setdefault(vn, {})[mk] = vm_data.get(vn, {}).get(mk, 0.0) + amt
+    vm_headers = ["Sr. No.", "Vendor / Particulars"] + month_order + ["Grand Total"]
+    vm_rows = []
+    for idx, (vn, mmap) in enumerate(sorted(vm_data.items(), key=lambda kv: sum(kv[1].values()), reverse=True), start=1):
+        row = [idx, vn] + [round(mmap.get(mk, 0.0), 2) for mk in month_order] + [round(sum(mmap.values()), 2)]
+        vm_rows.append(row)
+    _style_sheet(
+        ws_vm,
+        vm_headers,
+        vm_rows,
+        set(range(3, len(vm_headers) + 1)),
+        [8, 38] + [16] * (len(month_order) + 1),
+    )
+
+    ws_sm = wb.create_sheet("Statewise + Monthly")
+    sm_headers = ["State", "City"] + month_order + ["Grand Total"]
+    _style_sheet(ws_sm, sm_headers, [], set(range(3, len(sm_headers) + 1)), [22, 22] + [16] * (len(month_order) + 1))
+    state_city_map: dict[str, dict[str, dict[str, float]]] = {}
+    for v in vouchers:
+        st = (v.get("state") or "Unspecified").strip() or "Unspecified"
+        ct = (v.get("city") or v.get("voucher_no") or "General").strip() or "General"
+        mk = _cf_month_key(v.get("date") or "")
+        amt = float(v.get("credit") or 0.0)
+        state_city_map.setdefault(st, {}).setdefault(ct, {})[mk] = state_city_map.get(st, {}).get(ct, {}).get(mk, 0.0) + amt
+
+    sub_fill = PatternFill(start_color="64748B", end_color="64748B", fill_type="solid")
+    sub_font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+    r_ptr = 2
+    col_grand: dict[str, float] = {mk: 0.0 for mk in month_order}
+    for st in sorted(state_city_map.keys()):
+        cities = state_city_map[st]
+        st_tot = {mk: 0.0 for mk in month_order}
+        for c_idx, ct in enumerate(sorted(cities.keys())):
+            cmap = cities[ct]
+            ct_sum = sum(cmap.values())
+            vals = [st if c_idx == 0 else "", ct] + [round(cmap.get(mk, 0.0), 2) if abs(cmap.get(mk, 0.0)) > 0.005 else None for mk in month_order] + [round(ct_sum, 2)]
+            for k, val in enumerate(vals, start=1):
+                cell = ws_sm.cell(row=r_ptr, column=k, value=val)
+                cell.border = THIN_BORDER
+                cell.font = Font(name="Calibri", size=10, color="0F172A")
+                if k >= 3:
+                    cell.number_format = INDIAN_NUM_FMT
+                    cell.alignment = Alignment(horizontal="right", vertical="center")
+            for mk in month_order:
+                st_tot[mk] += cmap.get(mk, 0.0)
+                col_grand[mk] += cmap.get(mk, 0.0)
+            r_ptr += 1
+        sub_vals = [f"{st} Total", ""] + [round(st_tot[mk], 2) if abs(st_tot[mk]) > 0.005 else None for mk in month_order] + [round(sum(st_tot.values()), 2)]
+        for k, val in enumerate(sub_vals, start=1):
+            cell = ws_sm.cell(row=r_ptr, column=k, value=val)
+            cell.fill = sub_fill
+            cell.font = sub_font
+            cell.border = THIN_BORDER
+            if k >= 3:
+                cell.number_format = INDIAN_NUM_FMT
+                cell.alignment = Alignment(horizontal="right", vertical="center")
+        r_ptr += 1
+
+    gt_vals = ["Grand Total", ""] + [round(col_grand[mk], 2) for mk in month_order] + [round(sum(col_grand.values()), 2)]
+    for k, val in enumerate(gt_vals, start=1):
+        cell = ws_sm.cell(row=r_ptr, column=k, value=val)
+        cell.font = Font(name="Calibri", size=11, bold=True, color="0F172A")
+        cell.fill = PatternFill(start_color="E2E8F0", end_color="E2E8F0", fill_type="solid")
+        cell.border = THIN_BORDER
+        if k >= 3:
+            cell.number_format = INDIAN_NUM_FMT
+            cell.alignment = Alignment(horizontal="right", vertical="center")
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def export_sundry_creditors_excel(
+    reconcile_rows: list[dict[str, Any]],
+    assetmax_sections: dict[str, Any],
+    vendor_master_list: list[dict[str, Any]],
+) -> bytes:
+    """Export all Sundry Creditors Report sections into a presentation-ready multi-sheet Excel workbook."""
+    wb = Workbook()
+
+    def _fill_sheet(ws, headers, data_rows, num_cols, widths):
+        for c_idx, h in enumerate(headers, start=1):
+            c = ws.cell(row=1, column=c_idx, value=h)
+            c.font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+            c.fill = PatternFill(start_color="0F5132", end_color="0F5132", fill_type="solid")
+            c.alignment = Alignment(horizontal="center" if c_idx == 1 else ("right" if c_idx in num_cols else "left"), vertical="center")
+            c.border = THIN_BORDER
+        for r_idx, row in enumerate(data_rows, start=2):
+            for c_idx, val in enumerate(row, start=1):
+                c = ws.cell(row=r_idx, column=c_idx, value=val)
+                c.border = THIN_BORDER
+                c.font = Font(name="Calibri", size=10, color="0F172A")
+                if c_idx == 1:
+                    c.alignment = Alignment(horizontal="center", vertical="center")
+                elif c_idx in num_cols:
+                    c.number_format = INDIAN_NUM_FMT
+                    c.alignment = Alignment(horizontal="right", vertical="center")
+                else:
+                    c.alignment = Alignment(horizontal="left", vertical="center")
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{max(1, ws.max_row)}"
+        for i, w in enumerate(widths, start=1):
+            ws.column_dimensions[get_column_letter(i)].width = w
+
+    # 1. Vendor Master & Contacts
+    ws_vm = wb.active
+    ws_vm.title = "Vendor Master & Contacts"
+    vm_rows = [
+        [
+            i,
+            m.get("vendor_number") or "",
+            m.get("vendor_name") or "",
+            m.get("contact_person") or "",
+            m.get("contact_no") or "",
+            m.get("email_id") or "",
+            m.get("gstin") or "",
+            m.get("updated_at") or "",
+        ]
+        for i, m in enumerate(vendor_master_list, start=1)
+    ]
+    _fill_sheet(
+        ws_vm,
+        ["Sr. No.", "Vendor Number", "SafeXpress Vendor Name", "Contact Person", "Contact No.", "Email ID", "GSTIN", "Last Updated"],
+        vm_rows,
+        set(),
+        [8, 16, 36, 22, 16, 28, 18, 22],
+    )
+
+    # 2. Non-Zero Closing Balance
+    ws_nz = wb.create_sheet("Non-Zero Closing Balance")
+    nz = assetmax_sections.get("nonzero") or []
+    _fill_sheet(
+        ws_nz,
+        ["Serial No", "VENDOR_NAME", "AMWPL Balance"],
+        [[i, x.get("vendor_name") or "", float(x.get("balance") or 0.0)] for i, x in enumerate(nz, start=1)],
+        {3},
+        [10, 42, 20],
+    )
+
+    # 3. Exact & Approx (±50)
+    ws_ap = wb.create_sheet("Exact & Approx (+-50)")
+    approx_rows = [
+        r for r in reconcile_rows
+        if r.get("safexpress_amount") is not None and r.get("assetmax_amount") is not None
+        and r.get("difference") is not None and abs(float(r.get("difference"))) <= 50
+    ]
+    _fill_sheet(
+        ws_ap,
+        ["Sr. No.", "VENDOR_NAME", "SFX Balance", "AMWPL Balance", "Difference", "Type"],
+        [
+            [
+                i,
+                r.get("safexpress_vendor_name") or r.get("assetmax_vendor_name") or "",
+                float(r.get("safexpress_amount") or 0.0),
+                float(r.get("assetmax_amount") or 0.0),
+                float(r.get("difference") or 0.0),
+                "Exact Match" if abs(float(r.get("difference") or 0.0)) <= 0.005 else "Approx (±50)",
+            ]
+            for i, r in enumerate(approx_rows, start=1)
+        ],
+        {3, 4, 5},
+        [8, 38, 18, 18, 16, 16],
+    )
+
+    # 4. Both Sides Zero
+    ws_bz = wb.create_sheet("Both Sides Zero")
+    bz_rows = [
+        r for r in reconcile_rows
+        if abs(float(r.get("safexpress_amount") or 0.0)) < 0.005 and abs(float(r.get("assetmax_amount") or 0.0)) < 0.005
+    ]
+    _fill_sheet(
+        ws_bz,
+        ["Sr. No.", "VENDOR NO.", "VENDOR_NAME", "SFX Balance", "AMWPL Balance", "Difference", "Remarks"],
+        [
+            [
+                i,
+                r.get("vendor_number") or "",
+                r.get("safexpress_vendor_name") or r.get("assetmax_vendor_name") or "",
+                float(r.get("safexpress_amount") or 0.0),
+                float(r.get("assetmax_amount") or 0.0),
+                0.0,
+                r.get("remarks") or "Zero Balance",
+            ]
+            for i, r in enumerate(bz_rows, start=1)
+        ],
+        {4, 5, 6},
+        [8, 14, 38, 16, 16, 16, 20],
+    )
+
+    # 5. Unmatched SafeXpress & 6. Unmatched Assetmax
+    ws_usx = wb.create_sheet("Unmatched SafeXpress")
+    usx = [r for r in reconcile_rows if r.get("safexpress_amount") is not None and r.get("assetmax_amount") is None]
+    _fill_sheet(
+        ws_usx,
+        ["Sr. No.", "Vendor No.", "Vendor Name", "Amount"],
+        [[i, r.get("vendor_number") or "", r.get("safexpress_vendor_name") or "", float(r.get("safexpress_amount") or 0.0)] for i, r in enumerate(usx, start=1)],
+        {4},
+        [8, 16, 40, 18],
+    )
+
+    ws_uam = wb.create_sheet("Unmatched Assetmax")
+    uam = [r for r in reconcile_rows if r.get("assetmax_amount") is not None and r.get("safexpress_amount") is None]
+    _fill_sheet(
+        ws_uam,
+        ["Sr. No.", "Vendor Name", "Amount"],
+        [[i, r.get("assetmax_vendor_name") or "", float(r.get("assetmax_amount") or 0.0)] for i, r in enumerate(uam, start=1)],
+        {3},
+        [8, 42, 18],
+    )
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def export_vendor_statements_excel(statements: list[dict[str, Any]]) -> bytes:
+    """Export Vendor Statements directory and balances as a formatted Excel workbook."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Vendor Statements"
+    headers = ["Sr. No.", "Vendor Name", "File Format", "Source File", "Lines", "Total Debit", "Total Credit", "Closing Balance", "Uploaded At"]
+    for c_idx, h in enumerate(headers, start=1):
+        c = ws.cell(row=1, column=c_idx, value=h)
+        c.font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+        c.fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+        c.alignment = Alignment(horizontal="center" if c_idx in {1, 5} else ("right" if c_idx in {6, 7, 8} else "left"), vertical="center")
+        c.border = THIN_BORDER
+    for r_idx, st in enumerate(statements, start=2):
+        vals = [
+            r_idx - 1,
+            st.get("vendor_name") or "",
+            st.get("file_format") or "",
+            st.get("filename") or "",
+            int(st.get("line_count") or len(st.get("lines") or [])),
+            float(st.get("total_debit") or 0.0),
+            float(st.get("total_credit") or 0.0),
+            float(st.get("closing_balance") or 0.0),
+            st.get("uploaded_at") or "",
+        ]
+        for c_idx, val in enumerate(vals, start=1):
+            c = ws.cell(row=r_idx, column=c_idx, value=val)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if c_idx in {1, 5}:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif c_idx in {6, 7, 8}:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:I{max(1, ws.max_row)}"
+    for i, w in enumerate([8, 34, 18, 28, 10, 18, 18, 18, 22], start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

@@ -24,6 +24,8 @@ from vms.exporter import (
     export_reconciliation_excel,
     export_safexpress_sfx_excel,
     export_sfx_supplier_ledger_excel,
+    export_sundry_creditors_excel,
+    export_vendor_statements_excel,
     split_assetmax_sections,
 )
 from vms.parser import (
@@ -1712,3 +1714,40 @@ def api_get_saved_cashflow() -> JSONResponse:
         return JSONResponse({"has_data": True, **data})
     except Exception:
         return JSONResponse({"has_data": False})
+
+
+@app.get("/api/creditors/download")
+def api_download_sundry_creditors() -> Response:
+    """Download all Sundry Creditors Report sections in a presentation-ready Excel workbook."""
+    _restore_session_if_needed()
+    cached = _load_reconciled_cache()
+    rows = (cached or {}).get("rows") or []
+    sections = (cached or {}).get("assetmax_sections") or {}
+    if not rows and _ACTIVE_SESSION.get("safexpress") and (_ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")):
+        res = reconcile_sources(
+            _ACTIVE_SESSION["safexpress"],
+            _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION["assetmax_live"],
+            vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+            audit_store=audit_store,
+        )
+        rows = res.to_dict().get("rows") or []
+        sections = split_assetmax_sections((_ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION["assetmax_live"]).records)
+    vm_list = list((audit_store.data.get("safexpress_vendor_master") or {}).values())
+    xlsx_bytes = export_sundry_creditors_excel(rows, sections, vm_list)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="VMS_Sundry_Creditors_Report.xlsx"'},
+    )
+
+
+@app.get("/api/vendor-statements/download")
+def api_download_vendor_statements() -> Response:
+    """Download Vendor Statements directory as a formatted Excel workbook."""
+    stmts = audit_store.list_vendor_statements()
+    xlsx_bytes = export_vendor_statements_excel(stmts)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="VMS_Vendor_Statements.xlsx"'},
+    )

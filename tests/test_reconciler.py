@@ -935,7 +935,7 @@ def test_cashflow_report_and_excel(monkeypatch) -> None:
     dl = client.get("/api/cashflow/download")
     assert dl.status_code == 200
     wb = load_workbook(io.BytesIO(dl.content))
-    assert wb.sheetnames == ["Transactions", "Monthwise", "Vendorwise", "Statewise"]
+    assert wb.sheetnames == ["Transactions", "Monthwise", "Vendorwise", "Statewise", "Vendorwise + Monthly", "Statewise + Monthly"]
 
 
 def test_payment_master_upload_excel() -> None:

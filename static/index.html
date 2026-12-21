@@ -614,6 +614,9 @@
 
         <!-- MODULE 6: SUNDRY CREDITORS REPORT -->
         <section id="view-creditors" class="view-panel hidden">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+            <a href="/api/creditors/download" target="_blank" class="btn btn-primary" style="text-decoration:none;padding:7px 14px;font-size:12.5px;">Download Sundry Creditors Excel (.xlsx)</a>
+          </div>
           <div class="card">
             <div class="section-header" style="flex-wrap:wrap;gap:10px;">
               <div>
@@ -1436,7 +1439,10 @@
                 <h2>Vendor Statements — Multi-Format Upload &amp; Vendor Directory</h2>
                 <span class="hint">Upload any vendor statement format (.xlsx, .xls, .csv, .pdf, images) — auto-parsed &amp; saved by Vendor</span>
               </div>
-              <span class="hint" id="vs-count-meta">0 vendor statement(s) saved</span>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="hint" id="vs-count-meta">0 vendor statement(s) saved</span>
+                <a href="/api/vendor-statements/download" target="_blank" class="btn btn-primary" style="text-decoration:none;padding:6px 12px;font-size:12px;">Download Excel (.xlsx)</a>
+              </div>
             </div>
 
             <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;">

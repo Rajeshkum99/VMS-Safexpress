@@ -1012,16 +1012,16 @@
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <select id="cf-source-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
                   <option value="all">All 3 Ledgers</option>
-                  <option value="bank">Axis Bank Only</option>
+                  <option value="bank">Axis Bank Ltd ( Corporate Office )</option>
                   <option value="tdsc">TDS on Contractor Only</option>
                   <option value="tdsq">TDS U/s 194Q@0.10% Only</option>
                 </select>
                 <select id="cf-state-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
                   <option value="all">All States</option>
                 </select>
-                <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#1e3a8a;cursor:pointer;">
-                  <input type="checkbox" id="cf-sx-only" /> SafeXpress Oracle Only
-                </label>
+                <select id="cf-month-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:700;color:#1e3a8a;">
+                  <option value="all">Monthwise: All Months</option>
+                </select>
                 <input type="text" id="cf-search" placeholder="Search vendor, month, state..." style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;min-width:190px;" />
               </div>
             </div>
@@ -1457,6 +1457,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=47"></script>
+  <script src="/static/app.js?v=48"></script>
 </body>
 </html>

@@ -2870,12 +2870,12 @@
     if (!_cfData) return [];
     const srcFilter = el("cf-source-filter")?.value || "all";
     const stFilter = el("cf-state-filter")?.value || "all";
-    const sxOnly = Boolean(el("cf-sx-only")?.checked);
+    const monthFilter = el("cf-month-filter")?.value || "all";
     const q = (el("cf-search")?.value || "").trim().toLowerCase();
     return (_cfData.vouchers || []).filter((v) => {
       if (srcFilter !== "all" && cfClassifySource(v.source_ledger) !== srcFilter) return false;
       if (stFilter !== "all" && (v.state || "Unspecified") !== stFilter) return false;
-      if (sxOnly && !isVendorInSafexpressOracle(v.particulars)) return false;
+      if (monthFilter !== "all" && cfMonthLabel(v.date).sort !== monthFilter) return false;
       if (q) {
         const ml = cfMonthLabel(v.date).key;
         const blob = `${v.date || ""} ${ml} ${v.source_ledger || ""} ${v.voucher_type || ""} ${v.particulars || ""} ${v.state || ""}`.toLowerCase();
@@ -3059,7 +3059,7 @@
     });
   });
 
-  ["cf-source-filter", "cf-state-filter", "cf-page-size", "cf-sx-only"].forEach((id) => {
+  ["cf-source-filter", "cf-state-filter", "cf-page-size", "cf-month-filter"].forEach((id) => {
     if (el(id)) {
       el(id).addEventListener("change", () => {
         _cfPage = 1;
@@ -3148,6 +3148,22 @@
         if (stSel) {
           const states = Array.from(new Set((data.vouchers || []).map((v) => v.state || "Unspecified"))).sort();
           stSel.innerHTML = `<option value="all">All States</option>` + states.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+        }
+
+        const moSel = el("cf-month-filter");
+        if (moSel) {
+          const mMap = new Map();
+          (data.vouchers || []).forEach((v) => {
+            const m = cfMonthLabel(v.date);
+            if (m.sort && m.sort !== "0000-00") {
+              const cur = mMap.get(m.sort) || { key: m.key, count: 0 };
+              cur.count += 1;
+              mMap.set(m.sort, cur);
+            }
+          });
+          const sortedMonths = Array.from(mMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+          moSel.innerHTML = `<option value="all">Monthwise: All Months (${(data.vouchers || []).length})</option>` +
+            sortedMonths.map(([sKey, info]) => `<option value="${escapeHtml(sKey)}">${escapeHtml(info.key)} (${info.count})</option>`).join("");
         }
 
         if (el("cf-download-btn")) el("cf-download-btn").classList.remove("hidden");

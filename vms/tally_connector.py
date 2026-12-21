@@ -808,6 +808,7 @@ def fetch_tally_cashflow_report(
         "Axis Bank Ltd ( Corporate Office )",
         "TDS on Contractor",
         "TDS U/s 194Q@0.10%",
+        "Tds Professional",
     ]
     cf_cache_key = f"{','.join(target_ledgers)}|{from_date}|{to_date}"
     tally_states = fetch_tally_ledger_states(tally_url=tally_url, company_name=company_name)

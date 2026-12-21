@@ -915,7 +915,7 @@
             <div class="section-header" style="flex-wrap:wrap;gap:10px;">
               <div>
                 <h2>Cashflow Report — Bank + TDS Combined</h2>
-                <span class="hint">Axis Bank Ltd ( Corporate Office ) + TDS on Contractor + TDS U/s 194Q@0.10% — Pagewise, Monthwise, Vendorwise &amp; Statewise</span>
+                <span class="hint">Axis Bank Ltd ( Corporate Office ) + TDS on Contractor + TDS U/s 194Q@0.10% + Tds Professional — Pagewise, Monthwise, Vendorwise &amp; Statewise</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <button id="cf-fetch-btn" class="btn btn-primary" type="button">Fetch Cashflow from TallyPrime</button>
@@ -953,6 +953,10 @@
                 <input type="text" id="cf-tds-194q" value="TDS U/s 194Q@0.10%" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
               </div>
               <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">TDS Professional Ledger</label>
+                <input type="text" id="cf-tds-professional" value="Tds Professional" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
+              </div>
+              <div>
                 <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">From Date</label>
                 <input type="date" id="cf-from-date" value="2026-04-01" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;" />
               </div>
@@ -977,6 +981,11 @@
                 <div class="kpi-label">TDS U/s 194Q@0.10%</div>
                 <div class="kpi-value" id="cf-kpi-tdsq">₹0.00</div>
                 <div class="kpi-sub" id="cf-kpi-tdsq-sub">0 vouchers</div>
+              </div>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-label">Tds Professional</div>
+                <div class="kpi-value" id="cf-kpi-tdsp">₹0.00</div>
+                <div class="kpi-sub" id="cf-kpi-tdsp-sub">0 vouchers</div>
               </div>
               <div class="kpi-card kpi-red">
                 <div class="kpi-label">Combined Total Outflow (Cr)</div>
@@ -1015,10 +1024,11 @@
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <select id="cf-source-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
-                  <option value="all">All 3 Ledgers</option>
+                  <option value="all">All 4 Ledgers</option>
                   <option value="bank">Axis Bank Ltd ( Corporate Office )</option>
                   <option value="tdsc">TDS on Contractor Only</option>
                   <option value="tdsq">TDS U/s 194Q@0.10% Only</option>
+                  <option value="tdsp">Tds Professional Only</option>
                 </select>
                 <select id="cf-state-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
                   <option value="all">All States</option>
@@ -1461,6 +1471,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=49"></script>
+  <script src="/static/app.js?v=50"></script>
 </body>
 </html>

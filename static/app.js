@@ -2922,6 +2922,7 @@
   const cfClassifySource = (src) => {
     const low = String(src || "").toLowerCase();
     if (low.includes("194q")) return "tdsq";
+    if (low.includes("prof")) return "tdsp";
     if (low.includes("contractor") || low.includes("tds")) return "tdsc";
     return "bank";
   };
@@ -3178,6 +3179,7 @@
           bank_ledger: (el("cf-bank-ledger")?.value || "Axis Bank Ltd ( Corporate Office )").trim(),
           tds_contractor_ledger: (el("cf-tds-contractor")?.value || "TDS on Contractor").trim(),
           tds_194q_ledger: (el("cf-tds-194q")?.value || "TDS U/s 194Q@0.10%").trim(),
+          tds_professional_ledger: (el("cf-tds-professional")?.value || "Tds Professional").trim(),
           from_date: el("cf-from-date")?.value || "",
           to_date: el("cf-to-date")?.value || "",
         });
@@ -3195,12 +3197,15 @@
         const bSum = sums[0] || {};
         const cSum = sums[1] || {};
         const qSum = sums[2] || {};
+        const pSum = sums[3] || {};
         if (el("cf-kpi-bank")) el("cf-kpi-bank").textContent = `₹${fmtAmount(bSum.closing_balance || 0)}`;
         if (el("cf-kpi-bank-sub")) el("cf-kpi-bank-sub").textContent = `${bSum.voucher_count || 0} voucher(s)`;
         if (el("cf-kpi-tdsc")) el("cf-kpi-tdsc").textContent = `₹${fmtAmount(cSum.total_credit || 0)}`;
         if (el("cf-kpi-tdsc-sub")) el("cf-kpi-tdsc-sub").textContent = `${cSum.voucher_count || 0} voucher(s)`;
         if (el("cf-kpi-tdsq")) el("cf-kpi-tdsq").textContent = `₹${fmtAmount(qSum.total_credit || 0)}`;
         if (el("cf-kpi-tdsq-sub")) el("cf-kpi-tdsq-sub").textContent = `${qSum.voucher_count || 0} voucher(s)`;
+        if (el("cf-kpi-tdsp")) el("cf-kpi-tdsp").textContent = `₹${fmtAmount(pSum.total_credit || 0)}`;
+        if (el("cf-kpi-tdsp-sub")) el("cf-kpi-tdsp-sub").textContent = `${pSum.voucher_count || 0} voucher(s)`;
         if (el("cf-kpi-cr")) el("cf-kpi-cr").textContent = `₹${fmtAmount(data.total_credit || 0)}`;
         if (el("cf-kpi-dr-sub")) el("cf-kpi-dr-sub").textContent = `Inflow (Dr): ₹${fmtAmount(data.total_debit || 0)} | ${data.voucher_count || 0} total`;
 

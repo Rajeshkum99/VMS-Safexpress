@@ -1193,8 +1193,9 @@ def api_cashflow_fetch(
     bank_ledger: str = "Axis Bank Ltd ( Corporate Office )",
     tds_contractor_ledger: str = "TDS on Contractor",
     tds_194q_ledger: str = "TDS U/s 194Q@0.10%",
+    tds_professional_ledger: str = "Tds Professional",
 ) -> JSONResponse:
-    """Fetch combined Cashflow Report from Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10%."""
+    """Fetch combined Cashflow Report from Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10% + Tds Professional."""
     from vms.tally_connector import fetch_tally_cashflow_report
 
     _restore_session_if_needed()
@@ -1210,7 +1211,7 @@ def api_cashflow_fetch(
 
     try:
         cf_data = fetch_tally_cashflow_report(
-            ledgers=[bank_ledger, tds_contractor_ledger, tds_194q_ledger],
+            ledgers=[bank_ledger, tds_contractor_ledger, tds_194q_ledger, tds_professional_ledger],
             tally_url=tally_url,
             company_name=company_name,
             from_date=from_date,

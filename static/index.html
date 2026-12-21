@@ -86,6 +86,9 @@
         <button class="nav-item" data-view="cashflow" type="button">
           <span>Cashflow Report</span>
         </button>
+        <button class="nav-item" data-view="gst-mismatch" type="button">
+          <span>GST Mismatch Report</span>
+        </button>
         <button class="nav-item" data-view="vendor-statements" type="button">
           <span>Vendor Statements</span>
         </button>
@@ -1192,6 +1195,108 @@
           </div>
         </section>
 
+        <!-- VIEW 9B: GST MISMATCH REPORT (Oracle GST Mismatch) -->
+        <section id="view-gst-mismatch" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>GST Mismatch Report — Oracle GSTR 2B Reconciliation</h2>
+                <span class="hint" id="gst-file-meta">Upload Oracle GST Mismatch Excel / CSV (.xlsx, .xls, .csv) to inspect all mismatch details in one window</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="file" id="gst-file" accept=".xlsx,.xls,.csv" style="font-size:12px;max-width:220px;" />
+                <button id="gst-upload-btn" class="btn btn-success" type="button" style="padding:8px 14px;font-size:13px;">Upload GST Mismatch</button>
+                <a id="gst-download-btn" class="btn btn-secondary hidden" href="/api/gst-mismatch/download" target="_blank" style="text-decoration:none;">Download Excel (.xlsx)</a>
+              </div>
+            </div>
+
+            <div class="kpi-grid" style="margin-bottom:14px;">
+              <div class="kpi-card kpi-dark">
+                <div class="kpi-label">Total Mismatch Records</div>
+                <div class="kpi-value" id="gst-kpi-count">0</div>
+                <div class="kpi-sub" id="gst-kpi-suppliers">0 unique supplier(s)</div>
+              </div>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-label">Total Taxable Value</div>
+                <div class="kpi-value" id="gst-kpi-taxable">₹0.00</div>
+                <div class="kpi-sub">Across filtered/uploaded rows</div>
+              </div>
+              <div class="kpi-card kpi-red">
+                <div class="kpi-label">Total GST (IGST+CGST+SGST)</div>
+                <div class="kpi-value" id="gst-kpi-gst">₹0.00</div>
+                <div class="kpi-sub" id="gst-kpi-gst-break">IGST: ₹0.00 | CGST+SGST: ₹0.00</div>
+              </div>
+              <div class="kpi-card kpi-green">
+                <div class="kpi-label">Total Invoice / Doc Value</div>
+                <div class="kpi-value" id="gst-kpi-inv">₹0.00</div>
+                <div class="kpi-sub" id="gst-kpi-period-sub">—</div>
+              </div>
+            </div>
+
+            <div class="toolbar" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <div class="search-wrap" style="min-width:230px;flex:1;">
+                <input type="search" id="gst-search" placeholder="Search Supplier Name, GSTIN, Invoice No., Error Message, State..." />
+              </div>
+              <select id="gst-category-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+                <option value="all">All Categories</option>
+              </select>
+              <select id="gst-state-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+                <option value="all">All States</option>
+              </select>
+              <select id="gst-period-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+                <option value="all">All Periods</option>
+              </select>
+              <select id="gst-page-size" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+                <option value="50">50 / page</option>
+                <option value="100" selected>100 / page</option>
+                <option value="250">250 / page</option>
+                <option value="999999">All Rows</option>
+              </select>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+              <span class="hint" id="gst-page-meta">Page 1 of 1 (0 records)</span>
+              <div style="display:flex;gap:6px;">
+                <button id="gst-prev-page" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:12px;" disabled>Prev</button>
+                <button id="gst-next-page" class="btn btn-secondary" type="button" style="padding:4px 10px;font-size:12px;" disabled>Next</button>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:520px;overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th class="center">Details</th>
+                    <th>Category</th>
+                    <th>Sub-Category</th>
+                    <th>Mismatch Reason</th>
+                    <th>Error Message</th>
+                    <th>Supplier GSTIN</th>
+                    <th>Supplier Name</th>
+                    <th>Doc Type</th>
+                    <th>Invoice/Doc No.</th>
+                    <th>Invoice Date</th>
+                    <th class="right">Invoice Value (₹)</th>
+                    <th class="right">Taxable Value (₹)</th>
+                    <th class="center">Rate %</th>
+                    <th class="right">IGST (₹)</th>
+                    <th class="right">CGST (₹)</th>
+                    <th class="right">SGST/UTGST (₹)</th>
+                    <th>State</th>
+                    <th>Vendor Type</th>
+                    <th>Period</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody id="gst-tbody">
+                  <tr><td colspan="21" class="center">Upload an Oracle GST Mismatch Excel/CSV file to view details here.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- VIEW 10: VENDOR STATEMENTS (Any Format, Listed by Vendor) -->
         <section id="view-vendor-statements" class="view-panel hidden">
           <div class="card">
@@ -1515,6 +1620,20 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=57"></script>
+  <!-- GST Mismatch One-Window Detail Modal -->
+  <div id="gst-detail-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:780px;width:94%;">
+      <div class="modal-head">
+        <h3 id="gst-detail-title">GST Mismatch Full Record Details</h3>
+        <button id="gst-detail-close" class="btn btn-secondary" type="button" style="padding:4px 10px;">✕</button>
+      </div>
+      <div class="modal-body" id="gst-detail-body" style="max-height:70vh;overflow-y:auto;"></div>
+      <div class="modal-foot">
+        <button id="gst-detail-ok" class="btn btn-primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=58"></script>
 </body>
 </html>

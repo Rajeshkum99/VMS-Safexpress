@@ -1433,3 +1433,50 @@ def api_update_vendor_contact(req: VendorContactRequest) -> JSONResponse:
         return JSONResponse({"ok": True, "vendor": updated, "audit": audit_store.get_state()})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+GST_MISMATCH_FILE = DATA_DIR / "gst_mismatch.json"
+
+
+@app.get("/api/gst-mismatch")
+def api_get_gst_mismatch() -> JSONResponse:
+    """Return the last uploaded Oracle GST Mismatch report."""
+    from vms.gst_mismatch import load_gst_mismatch_store
+
+    data = load_gst_mismatch_store(GST_MISMATCH_FILE)
+    if not data:
+        return JSONResponse({"has_data": False, "rows": []})
+    return JSONResponse({"has_data": True, **data})
+
+
+@app.post("/api/gst-mismatch/upload")
+async def api_upload_gst_mismatch(file: UploadFile = File(...)) -> JSONResponse:
+    """Upload and parse an Oracle GST Mismatch Excel/CSV sheet."""
+    from vms.gst_mismatch import parse_oracle_gst_mismatch, save_gst_mismatch_store
+
+    try:
+        content = await file.read()
+        fname = file.filename or "gst_mismatch.xlsx"
+        parsed = parse_oracle_gst_mismatch(content, fname)
+        save_gst_mismatch_store(GST_MISMATCH_FILE, parsed)
+        return JSONResponse({"has_data": True, **parsed})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"GST Mismatch upload failed: {exc}") from exc
+
+
+@app.get("/api/gst-mismatch/download")
+def api_download_gst_mismatch() -> Response:
+    """Download the stored Oracle GST Mismatch report as formatted Excel."""
+    from vms.gst_mismatch import export_gst_mismatch_excel, load_gst_mismatch_store
+
+    data = load_gst_mismatch_store(GST_MISMATCH_FILE)
+    if not data:
+        raise HTTPException(status_code=404, detail="No GST Mismatch report uploaded yet.")
+    xlsx_bytes = export_gst_mismatch_excel(data)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="Oracle_GST_Mismatch_Report.xlsx"'},
+    )

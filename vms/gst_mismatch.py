@@ -1,0 +1,332 @@
+"""Parser and Excel exporter for Oracle GST Mismatch reports."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import openpyxl
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+import pandas as pd
+
+
+def _clean_val(val: Any) -> str:
+    if val is None:
+        return ""
+    try:
+        if pd.isna(val):
+            return ""
+    except Exception:
+        pass
+    if isinstance(val, datetime):
+        return val.strftime("%d-%m-%Y")
+    text = str(val).strip()
+    if text.lower() in {"nan", "none", "nat", "null"}:
+        return ""
+    if text.endswith(" 00:00:00"):
+        text = text[:-9].strip()
+    return text
+
+
+def _to_float(val: Any) -> float:
+    if val is None:
+        return 0.0
+    try:
+        if pd.isna(val):
+            return 0.0
+    except Exception:
+        pass
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = re.sub(r"[,\s₹]", "", str(val).strip())
+    if not s:
+        return 0.0
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+
+def _find_col(columns: list[str], candidates: list[str]) -> str | None:
+    norm_map = {re.sub(r"[^a-z0-9]+", "", c.lower()): c for c in columns}
+    for cand in candidates:
+        c_norm = re.sub(r"[^a-z0-9]+", "", cand.lower())
+        if c_norm in norm_map:
+            return norm_map[c_norm]
+    for col in columns:
+        low = col.lower()
+        for cand in candidates:
+            if cand.lower() in low:
+                return col
+    return None
+
+
+def parse_oracle_gst_mismatch(file_bytes: bytes, filename: str) -> dict[str, Any]:
+    """Parse an Oracle GST Mismatch Excel/CSV export into structured rows and KPIs."""
+    ext = Path(filename).suffix.lower()
+    buf = io.BytesIO(file_bytes)
+    if ext == ".csv":
+        raw_df = pd.read_csv(buf, header=None, dtype=object)
+    else:
+        raw_df = pd.read_excel(buf, header=None, dtype=object)
+
+    if raw_df.empty:
+        raise ValueError("Uploaded GST Mismatch file is empty.")
+
+    # Auto-detect the header row containing Oracle GST Mismatch column names
+    header_idx = 0
+    for idx in range(min(15, len(raw_df))):
+        row_vals = [_clean_val(v).lower() for v in raw_df.iloc[idx].tolist()]
+        joined = " | ".join(row_vals)
+        if (
+            "supplier name" in joined
+            or "supplier gstin" in joined
+            or "vendor reco category" in joined
+            or "taxable value" in joined
+            or "invoice/doc no" in joined
+        ):
+            header_idx = idx
+            break
+
+    raw_headers = [_clean_val(v) or f"Column_{i + 1}" for i, v in enumerate(raw_df.iloc[header_idx].tolist())]
+    # Deduplicate headers if any
+    seen_h: dict[str, int] = {}
+    columns: list[str] = []
+    for h in raw_headers:
+        if h in seen_h:
+            seen_h[h] += 1
+            columns.append(f"{h}_{seen_h[h]}")
+        else:
+            seen_h[h] = 1
+            columns.append(h)
+
+    data_df = raw_df.iloc[header_idx + 1 :].copy()
+    data_df.columns = columns
+    data_df = data_df.dropna(how="all")
+
+    col_cat = _find_col(columns, ["Vendor Reco Category", "Reco Category", "Category"])
+    col_subcat = _find_col(columns, ["Vendor Reco Sub-Category", "Sub-Category", "Sub Category"])
+    col_reason = _find_col(columns, ["Mismatch Reason", "Reason"])
+    col_err = _find_col(columns, ["Error Message", "Error"])
+    col_sup_gstin = _find_col(columns, ["Supplier GSTIN"])
+    col_sup_name = _find_col(columns, ["Supplier Name", "Vendor Name", "Party Name"])
+    col_buyer_gstin = _find_col(columns, ["Buyer GSTIN"])
+    col_doc_type = _find_col(columns, ["Document Type", "Doc Type"])
+    col_inv_no = _find_col(columns, ["Invoice/Doc No.", "Invoice No", "Doc No"])
+    col_inv_date = _find_col(columns, ["Invoice/Doc Date", "Invoice Date", "Doc Date"])
+    col_inv_val = _find_col(columns, ["Invoice/Doc Value", "Invoice Value", "Doc Value"])
+    col_acc_no = _find_col(columns, ["Accounting Doc No."])
+    col_acc_date = _find_col(columns, ["Accounting Doc Date"])
+    col_taxable = _find_col(columns, ["Taxable Value", "Taxable"])
+    col_rate = _find_col(columns, ["Total GST Rate", "GST Rate", "Rate"])
+    col_igst = _find_col(columns, ["IGST Amt", "IGST"])
+    col_cgst = _find_col(columns, ["CGST Amt", "CGST"])
+    col_sgst = _find_col(columns, ["SGST/UTGST Amt", "SGST Amt", "SGST"])
+    col_cess = _find_col(columns, ["Cess Amt", "Cess"])
+    col_hsn = _find_col(columns, ["HSN/SAC", "HSN"])
+    col_pos = _find_col(columns, ["Place of Supply"])
+    col_state = _find_col(columns, ["State"])
+    col_vtype = _find_col(columns, ["Vendor Type"])
+    col_year = _find_col(columns, ["Year"])
+    col_month = _find_col(columns, ["Month"])
+    col_src = _find_col(columns, ["Source File", "Source"])
+
+    rows: list[dict[str, Any]] = []
+    suppliers_set: set[str] = set()
+    categories_set: set[str] = set()
+    states_set: set[str] = set()
+    periods_set: set[str] = set()
+
+    tot_taxable = 0.0
+    tot_igst = 0.0
+    tot_cgst = 0.0
+    tot_sgst = 0.0
+    tot_cess = 0.0
+    tot_inv_val = 0.0
+
+    for _, raw_row in data_df.iterrows():
+        raw_dict = {col: _clean_val(raw_row[col]) for col in columns}
+        if not any(raw_dict.values()):
+            continue
+
+        sup_name = raw_dict.get(col_sup_name or "", "")
+        cat = raw_dict.get(col_cat or "", "")
+        state = raw_dict.get(col_state or "", "") or raw_dict.get(col_pos or "", "")
+        yr = raw_dict.get(col_year or "", "")
+        mo = raw_dict.get(col_month or "", "")
+        period = f"{yr}-{mo.zfill(2)}" if yr and mo else (yr or mo)
+
+        inv_val = _to_float(raw_dict.get(col_inv_val or "", 0))
+        taxable = _to_float(raw_dict.get(col_taxable or "", 0))
+        igst = _to_float(raw_dict.get(col_igst or "", 0))
+        cgst = _to_float(raw_dict.get(col_cgst or "", 0))
+        sgst = _to_float(raw_dict.get(col_sgst or "", 0))
+        cess = _to_float(raw_dict.get(col_cess or "", 0))
+
+        if sup_name:
+            suppliers_set.add(sup_name)
+        if cat:
+            categories_set.add(cat)
+        if state:
+            states_set.add(state)
+        if period:
+            periods_set.add(period)
+
+        tot_inv_val += inv_val
+        tot_taxable += taxable
+        tot_igst += igst
+        tot_cgst += cgst
+        tot_sgst += sgst
+        tot_cess += cess
+
+        rows.append(
+            {
+                "category": cat,
+                "sub_category": raw_dict.get(col_subcat or "", ""),
+                "mismatch_reason": raw_dict.get(col_reason or "", ""),
+                "error_message": raw_dict.get(col_err or "", ""),
+                "supplier_gstin": raw_dict.get(col_sup_gstin or "", ""),
+                "supplier_name": sup_name,
+                "buyer_gstin": raw_dict.get(col_buyer_gstin or "", ""),
+                "doc_type": raw_dict.get(col_doc_type or "", ""),
+                "invoice_no": raw_dict.get(col_inv_no or "", ""),
+                "invoice_date": raw_dict.get(col_inv_date or "", ""),
+                "invoice_value": round(inv_val, 2),
+                "accounting_doc_no": raw_dict.get(col_acc_no or "", ""),
+                "accounting_doc_date": raw_dict.get(col_acc_date or "", ""),
+                "taxable_value": round(taxable, 2),
+                "gst_rate": raw_dict.get(col_rate or "", ""),
+                "igst_amt": round(igst, 2),
+                "cgst_amt": round(cgst, 2),
+                "sgst_amt": round(sgst, 2),
+                "cess_amt": round(cess, 2),
+                "hsn_sac": raw_dict.get(col_hsn or "", ""),
+                "place_of_supply": raw_dict.get(col_pos or "", ""),
+                "state": state,
+                "vendor_type": raw_dict.get(col_vtype or "", ""),
+                "year": yr,
+                "month": mo,
+                "period": period,
+                "source_file": raw_dict.get(col_src or "", ""),
+                "raw": raw_dict,
+            }
+        )
+
+    if not rows:
+        raise ValueError("No valid GST Mismatch rows found in the uploaded file.")
+
+    return {
+        "filename": filename,
+        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+        "columns": columns,
+        "record_count": len(rows),
+        "unique_suppliers": len(suppliers_set),
+        "total_invoice_value": round(tot_inv_val, 2),
+        "total_taxable_value": round(tot_taxable, 2),
+        "total_igst": round(tot_igst, 2),
+        "total_cgst": round(tot_cgst, 2),
+        "total_sgst": round(tot_sgst, 2),
+        "total_cess": round(tot_cess, 2),
+        "total_gst": round(tot_igst + tot_cgst + tot_sgst + tot_cess, 2),
+        "categories": sorted(categories_set),
+        "states": sorted(states_set),
+        "periods": sorted(periods_set),
+        "rows": rows,
+    }
+
+
+def export_gst_mismatch_excel(data: dict[str, Any]) -> bytes:
+    """Export Oracle GST Mismatch report to a formatted Excel (.xlsx) workbook."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "GST Mismatch"
+
+    columns: list[str] = data.get("columns") or []
+    rows: list[dict[str, Any]] = data.get("rows") or []
+
+    if not columns:
+        columns = [
+            "Vendor Reco Category",
+            "Vendor Reco Sub-Category",
+            "Mismatch Reason",
+            "Error Message",
+            "Supplier GSTIN",
+            "Supplier Name",
+            "Buyer GSTIN",
+            "Document Type",
+            "Invoice/Doc No.",
+            "Invoice/Doc Date",
+            "Invoice/Doc Value",
+            "Accounting Doc No.",
+            "Accounting Doc Date",
+            "Taxable Value",
+            "Total GST Rate",
+            "IGST Amt",
+            "CGST Amt",
+            "SGST/UTGST Amt",
+            "Cess Amt",
+            "HSN/SAC",
+            "Place of Supply",
+            "State",
+            "Vendor Type",
+            "Year",
+            "Month",
+            "Source File",
+        ]
+
+    hdr_fill = PatternFill("solid", fgColor="0F5132")
+    hdr_font = Font(bold=True, color="FFFFFF", size=10)
+    thin = Side(style="thin", color="CBD5E1")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    for c_idx, col_name in enumerate(columns, start=1):
+        cell = ws.cell(row=1, column=c_idx, value=col_name)
+        cell.fill = hdr_fill
+        cell.font = hdr_font
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = border
+
+    numeric_keys = {"value", "taxable", "igst", "cgst", "sgst", "utgst", "cess", "amt"}
+    for r_idx, row in enumerate(rows, start=2):
+        raw = row.get("raw") or {}
+        for c_idx, col_name in enumerate(columns, start=1):
+            val = raw.get(col_name, "")
+            cell = ws.cell(row=r_idx, column=c_idx)
+            if any(k in col_name.lower() for k in numeric_keys) and val != "":
+                cell.value = _to_float(val)
+                cell.number_format = "#,##0.00"
+                cell.alignment = Alignment(horizontal="right", vertical="center")
+            else:
+                cell.value = val
+                cell.alignment = Alignment(vertical="center")
+            cell.border = border
+
+    for c_idx, col_name in enumerate(columns, start=1):
+        ws.column_dimensions[get_column_letter(c_idx)].width = max(14, min(36, len(col_name) + 6))
+
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:{get_column_letter(len(columns))}{max(1, len(rows) + 1)}"
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def save_gst_mismatch_store(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def load_gst_mismatch_store(path: Path) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None

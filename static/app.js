@@ -3734,8 +3734,232 @@
       }
       fetchSavedReports();
       loadVendorStatements();
+      loadGstMismatch();
     } catch (_) {}
   })();
+
+  // GST Mismatch Report (Oracle GSTR 2B)
+  let _gstData = null;
+  let _gstPage = 1;
+
+  const getFilteredGstRows = () => {
+    if (!_gstData || !(_gstData.rows || []).length) return [];
+    const q = (el("gst-search")?.value || "").trim().toLowerCase();
+    const cat = el("gst-category-filter")?.value || "all";
+    const st = el("gst-state-filter")?.value || "all";
+    const per = el("gst-period-filter")?.value || "all";
+    return _gstData.rows.filter((r) => {
+      if (cat !== "all" && (r.category || "") !== cat) return false;
+      if (st !== "all" && (r.state || "") !== st) return false;
+      if (per !== "all" && (r.period || "") !== per) return false;
+      if (q) {
+        const blob = `${r.supplier_name} ${r.supplier_gstin} ${r.invoice_no} ${r.category} ${r.sub_category} ${r.mismatch_reason} ${r.error_message} ${r.state} ${r.vendor_type}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+  };
+
+  const renderGstMismatchView = () => {
+    const tbody = el("gst-tbody");
+    if (!tbody) return;
+    if (!_gstData || !(_gstData.rows || []).length) {
+      tbody.innerHTML = `<tr><td colspan="21" class="center">Upload an Oracle GST Mismatch Excel/CSV file to view details here.</td></tr>`;
+      return;
+    }
+
+    const filtered = getFilteredGstRows();
+    const uniqSup = new Set(filtered.map((r) => r.supplier_name).filter(Boolean)).size;
+    const sumTax = filtered.reduce((a, r) => a + (Number(r.taxable_value) || 0), 0);
+    const sumIgst = filtered.reduce((a, r) => a + (Number(r.igst_amt) || 0), 0);
+    const sumCgst = filtered.reduce((a, r) => a + (Number(r.cgst_amt) || 0), 0);
+    const sumSgst = filtered.reduce((a, r) => a + (Number(r.sgst_amt) || 0), 0);
+    const sumInv = filtered.reduce((a, r) => a + (Number(r.invoice_value) || 0), 0);
+
+    if (el("gst-kpi-count")) el("gst-kpi-count").textContent = filtered.length.toLocaleString("en-IN");
+    if (el("gst-kpi-suppliers")) el("gst-kpi-suppliers").textContent = `${uniqSup} unique supplier(s)`;
+    if (el("gst-kpi-taxable")) el("gst-kpi-taxable").textContent = `₹${fmtAmount(sumTax)}`;
+    if (el("gst-kpi-gst")) el("gst-kpi-gst").textContent = `₹${fmtAmount(sumIgst + sumCgst + sumSgst)}`;
+    if (el("gst-kpi-gst-break")) el("gst-kpi-gst-break").textContent = `IGST: ₹${fmtAmount(sumIgst)} | CGST+SGST: ₹${fmtAmount(sumCgst + sumSgst)}`;
+    if (el("gst-kpi-inv")) el("gst-kpi-inv").textContent = `₹${fmtAmount(sumInv)}`;
+    if (el("gst-kpi-period-sub")) el("gst-kpi-period-sub").textContent = _gstData.filename || "Oracle GST Mismatch";
+
+    const pageSize = Number(el("gst-page-size")?.value || 100);
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    if (_gstPage > totalPages) _gstPage = totalPages;
+    if (_gstPage < 1) _gstPage = 1;
+    const startIdx = (_gstPage - 1) * pageSize;
+    const pageRows = filtered.slice(startIdx, startIdx + pageSize);
+
+    if (el("gst-page-meta")) {
+      el("gst-page-meta").textContent = `Page ${_gstPage} of ${totalPages} (${filtered.length} record(s))`;
+    }
+    if (el("gst-prev-page")) el("gst-prev-page").disabled = _gstPage <= 1;
+    if (el("gst-next-page")) el("gst-next-page").disabled = _gstPage >= totalPages;
+
+    tbody.innerHTML = pageRows.length
+      ? pageRows
+          .map((r, i) => {
+            const globalIdx = startIdx + i;
+            const catCls = String(r.category || "").toLowerCase().includes("not in gstn") ? "badge-missing-sx" : "badge-mismatch";
+            return `
+              <tr>
+                <td class="center">${globalIdx + 1}</td>
+                <td class="center"><button type="button" class="btn btn-secondary btn-sm gst-view-btn" data-idx="${globalIdx}" style="padding:3px 8px;font-size:11px;">View</button></td>
+                <td><span class="badge ${catCls}">${escapeHtml(r.category || "—")}</span></td>
+                <td>${escapeHtml(r.sub_category || "—")}</td>
+                <td>${escapeHtml(r.mismatch_reason || "—")}</td>
+                <td style="max-width:260px;white-space:normal;">${escapeHtml(r.error_message || "—")}</td>
+                <td>${escapeHtml(r.supplier_gstin || "—")}</td>
+                <td><span class="vendor-link gst-vendor-jump" data-vendor="${escapeHtml(r.supplier_name || "")}">${escapeHtml(r.supplier_name || "—")}</span></td>
+                <td>${escapeHtml(r.doc_type || "—")}</td>
+                <td>${escapeHtml(r.invoice_no || "—")}</td>
+                <td>${escapeHtml(r.invoice_date || "—")}</td>
+                <td class="right">${fmtAmount(r.invoice_value)}</td>
+                <td class="right">${fmtAmount(r.taxable_value)}</td>
+                <td class="center">${escapeHtml(r.gst_rate || "—")}</td>
+                <td class="right">${fmtAmount(r.igst_amt)}</td>
+                <td class="right">${fmtAmount(r.cgst_amt)}</td>
+                <td class="right">${fmtAmount(r.sgst_amt)}</td>
+                <td>${escapeHtml(r.state || "—")}</td>
+                <td>${escapeHtml(r.vendor_type || "—")}</td>
+                <td>${escapeHtml(r.period || "—")}</td>
+                <td>${escapeHtml(r.source_file || "—")}</td>
+              </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="21" class="center">No GST mismatch rows match the current filter.</td></tr>`;
+  };
+
+  const applyGstPayload = (data) => {
+    _gstData = data;
+    _gstPage = 1;
+    if (el("gst-file-meta") && data.filename) {
+      const ts = data.uploaded_at ? new Date(data.uploaded_at).toLocaleString() : "";
+      el("gst-file-meta").textContent = `Loaded: ${data.filename} (${data.record_count || 0} rows${ts ? ` | ${ts}` : ""})`;
+    }
+    if (el("gst-download-btn")) el("gst-download-btn").classList.remove("hidden");
+
+    const catSel = el("gst-category-filter");
+    if (catSel) {
+      catSel.innerHTML = `<option value="all">All Categories</option>` +
+        (data.categories || []).map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    }
+    const stSel = el("gst-state-filter");
+    if (stSel) {
+      stSel.innerHTML = `<option value="all">All States</option>` +
+        (data.states || []).map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+    }
+    const pSel = el("gst-period-filter");
+    if (pSel) {
+      pSel.innerHTML = `<option value="all">All Periods</option>` +
+        (data.periods || []).map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+    }
+    renderGstMismatchView();
+  };
+
+  async function loadGstMismatch() {
+    try {
+      const res = await fetch("/api/gst-mismatch");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.has_data && (data.rows || []).length) {
+        applyGstPayload(data);
+      }
+    } catch (_) {}
+  }
+
+  if (el("gst-upload-btn")) {
+    el("gst-upload-btn").addEventListener("click", async () => {
+      const fInp = el("gst-file");
+      if (!fInp || !fInp.files.length) {
+        showError("Please select an Oracle GST Mismatch Excel/CSV file first.");
+        return;
+      }
+      const btn = el("gst-upload-btn");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      hideError();
+      try {
+        const fd = new FormData();
+        fd.append("file", fInp.files[0]);
+        const res = await fetch("/api/gst-mismatch/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "GST Mismatch upload failed.");
+        fInp.value = "";
+        applyGstPayload(data);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload GST Mismatch";
+      }
+    });
+  }
+
+  ["gst-category-filter", "gst-state-filter", "gst-period-filter", "gst-page-size"].forEach((id) => {
+    if (el(id)) {
+      el(id).addEventListener("change", () => {
+        _gstPage = 1;
+        renderGstMismatchView();
+      });
+    }
+  });
+  if (el("gst-search")) {
+    el("gst-search").addEventListener("input", () => {
+      _gstPage = 1;
+      renderGstMismatchView();
+    });
+  }
+  if (el("gst-prev-page")) {
+    el("gst-prev-page").addEventListener("click", () => {
+      _gstPage -= 1;
+      renderGstMismatchView();
+    });
+  }
+  if (el("gst-next-page")) {
+    el("gst-next-page").addEventListener("click", () => {
+      _gstPage += 1;
+      renderGstMismatchView();
+    });
+  }
+  if (el("gst-tbody")) {
+    el("gst-tbody").addEventListener("click", (ev) => {
+      const vBtn = ev.target.closest(".gst-view-btn");
+      if (vBtn) {
+        const idx = Number(vBtn.dataset.idx);
+        const filtered = getFilteredGstRows();
+        const row = filtered[idx];
+        if (row && el("gst-detail-modal") && el("gst-detail-body")) {
+          if (el("gst-detail-title")) {
+            el("gst-detail-title").textContent = `${row.supplier_name || "Vendor"} — ${row.invoice_no || "Doc Details"}`;
+          }
+          const raw = row.raw || {};
+          const entries = Object.entries(raw);
+          el("gst-detail-body").innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">` +
+            entries.map(([k, v]) => `
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;">
+                <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">${escapeHtml(k)}</div>
+                <div style="font-size:13px;font-weight:600;color:#0f172a;margin-top:2px;word-break:break-word;">${escapeHtml(v || "—")}</div>
+              </div>`).join("") +
+            `</div>`;
+          el("gst-detail-modal").classList.remove("hidden");
+        }
+        return;
+      }
+      const vLink = ev.target.closest(".gst-vendor-jump");
+      if (vLink && vLink.dataset.vendor) {
+        openVendorLedger(vLink.dataset.vendor);
+      }
+    });
+  }
+  ["gst-detail-close", "gst-detail-ok"].forEach((id) => {
+    if (el(id)) {
+      el(id).addEventListener("click", () => {
+        if (el("gst-detail-modal")) el("gst-detail-modal").classList.add("hidden");
+      });
+    }
+  });
 
   if (el("btn-refresh-data")) {
     el("btn-refresh-data").addEventListener("click", async () => {

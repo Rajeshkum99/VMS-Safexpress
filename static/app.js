@@ -582,6 +582,7 @@
               <td class="center">${idx + 1}</td>
               <td>${escapeHtml(m.vendor_number)}</td>
               <td>${escapeHtml(m.vendor_name)}</td>
+              <td class="vm-col-person">${escapeHtml(m.contact_person || "—")}</td>
               <td class="vm-col-contact">${escapeHtml(m.contact_no || "—")}</td>
               <td class="vm-col-email">${escapeHtml(m.email_id || "—")}</td>
               <td class="vm-col-gstin">${escapeHtml(m.gstin || "—")}</td>
@@ -592,7 +593,7 @@
             </tr>`
             )
             .join("")
-        : `<tr><td colspan="8" class="center">No SafeXpress vendors stored yet.</td></tr>`;
+        : `<tr><td colspan="9" class="center">No SafeXpress vendors stored yet.</td></tr>`;
     }
     renderMasterNameMatching(masterList);
   };
@@ -606,9 +607,11 @@
       if (!tr) return;
 
       if (editBtn) {
+        const curPerson = tr.querySelector(".vm-col-person")?.textContent.trim() || "";
         const curContact = tr.querySelector(".vm-col-contact")?.textContent.trim() || "";
         const curEmail = tr.querySelector(".vm-col-email")?.textContent.trim() || "";
         const curGstin = tr.querySelector(".vm-col-gstin")?.textContent.trim() || "";
+        tr.querySelector(".vm-col-person").innerHTML = `<input type="text" class="vm-inp-person" value="${escapeHtml(curPerson === "—" ? "" : curPerson)}" placeholder="Contact Person" style="width:140px;padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:12px;" />`;
         tr.querySelector(".vm-col-contact").innerHTML = `<input type="text" class="vm-inp-contact" value="${escapeHtml(curContact === "—" ? "" : curContact)}" placeholder="Contact No." style="width:120px;padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:12px;" />`;
         tr.querySelector(".vm-col-email").innerHTML = `<input type="email" class="vm-inp-email" value="${escapeHtml(curEmail === "—" ? "" : curEmail)}" placeholder="Email ID" style="width:165px;padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:12px;" />`;
         tr.querySelector(".vm-col-gstin").innerHTML = `<input type="text" class="vm-inp-gstin" value="${escapeHtml(curGstin === "—" ? "" : curGstin)}" placeholder="15-char GSTIN" style="width:140px;padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:12px;text-transform:uppercase;" />`;
@@ -621,6 +624,7 @@
       } else if (saveBtn) {
         const vendorName = tr.dataset.vname || "";
         const vendorNumber = tr.dataset.vnum || "";
+        const contactPerson = tr.querySelector(".vm-inp-person")?.value.trim() || "";
         const contactNo = tr.querySelector(".vm-inp-contact")?.value.trim() || "";
         const emailId = tr.querySelector(".vm-inp-email")?.value.trim() || "";
         const gstin = tr.querySelector(".vm-inp-gstin")?.value.trim().toUpperCase() || "";
@@ -633,6 +637,7 @@
             body: JSON.stringify({
               vendor_name: vendorName,
               vendor_number: vendorNumber,
+              contact_person: contactPerson,
               contact_no: contactNo,
               email_id: emailId,
               gstin,

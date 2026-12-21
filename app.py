@@ -1348,6 +1348,7 @@ def api_delete_vendor_statement(vendor_key: str) -> JSONResponse:
 class VendorContactRequest(BaseModel):
     vendor_name: str
     vendor_number: str = ""
+    contact_person: str = ""
     contact_no: str = ""
     email_id: str = ""
     gstin: str = ""
@@ -1355,11 +1356,12 @@ class VendorContactRequest(BaseModel):
 
 @app.post("/api/vendor-master/contact")
 def api_update_vendor_contact(req: VendorContactRequest) -> JSONResponse:
-    """Save editable Contact No., Email ID, and GSTIN for a SafeXpress Vendor Master row."""
+    """Save editable Contact Person, Contact No., Email ID, and GSTIN for a SafeXpress Vendor Master row."""
     try:
         updated = audit_store.update_vendor_contact(
             vendor_name=req.vendor_name,
             vendor_number=req.vendor_number,
+            contact_person=req.contact_person,
             contact_no=req.contact_no,
             email_id=req.email_id,
             gstin=req.gstin,

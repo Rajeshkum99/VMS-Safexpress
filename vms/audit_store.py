@@ -124,6 +124,7 @@ class AuditStore:
                 master[key] = {
                     "vendor_number": v_num,
                     "vendor_name": v_name,
+                    "contact_person": existing.get("contact_person", ""),
                     "contact_no": existing.get("contact_no", ""),
                     "email_id": existing.get("email_id", ""),
                     "gstin": existing.get("gstin", ""),
@@ -138,11 +139,12 @@ class AuditStore:
         self,
         vendor_name: str,
         vendor_number: str = "",
+        contact_person: str = "",
         contact_no: str = "",
         email_id: str = "",
         gstin: str = "",
     ) -> dict[str, Any]:
-        """Update Contact No., Email ID, and GSTIN for a SafeXpress vendor in master."""
+        """Update Contact Person, Contact No., Email ID, and GSTIN for a SafeXpress vendor in master."""
         key = _norm_key(vendor_name)
         if not key:
             raise ValueError("Vendor Name is required.")
@@ -152,6 +154,7 @@ class AuditStore:
         entry = {
             "vendor_number": vendor_number.strip() or existing.get("vendor_number", ""),
             "vendor_name": vendor_name.strip() or existing.get("vendor_name", vendor_name),
+            "contact_person": contact_person.strip(),
             "contact_no": contact_no.strip(),
             "email_id": email_id.strip(),
             "gstin": gstin.strip().upper(),

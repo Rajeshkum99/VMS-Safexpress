@@ -2576,17 +2576,6 @@
     el("pm-sx-only").addEventListener("change", renderPaymentMasterTable);
   }
 
-  document.querySelectorAll(".pm-bank-pill").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      document.querySelectorAll(".pm-bank-pill").forEach((p) => p.classList.remove("active"));
-      pill.classList.add("active");
-      const bankName = pill.dataset.bank || "";
-      if (el("pm-ledger-name")) el("pm-ledger-name").value = bankName;
-      if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = bankName;
-      if (el("pm-fetch-btn")) el("pm-fetch-btn").click();
-    });
-  });
-
   document.querySelectorAll(".pm-fy-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".pm-fy-btn").forEach((b) => b.classList.remove("active"));

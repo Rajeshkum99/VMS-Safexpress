@@ -1017,6 +1017,9 @@ def fetch_tally_vendor_narrations(
             if name and narr:
                 narr_map[name.lower()] = narr
     except Exception as exc:
+        cached = _load_tally_cache("narrations", company_name or "active", allow_latest=True)
+        if cached and isinstance(cached.get("narr_map"), dict):
+            return cached["narr_map"]
         raise ValueError(f"Could not connect to TallyPrime at {tally_url}: {exc}") from exc
 
     # 2. Latest Voucher Narration per ledger (current FY)
@@ -1050,4 +1053,6 @@ def fetch_tally_vendor_narrations(
     except Exception:
         pass
 
+    if narr_map:
+        _save_tally_cache("narrations", company_name or "active", {"narr_map": narr_map})
     return narr_map

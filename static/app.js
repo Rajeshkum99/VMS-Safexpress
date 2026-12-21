@@ -2479,7 +2479,13 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ tally_url: tUrl, company_name: tComp, overwrite_existing: false }),
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch (_) {
+          throw new Error(rawText.slice(0, 200) || `Server returned HTTP ${res.status}`);
+        }
         if (!res.ok) throw new Error(data.detail || "Failed to fetch Tally narrations.");
         displayResults(data);
       } catch (err) {

@@ -540,7 +540,7 @@
     }
   };
 
-  const renderAudit = (audit) => {
+  const renderAudit = (audit = state.audit) => {
     if (!audit) return;
     state.audit = audit;
     const approved = audit.approved_mappings || [];
@@ -765,7 +765,18 @@
           if (el(id)) el(id).value = "";
         });
         if (el("vm-add-vendor-panel")) el("vm-add-vendor-panel").classList.add("hidden");
-        if (data.audit) renderAudit(data.audit);
+        if (data.audit) {
+          renderAudit(data.audit);
+        } else if (data.vendor) {
+          state.audit = state.audit || {};
+          const list = state.audit.safexpress_vendor_master || [];
+          const norm = (s) => (s || "").trim().replace(/\s+/g, " ").toLowerCase();
+          const idx = list.findIndex((m) => norm(m.vendor_name) === norm(data.vendor.vendor_name));
+          if (idx >= 0) list[idx] = data.vendor;
+          else list.push(data.vendor);
+          state.audit.safexpress_vendor_master = list;
+          renderAudit(state.audit);
+        }
       } catch (err) {
         showError(err.message);
       } finally {
@@ -797,7 +808,7 @@
           <button type="button" class="btn btn-secondary btn-sm vm-cancel-contact-btn" style="padding:4px 8px;font-size:11.5px;margin-left:4px;">Cancel</button>
         `;
       } else if (cancelBtn) {
-        renderAudit();
+        renderAudit(state.audit);
       } else if (saveBtn) {
         const vendorName = tr.dataset.vname || "";
         const vendorNumber = tr.dataset.vnum || "";
@@ -822,8 +833,28 @@
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.detail || "Failed to save vendor contact details.");
-          state.audit = data.audit;
-          renderAudit();
+          if (data.audit) {
+            state.audit = data.audit;
+            renderAudit(state.audit);
+          } else if (data.vendor) {
+            const v = data.vendor;
+            state.audit = state.audit || {};
+            const list = state.audit.safexpress_vendor_master || [];
+            const norm = (s) => (s || "").trim().replace(/\s+/g, " ").toLowerCase();
+            const idx = list.findIndex((m) => norm(m.vendor_name) === norm(v.vendor_name));
+            if (idx >= 0) list[idx] = v;
+            else list.push(v);
+            state.audit.safexpress_vendor_master = list;
+            tr.querySelector(".vm-col-person").textContent = v.contact_person || "—";
+            tr.querySelector(".vm-col-contact").textContent = v.contact_no || "—";
+            tr.querySelector(".vm-col-email").textContent = v.email_id || "—";
+            tr.querySelector(".vm-col-gstin").textContent = v.gstin || "—";
+            const tds = tr.querySelectorAll("td");
+            if (tds[7]) tds[7].textContent = v.updated_at ? new Date(v.updated_at).toLocaleString() : "—";
+            tr.querySelector(".vm-col-action").innerHTML = `<button type="button" class="btn btn-secondary btn-sm vm-edit-contact-btn" style="padding:4px 10px;font-size:11.5px;">Edit</button>`;
+          } else {
+            renderAudit(state.audit);
+          }
         } catch (err) {
           showError(err.message);
           saveBtn.disabled = false;

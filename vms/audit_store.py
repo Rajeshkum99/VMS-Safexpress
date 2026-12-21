@@ -54,7 +54,10 @@ class AuditStore:
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+        self.path.write_text(
+            json.dumps(self.data, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
 
     def is_approved(self, sx_name: str, am_name: str) -> bool:
         entry = self.data["approved_mappings"].get(_norm_key(sx_name))

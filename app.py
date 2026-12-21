@@ -1432,7 +1432,7 @@ def api_update_vendor_contact(req: VendorContactRequest) -> JSONResponse:
             email_id=req.email_id,
             gstin=req.gstin,
         )
-        return JSONResponse({"ok": True, "vendor": updated, "audit": audit_store.get_state()})
+        return JSONResponse({"ok": True, "vendor": updated})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -617,6 +617,55 @@
         <!-- MODULE 6: SUNDRY CREDITORS REPORT -->
         <section id="view-creditors" class="view-panel hidden">
           <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Stored SafeXpress Vendor Master</h2>
+                <span class="hint" id="master-count-hint">0 vendor(s) stored from SafeXpress</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <input type="search" id="sx-master-search" placeholder="Search Vendor No., Name, Contact, Email, GSTIN..." style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;min-width:250px;" />
+                <button id="sx-master-search-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Search</button>
+                <button id="btn-add-vm-vendor" class="btn btn-primary" type="button" style="padding:6px 12px;font-size:12.5px;">+ Add Vendor &amp; Contact</button>
+              </div>
+            </div>
+            <div id="vm-add-vendor-panel" class="hidden" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;margin-bottom:10px;">
+              <div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:8px;">Add New Vendor &amp; Contact Details</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
+                <input type="text" id="vm-new-vnum" placeholder="Vendor Number" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
+                <input type="text" id="vm-new-vname" placeholder="Vendor Name *" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
+                <input type="text" id="vm-new-person" placeholder="Contact Person" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
+                <input type="text" id="vm-new-contact" placeholder="Contact No." style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
+                <input type="email" id="vm-new-email" placeholder="Email ID" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
+                <input type="text" id="vm-new-gstin" placeholder="15-char GSTIN" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;text-transform:uppercase;" />
+              </div>
+              <div style="display:flex;gap:8px;margin-top:8px;">
+                <button id="vm-new-save" class="btn btn-success" type="button" style="padding:6px 14px;font-size:12.5px;">Save Vendor</button>
+                <button id="vm-new-cancel" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Cancel</button>
+              </div>
+            </div>
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Vendor Number</th>
+                    <th>SafeXpress Vendor Name</th>
+                    <th>Contact Person</th>
+                    <th>Contact No.</th>
+                    <th>Email ID</th>
+                    <th>GSTIN</th>
+                    <th>Last Updated</th>
+                    <th class="center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="sx-master-tbody">
+                  <tr><td colspan="9" class="center">No SafeXpress vendors stored yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
             <div class="section-header" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <h2>Unmatched SafeXpress Creditors</h2>
@@ -742,55 +791,6 @@
                 </thead>
                 <tbody id="both-zero-tbody">
                   <tr><td colspan="7" class="center">No both-side zero balance vendors found.</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
-              <div>
-                <h2>Stored SafeXpress Vendor Master</h2>
-                <span class="hint" id="master-count-hint">0 vendor(s) stored from SafeXpress</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <input type="search" id="sx-master-search" placeholder="Search Vendor No., Name, Contact, Email, GSTIN..." style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;min-width:250px;" />
-                <button id="sx-master-search-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Search</button>
-                <button id="btn-add-vm-vendor" class="btn btn-primary" type="button" style="padding:6px 12px;font-size:12.5px;">+ Add Vendor &amp; Contact</button>
-              </div>
-            </div>
-            <div id="vm-add-vendor-panel" class="hidden" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;margin-bottom:10px;">
-              <div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:8px;">Add New Vendor &amp; Contact Details</div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;">
-                <input type="text" id="vm-new-vnum" placeholder="Vendor Number" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
-                <input type="text" id="vm-new-vname" placeholder="Vendor Name *" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
-                <input type="text" id="vm-new-person" placeholder="Contact Person" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
-                <input type="text" id="vm-new-contact" placeholder="Contact No." style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
-                <input type="email" id="vm-new-email" placeholder="Email ID" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
-                <input type="text" id="vm-new-gstin" placeholder="15-char GSTIN" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;text-transform:uppercase;" />
-              </div>
-              <div style="display:flex;gap:8px;margin-top:8px;">
-                <button id="vm-new-save" class="btn btn-success" type="button" style="padding:6px 14px;font-size:12.5px;">Save Vendor</button>
-                <button id="vm-new-cancel" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Cancel</button>
-              </div>
-            </div>
-            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th class="center">Sr. No.</th>
-                    <th>Vendor Number</th>
-                    <th>SafeXpress Vendor Name</th>
-                    <th>Contact Person</th>
-                    <th>Contact No.</th>
-                    <th>Email ID</th>
-                    <th>GSTIN</th>
-                    <th>Last Updated</th>
-                    <th class="center">Action</th>
-                  </tr>
-                </thead>
-                <tbody id="sx-master-tbody">
-                  <tr><td colspan="9" class="center">No SafeXpress vendors stored yet.</td></tr>
                 </tbody>
               </table>
             </div>

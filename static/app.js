@@ -3740,6 +3740,7 @@
 
   // GST Mismatch Report (Oracle GSTR 2B)
   let _gstData = null;
+  let _gstFollowups = {};
   let _gstPage = 1;
 
   const getFilteredGstRows = () => {
@@ -3829,10 +3830,115 @@
           })
           .join("")
       : `<tr><td colspan="21" class="center">No GST mismatch rows match the current filter.</td></tr>`;
+    renderGstVendorSummary(filtered);
+  };
+
+  const renderGstVendorSummary = (rowsSource) => {
+    const tbody = el("gst-summary-tbody");
+    const meta = el("gst-summary-meta");
+    if (!tbody) return;
+    const rows = rowsSource || getFilteredGstRows();
+    if (!rows.length) {
+      if (meta) meta.textContent = "0 supplier(s)";
+      tbody.innerHTML = `<tr><td colspan="12" class="center">Upload GST Mismatch sheet to view vendor-wise follow-up summary.</td></tr>`;
+      return;
+    }
+
+    const masterList = (state.audit && state.audit.safexpress_vendor_master) || [];
+    const masterByName = new Map();
+    masterList.forEach((m) => {
+      if (m.vendor_name) masterByName.set(m.vendor_name.trim().toLowerCase(), m);
+    });
+
+    const grouped = new Map();
+    rows.forEach((r) => {
+      const sName = r.supplier_name || "Unknown";
+      const gstin = r.supplier_gstin || "";
+      const key = `${sName.trim().toLowerCase()}|${gstin.trim().toUpperCase()}`;
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          key,
+          supplier_name: sName,
+          supplier_gstin: gstin,
+          state: r.state || "",
+          count: 0,
+          taxable: 0,
+          gst: 0,
+          inv: 0,
+        });
+      }
+      const g = grouped.get(key);
+      g.count += 1;
+      g.taxable += Number(r.taxable_value) || 0;
+      g.gst += (Number(r.igst_amt) || 0) + (Number(r.cgst_amt) || 0) + (Number(r.sgst_amt) || 0);
+      g.inv += Number(r.invoice_value) || 0;
+    });
+
+    const q = (el("gst-summary-search")?.value || "").trim().toLowerCase();
+    const stFilter = el("gst-summary-status-filter")?.value || "all";
+
+    const list = Array.from(grouped.values())
+      .map((g) => {
+        const fu = _gstFollowups[g.key] || {};
+        return {
+          ...g,
+          status: fu.status || "Pending Follow-up",
+          remarks: fu.remarks || "",
+        };
+      })
+      .filter((g) => {
+        if (stFilter !== "all" && g.status !== stFilter) return false;
+        if (q) {
+          const blob = `${g.supplier_name} ${g.supplier_gstin} ${g.state} ${g.status} ${g.remarks}`.toLowerCase();
+          if (!blob.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => Math.abs(b.gst) - Math.abs(a.gst));
+
+    if (meta) meta.textContent = `${list.length} supplier(s) | ${rows.length} mismatch doc(s)`;
+
+    const statusBadge = (st) => {
+      if (st === "Resolved / Corrected") return "badge-matched";
+      if (st === "Hold Payment") return "badge-missing-sx";
+      if (st === "Vendor Promised GSTR-1" || st === "Email/Call Sent") return "badge-mismatch";
+      return "badge-missing-am";
+    };
+
+    tbody.innerHTML = list.length
+      ? list
+          .map((g, idx) => {
+            const vm = masterByName.get(g.supplier_name.trim().toLowerCase());
+            const contactParts = [];
+            if (vm && vm.contact_person) contactParts.push(vm.contact_person);
+            if (vm && vm.contact_no) contactParts.push(vm.contact_no);
+            if (vm && vm.email_id) contactParts.push(vm.email_id);
+            const contactStr = contactParts.length ? contactParts.join(" | ") : "—";
+            return `
+              <tr data-gkey="${escapeHtml(g.key)}" data-sname="${escapeHtml(g.supplier_name)}" data-gstin="${escapeHtml(g.supplier_gstin)}">
+                <td class="center">${idx + 1}</td>
+                <td><span class="vendor-link gst-sum-filter-vendor" data-vendor="${escapeHtml(g.supplier_name)}" title="Click to filter invoices above">${escapeHtml(g.supplier_name)}</span></td>
+                <td>${escapeHtml(g.supplier_gstin || "—")}</td>
+                <td>${escapeHtml(g.state || "—")}</td>
+                <td style="font-size:11.5px;max-width:210px;white-space:normal;">${escapeHtml(contactStr)}</td>
+                <td class="center"><strong>${g.count}</strong></td>
+                <td class="right">${fmtAmount(g.taxable)}</td>
+                <td class="right"><strong>${fmtAmount(g.gst)}</strong></td>
+                <td class="right">${fmtAmount(g.inv)}</td>
+                <td class="center gst-fu-status-cell"><span class="badge ${statusBadge(g.status)}">${escapeHtml(g.status)}</span></td>
+                <td class="gst-fu-remarks-cell" style="max-width:240px;white-space:normal;">${escapeHtml(g.remarks || "—")}</td>
+                <td class="center gst-fu-action-cell" style="white-space:nowrap;">
+                  <button type="button" class="btn btn-secondary btn-sm gst-fu-edit-btn" style="padding:4px 10px;font-size:11.5px;">Edit</button>
+                </td>
+              </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="12" class="center">No suppliers match the current follow-up filter.</td></tr>`;
   };
 
   const applyGstPayload = (data) => {
     _gstData = data;
+    _gstFollowups = data.followups || _gstFollowups || {};
     _gstPage = 1;
     if (el("gst-file-meta") && data.filename) {
       const ts = data.uploaded_at ? new Date(data.uploaded_at).toLocaleString() : "";
@@ -3960,6 +4066,76 @@
       });
     }
   });
+
+  if (el("gst-summary-search")) {
+    el("gst-summary-search").addEventListener("input", () => renderGstVendorSummary());
+  }
+  if (el("gst-summary-status-filter")) {
+    el("gst-summary-status-filter").addEventListener("change", () => renderGstVendorSummary());
+  }
+  if (el("gst-summary-tbody")) {
+    el("gst-summary-tbody").addEventListener("click", async (ev) => {
+      const vJump = ev.target.closest(".gst-sum-filter-vendor");
+      if (vJump && vJump.dataset.vendor) {
+        if (el("gst-search")) {
+          el("gst-search").value = vJump.dataset.vendor;
+          _gstPage = 1;
+          renderGstMismatchView();
+        }
+        return;
+      }
+      const editBtn = ev.target.closest(".gst-fu-edit-btn");
+      const saveBtn = ev.target.closest(".gst-fu-save-btn");
+      const cancelBtn = ev.target.closest(".gst-fu-cancel-btn");
+      const tr = ev.target.closest("tr");
+      if (!tr) return;
+
+      if (editBtn) {
+        const curStatus = tr.querySelector(".gst-fu-status-cell")?.textContent.trim() || "Pending Follow-up";
+        const curRemarks = tr.querySelector(".gst-fu-remarks-cell")?.textContent.trim() || "";
+        const statuses = [
+          "Pending Follow-up",
+          "Email/Call Sent",
+          "Vendor Promised GSTR-1",
+          "Resolved / Corrected",
+          "Hold Payment",
+        ];
+        tr.querySelector(".gst-fu-status-cell").innerHTML = `<select class="gst-fu-inp-status" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:11.5px;">` +
+          statuses.map((s) => `<option value="${escapeHtml(s)}" ${s === curStatus ? "selected" : ""}>${escapeHtml(s)}</option>`).join("") +
+          `</select>`;
+        tr.querySelector(".gst-fu-remarks-cell").innerHTML = `<input type="text" class="gst-fu-inp-remarks" value="${escapeHtml(curRemarks === "—" ? "" : curRemarks)}" placeholder="Enter follow-up remarks..." style="width:210px;padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:12px;" />`;
+        tr.querySelector(".gst-fu-action-cell").innerHTML = `
+          <button type="button" class="btn btn-primary btn-sm gst-fu-save-btn" style="padding:4px 9px;font-size:11.5px;">Save</button>
+          <button type="button" class="btn btn-secondary btn-sm gst-fu-cancel-btn" style="padding:4px 8px;font-size:11.5px;margin-left:4px;">Cancel</button>
+        `;
+      } else if (cancelBtn) {
+        renderGstVendorSummary();
+      } else if (saveBtn) {
+        const key = tr.dataset.gkey || "";
+        const sName = tr.dataset.sname || "";
+        const gstin = tr.dataset.gstin || "";
+        const status = tr.querySelector(".gst-fu-inp-status")?.value || "Pending Follow-up";
+        const remarks = tr.querySelector(".gst-fu-inp-remarks")?.value.trim() || "";
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+        try {
+          const res = await fetch("/api/gst-mismatch/followup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ supplier_key: key, supplier_name: sName, gstin, status, remarks }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Failed to save follow-up.");
+          _gstFollowups = data.followups || _gstFollowups;
+          renderGstVendorSummary();
+        } catch (err) {
+          showError(err.message);
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save";
+        }
+      }
+    });
+  }
 
   if (el("btn-refresh-data")) {
     el("btn-refresh-data").addEventListener("click", async () => {

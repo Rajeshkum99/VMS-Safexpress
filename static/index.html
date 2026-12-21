@@ -1295,6 +1295,54 @@
               </table>
             </div>
           </div>
+
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Vendor-wise GST Mismatch Summary &amp; Follow-up</h2>
+                <span class="hint">Summary by Supplier for GST follow-up — click Supplier Name to filter invoices above or Edit to save Follow-up Status &amp; Remarks</span>
+              </div>
+              <span class="hint" id="gst-summary-meta">0 supplier(s)</span>
+            </div>
+
+            <div class="toolbar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+              <div class="search-wrap" style="min-width:220px;flex:1;">
+                <input type="search" id="gst-summary-search" placeholder="Search supplier, GSTIN, state, or follow-up remarks..." />
+              </div>
+              <select id="gst-summary-status-filter" style="padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
+                <option value="all">All Follow-up Statuses</option>
+                <option value="Pending Follow-up">Pending Follow-up</option>
+                <option value="Email/Call Sent">Email/Call Sent</option>
+                <option value="Vendor Promised GSTR-1">Vendor Promised GSTR-1</option>
+                <option value="Resolved / Corrected">Resolved / Corrected</option>
+                <option value="Hold Payment">Hold Payment</option>
+              </select>
+            </div>
+
+            <div class="table-wrap" style="max-height:420px;overflow:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Supplier Name</th>
+                    <th>Supplier GSTIN</th>
+                    <th>State</th>
+                    <th>Contact Info (Vendor Master)</th>
+                    <th class="center">Docs</th>
+                    <th class="right">Taxable Value (₹)</th>
+                    <th class="right">Total GST (₹)</th>
+                    <th class="right">Invoice Value (₹)</th>
+                    <th class="center">Follow-up Status</th>
+                    <th>Follow-up Remarks</th>
+                    <th class="center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="gst-summary-tbody">
+                  <tr><td colspan="12" class="center">Upload GST Mismatch sheet to view vendor-wise follow-up summary.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- VIEW 10: VENDOR STATEMENTS (Any Format, Listed by Vendor) -->
@@ -1634,6 +1682,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=58"></script>
+  <script src="/static/app.js?v=59"></script>
 </body>
 </html>

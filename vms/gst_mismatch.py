@@ -240,8 +240,8 @@ def parse_oracle_gst_mismatch(file_bytes: bytes, filename: str) -> dict[str, Any
     }
 
 
-def export_gst_mismatch_excel(data: dict[str, Any]) -> bytes:
-    """Export Oracle GST Mismatch report to a formatted Excel (.xlsx) workbook."""
+def export_gst_mismatch_excel(data: dict[str, Any], followups: dict[str, Any] | None = None) -> bytes:
+    """Export Oracle GST Mismatch report and Vendor-wise Follow-up Summary to Excel (.xlsx)."""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "GST Mismatch"
@@ -312,9 +312,114 @@ def export_gst_mismatch_excel(data: dict[str, Any]) -> bytes:
     ws.freeze_panes = "A2"
     ws.auto_filter.ref = f"A1:{get_column_letter(len(columns))}{max(1, len(rows) + 1)}"
 
+    # Second worksheet: Vendor Summary & Follow-up
+    ws_sum = wb.create_sheet(title="Vendor Summary & Followup")
+    sum_headers = [
+        "Sr. No.",
+        "Supplier Name",
+        "Supplier GSTIN",
+        "State",
+        "Mismatch Docs",
+        "Taxable Value",
+        "Total GST",
+        "Invoice Value",
+        "Follow-up Status",
+        "Follow-up Remarks",
+        "Updated At",
+    ]
+    for c_idx, h in enumerate(sum_headers, start=1):
+        cell = ws_sum.cell(row=1, column=c_idx, value=h)
+        cell.fill = hdr_fill
+        cell.font = hdr_font
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.border = border
+
+    f_map = followups or {}
+    grouped: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        sname = row.get("supplier_name") or "Unknown"
+        gstin = row.get("supplier_gstin") or ""
+        gkey = f"{sname.strip().lower()}|{gstin.strip().upper()}"
+        if gkey not in grouped:
+            grouped[gkey] = {
+                "supplier_name": sname,
+                "supplier_gstin": gstin,
+                "state": row.get("state") or "",
+                "count": 0,
+                "taxable": 0.0,
+                "gst": 0.0,
+                "inv": 0.0,
+            }
+        g = grouped[gkey]
+        g["count"] += 1
+        g["taxable"] += float(row.get("taxable_value") or 0.0)
+        g["gst"] += float(row.get("igst_amt") or 0.0) + float(row.get("cgst_amt") or 0.0) + float(row.get("sgst_amt") or 0.0)
+        g["inv"] += float(row.get("invoice_value") or 0.0)
+
+    sorted_groups = sorted(grouped.items(), key=lambda kv: abs(kv[1]["gst"]), reverse=True)
+    for idx, (gkey, g) in enumerate(sorted_groups, start=1):
+        fu = f_map.get(gkey) or {}
+        vals = [
+            idx,
+            g["supplier_name"],
+            g["supplier_gstin"],
+            g["state"],
+            g["count"],
+            round(g["taxable"], 2),
+            round(g["gst"], 2),
+            round(g["inv"], 2),
+            fu.get("status") or "Pending Follow-up",
+            fu.get("remarks") or "",
+            fu.get("updated_at") or "",
+        ]
+        for c_idx, v in enumerate(vals, start=1):
+            c = ws_sum.cell(row=idx + 1, column=c_idx, value=v)
+            c.border = border
+            if c_idx in {6, 7, 8}:
+                c.number_format = "#,##0.00"
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            elif c_idx in {1, 5}:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+
+    for c_idx, h in enumerate(sum_headers, start=1):
+        ws_sum.column_dimensions[get_column_letter(c_idx)].width = max(14, min(38, len(h) + 8))
+    ws_sum.freeze_panes = "A2"
+
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+def load_gst_followups(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_gst_followup(
+    path: Path,
+    supplier_key: str,
+    supplier_name: str,
+    gstin: str,
+    status: str,
+    remarks: str,
+) -> dict[str, Any]:
+    store = load_gst_followups(path)
+    store[supplier_key] = {
+        "supplier_key": supplier_key,
+        "supplier_name": supplier_name.strip(),
+        "gstin": gstin.strip().upper(),
+        "status": status.strip() or "Pending Follow-up",
+        "remarks": remarks.strip(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(store, ensure_ascii=False), encoding="utf-8")
+    return store
 
 
 def save_gst_mismatch_store(path: Path, data: dict[str, Any]) -> None:

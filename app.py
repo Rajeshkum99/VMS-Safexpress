@@ -1436,45 +1436,75 @@ def api_update_vendor_contact(req: VendorContactRequest) -> JSONResponse:
 
 
 GST_MISMATCH_FILE = DATA_DIR / "gst_mismatch.json"
+GST_FOLLOWUPS_FILE = DATA_DIR / "gst_followups.json"
 
 
 @app.get("/api/gst-mismatch")
 def api_get_gst_mismatch() -> JSONResponse:
-    """Return the last uploaded Oracle GST Mismatch report."""
-    from vms.gst_mismatch import load_gst_mismatch_store
+    """Return the last uploaded Oracle GST Mismatch report and vendor follow-ups."""
+    from vms.gst_mismatch import load_gst_followups, load_gst_mismatch_store
 
     data = load_gst_mismatch_store(GST_MISMATCH_FILE)
+    followups = load_gst_followups(GST_FOLLOWUPS_FILE)
     if not data:
-        return JSONResponse({"has_data": False, "rows": []})
-    return JSONResponse({"has_data": True, **data})
+        return JSONResponse({"has_data": False, "rows": [], "followups": followups})
+    return JSONResponse({"has_data": True, **data, "followups": followups})
 
 
 @app.post("/api/gst-mismatch/upload")
 async def api_upload_gst_mismatch(file: UploadFile = File(...)) -> JSONResponse:
     """Upload and parse an Oracle GST Mismatch Excel/CSV sheet."""
-    from vms.gst_mismatch import parse_oracle_gst_mismatch, save_gst_mismatch_store
+    from vms.gst_mismatch import load_gst_followups, parse_oracle_gst_mismatch, save_gst_mismatch_store
 
     try:
         content = await file.read()
         fname = file.filename or "gst_mismatch.xlsx"
         parsed = parse_oracle_gst_mismatch(content, fname)
         save_gst_mismatch_store(GST_MISMATCH_FILE, parsed)
-        return JSONResponse({"has_data": True, **parsed})
+        followups = load_gst_followups(GST_FOLLOWUPS_FILE)
+        return JSONResponse({"has_data": True, **parsed, "followups": followups})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"GST Mismatch upload failed: {exc}") from exc
 
 
+class GstFollowupRequest(BaseModel):
+    supplier_key: str
+    supplier_name: str
+    gstin: str = ""
+    status: str = "Pending Follow-up"
+    remarks: str = ""
+
+
+@app.post("/api/gst-mismatch/followup")
+def api_save_gst_followup(req: GstFollowupRequest) -> JSONResponse:
+    """Save vendor follow-up status and remarks for GST Mismatch tracking."""
+    from vms.gst_mismatch import save_gst_followup
+
+    if not req.supplier_key.strip():
+        raise HTTPException(status_code=400, detail="Supplier key is required.")
+    followups = save_gst_followup(
+        GST_FOLLOWUPS_FILE,
+        supplier_key=req.supplier_key,
+        supplier_name=req.supplier_name,
+        gstin=req.gstin,
+        status=req.status,
+        remarks=req.remarks,
+    )
+    return JSONResponse({"ok": True, "followups": followups})
+
+
 @app.get("/api/gst-mismatch/download")
 def api_download_gst_mismatch() -> Response:
     """Download the stored Oracle GST Mismatch report as formatted Excel."""
-    from vms.gst_mismatch import export_gst_mismatch_excel, load_gst_mismatch_store
+    from vms.gst_mismatch import export_gst_mismatch_excel, load_gst_followups, load_gst_mismatch_store
 
     data = load_gst_mismatch_store(GST_MISMATCH_FILE)
     if not data:
         raise HTTPException(status_code=404, detail="No GST Mismatch report uploaded yet.")
-    xlsx_bytes = export_gst_mismatch_excel(data)
+    followups = load_gst_followups(GST_FOLLOWUPS_FILE)
+    xlsx_bytes = export_gst_mismatch_excel(data, followups=followups)
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

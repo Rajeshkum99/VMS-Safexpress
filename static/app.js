@@ -715,6 +715,66 @@
     });
   }
 
+  if (el("btn-add-vm-vendor")) {
+    el("btn-add-vm-vendor").addEventListener("click", () => {
+      if (el("vm-add-vendor-panel")) {
+        el("vm-add-vendor-panel").classList.toggle("hidden");
+        if (!el("vm-add-vendor-panel").classList.contains("hidden") && el("vm-new-vname")) {
+          el("vm-new-vname").focus();
+        }
+      }
+    });
+  }
+  if (el("vm-new-cancel")) {
+    el("vm-new-cancel").addEventListener("click", () => {
+      if (el("vm-add-vendor-panel")) el("vm-add-vendor-panel").classList.add("hidden");
+    });
+  }
+  if (el("vm-new-save")) {
+    el("vm-new-save").addEventListener("click", async () => {
+      const vName = (el("vm-new-vname")?.value || "").trim();
+      const vNum = (el("vm-new-vnum")?.value || "").trim();
+      const cPerson = (el("vm-new-person")?.value || "").trim();
+      const cNo = (el("vm-new-contact")?.value || "").trim();
+      const email = (el("vm-new-email")?.value || "").trim();
+      const gstin = (el("vm-new-gstin")?.value || "").trim().toUpperCase();
+      if (!vName) {
+        showError("Please enter Vendor Name.");
+        return;
+      }
+      const btn = el("vm-new-save");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      hideError();
+      try {
+        const res = await fetch("/api/vendor-master/contact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vendor_name: vName,
+            vendor_number: vNum,
+            contact_person: cPerson,
+            contact_no: cNo,
+            email_id: email,
+            gstin,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to add vendor.");
+        ["vm-new-vnum", "vm-new-vname", "vm-new-person", "vm-new-contact", "vm-new-email", "vm-new-gstin"].forEach((id) => {
+          if (el(id)) el(id).value = "";
+        });
+        if (el("vm-add-vendor-panel")) el("vm-add-vendor-panel").classList.add("hidden");
+        if (data.audit) renderAudit(data.audit);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Vendor";
+      }
+    });
+  }
+
   if (el("sx-master-tbody")) {
     el("sx-master-tbody").addEventListener("click", async (ev) => {
       const editBtn = ev.target.closest(".vm-edit-contact-btn");

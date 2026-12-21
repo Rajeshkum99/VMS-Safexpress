@@ -1335,3 +1335,27 @@ def api_delete_vendor_statement(vendor_key: str) -> JSONResponse:
     if not ok:
         raise HTTPException(status_code=404, detail="Vendor statement not found.")
     return JSONResponse({"ok": True, "statements": audit_store.list_vendor_statements()})
+
+
+class VendorContactRequest(BaseModel):
+    vendor_name: str
+    vendor_number: str = ""
+    contact_no: str = ""
+    email_id: str = ""
+    gstin: str = ""
+
+
+@app.post("/api/vendor-master/contact")
+def api_update_vendor_contact(req: VendorContactRequest) -> JSONResponse:
+    """Save editable Contact No., Email ID, and GSTIN for a SafeXpress Vendor Master row."""
+    try:
+        updated = audit_store.update_vendor_contact(
+            vendor_name=req.vendor_name,
+            vendor_number=req.vendor_number,
+            contact_no=req.contact_no,
+            email_id=req.email_id,
+            gstin=req.gstin,
+        )
+        return JSONResponse({"ok": True, "vendor": updated, "audit": audit_store.get_summary()})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

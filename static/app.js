@@ -549,18 +549,78 @@
         ? masterList
             .map(
               (m, idx) => `
-            <tr>
+            <tr data-vname="${escapeHtml(m.vendor_name || "")}" data-vnum="${escapeHtml(m.vendor_number || "")}">
               <td class="center">${idx + 1}</td>
               <td>${escapeHtml(m.vendor_number)}</td>
               <td>${escapeHtml(m.vendor_name)}</td>
+              <td class="vm-col-contact">${escapeHtml(m.contact_no || "—")}</td>
+              <td class="vm-col-email">${escapeHtml(m.email_id || "—")}</td>
+              <td class="vm-col-gstin">${escapeHtml(m.gstin || "—")}</td>
               <td>${escapeHtml(new Date(m.updated_at).toLocaleString())}</td>
+              <td class="center vm-col-action">
+                <button type="button" class="btn btn-secondary btn-sm vm-edit-contact-btn" style="padding:4px 10px;font-size:11.5px;">Edit</button>
+              </td>
             </tr>`
             )
             .join("")
-        : `<tr><td colspan="4" class="center">No SafeXpress vendors stored yet.</td></tr>`;
+        : `<tr><td colspan="8" class="center">No SafeXpress vendors stored yet.</td></tr>`;
     }
     renderMasterNameMatching(masterList);
   };
+
+  if (el("sx-master-tbody")) {
+    el("sx-master-tbody").addEventListener("click", async (ev) => {
+      const editBtn = ev.target.closest(".vm-edit-contact-btn");
+      const saveBtn = ev.target.closest(".vm-save-contact-btn");
+      const cancelBtn = ev.target.closest(".vm-cancel-contact-btn");
+      const tr = ev.target.closest("tr");
+      if (!tr) return;
+
+      if (editBtn) {
+        const curContact = tr.querySelector(".vm-col-contact")?.textContent.trim() || "";
+        const curEmail = tr.querySelector(".vm-col-email")?.textContent.trim() || "";
+        const curGstin = tr.querySelector(".vm-col-gstin")?.textContent.trim() || "";
+        tr.querySelector(".vm-col-contact").innerHTML = `<input type="text" class="vm-inp-contact" value="${escapeHtml(curContact === "—" ? "" : curContact)}" placeholder="Contact No." style="width:120px;padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:12px;" />`;
+        tr.querySelector(".vm-col-email").innerHTML = `<input type="email" class="vm-inp-email" value="${escapeHtml(curEmail === "—" ? "" : curEmail)}" placeholder="Email ID" style="width:165px;padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:12px;" />`;
+        tr.querySelector(".vm-col-gstin").innerHTML = `<input type="text" class="vm-inp-gstin" value="${escapeHtml(curGstin === "—" ? "" : curGstin)}" placeholder="15-char GSTIN" style="width:140px;padding:4px 6px;border:1px solid #94a3b8;border-radius:5px;font-size:12px;text-transform:uppercase;" />`;
+        tr.querySelector(".vm-col-action").innerHTML = `
+          <button type="button" class="btn btn-primary btn-sm vm-save-contact-btn" style="padding:4px 9px;font-size:11.5px;">Save</button>
+          <button type="button" class="btn btn-secondary btn-sm vm-cancel-contact-btn" style="padding:4px 8px;font-size:11.5px;margin-left:4px;">Cancel</button>
+        `;
+      } else if (cancelBtn) {
+        renderAudit();
+      } else if (saveBtn) {
+        const vendorName = tr.dataset.vname || "";
+        const vendorNumber = tr.dataset.vnum || "";
+        const contactNo = tr.querySelector(".vm-inp-contact")?.value.trim() || "";
+        const emailId = tr.querySelector(".vm-inp-email")?.value.trim() || "";
+        const gstin = tr.querySelector(".vm-inp-gstin")?.value.trim().toUpperCase() || "";
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+        try {
+          const res = await fetch("/api/vendor-master/contact", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              vendor_name: vendorName,
+              vendor_number: vendorNumber,
+              contact_no: contactNo,
+              email_id: emailId,
+              gstin,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Failed to save vendor contact details.");
+          state.audit = data.audit;
+          renderAudit();
+        } catch (err) {
+          showError(err.message);
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save";
+        }
+      }
+    });
+  }
 
   const renderMasterNameMatching = (masterList = []) => {
     const tbody = el("vm-match-tbody");

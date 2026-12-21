@@ -120,15 +120,46 @@ class AuditStore:
             v_num = getattr(r, "vendor_number", None)
             if v_name and v_num:
                 key = _norm_key(v_name)
+                existing = master.get(key) if isinstance(master.get(key), dict) else {}
                 master[key] = {
                     "vendor_number": v_num,
                     "vendor_name": v_name,
+                    "contact_no": existing.get("contact_no", ""),
+                    "email_id": existing.get("email_id", ""),
+                    "gstin": existing.get("gstin", ""),
                     "updated_at": ts,
                 }
                 added_or_updated += 1
         if added_or_updated:
             self._save()
         return added_or_updated
+
+    def update_vendor_contact(
+        self,
+        vendor_name: str,
+        vendor_number: str = "",
+        contact_no: str = "",
+        email_id: str = "",
+        gstin: str = "",
+    ) -> dict[str, Any]:
+        """Update Contact No., Email ID, and GSTIN for a SafeXpress vendor in master."""
+        key = _norm_key(vendor_name)
+        if not key:
+            raise ValueError("Vendor Name is required.")
+        ts = datetime.now(timezone.utc).isoformat()
+        master = self.data.setdefault("safexpress_vendor_master", {})
+        existing = master.get(key) if isinstance(master.get(key), dict) else {}
+        entry = {
+            "vendor_number": vendor_number.strip() or existing.get("vendor_number", ""),
+            "vendor_name": vendor_name.strip() or existing.get("vendor_name", vendor_name),
+            "contact_no": contact_no.strip(),
+            "email_id": email_id.strip(),
+            "gstin": gstin.strip().upper(),
+            "updated_at": ts,
+        }
+        master[key] = entry
+        self._save()
+        return entry
 
     def get_vendor_master_map(self) -> dict[str, str]:
         """Return {normalized_vendor_name: vendor_number} from stored SafeXpress master."""

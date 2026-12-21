@@ -1549,6 +1549,24 @@ def api_gstin_lookup(gstin: str) -> JSONResponse:
         return_status = "Check Live on Official GST Portal"
 
     suppliers = sorted({r.get("supplier_name") for r in matching_rows if r.get("supplier_name")})
+    sup_norms = {s.strip().lower() for s in suppliers}
+    vm_matches: list[dict[str, Any]] = []
+    for entry in (audit_store.data.get("safexpress_vendor_master") or {}).values():
+        if not isinstance(entry, dict):
+            continue
+        eg = (entry.get("gstin") or "").strip().upper()
+        en = (entry.get("vendor_name") or "").strip().lower()
+        if (g and eg == g) or (en and en in sup_norms):
+            vm_matches.append(
+                {
+                    "vendor_number": entry.get("vendor_number") or "",
+                    "vendor_name": entry.get("vendor_name") or "",
+                    "contact_person": entry.get("contact_person") or "",
+                    "contact_no": entry.get("contact_no") or "",
+                    "email_id": entry.get("email_id") or "",
+                    "gstin": entry.get("gstin") or "",
+                }
+            )
     total_taxable = round(sum(float(r.get("taxable_value") or 0) for r in matching_rows), 2)
     total_gst = round(
         sum(
@@ -1565,6 +1583,7 @@ def api_gstin_lookup(gstin: str) -> JSONResponse:
             "mismatch_count": mismatch_count,
             "doc_count": len(matching_rows),
             "suppliers": suppliers,
+            "vendor_master_contacts": vm_matches,
             "total_taxable": total_taxable,
             "total_gst": total_gst,
             "cancelled_notes": cancelled_msgs[:3],

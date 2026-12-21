@@ -4158,6 +4158,23 @@
           <td class="right">${fmtAmount(x.gst_amt)}</td>
         </tr>`).join("");
 
+      const contactCards = (d.vendor_master_contacts || []).length
+        ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px;margin-bottom:12px;">
+             <div style="font-size:11.5px;font-weight:700;color:#1e40af;margin-bottom:6px;">SAFEXPRESS VENDOR MASTER — CONTACT DETAILS</div>
+             ${d.vendor_master_contacts.map((c) => `
+               <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:#0f172a;padding:4px 0;">
+                 <span><strong>Vendor No:</strong> ${escapeHtml(c.vendor_number || "—")}</span>
+                 <span><strong>Name:</strong> ${escapeHtml(c.vendor_name || "—")}</span>
+                 <span><strong>Contact Person:</strong> ${escapeHtml(c.contact_person || "—")}</span>
+                 <span><strong>Contact No:</strong> ${escapeHtml(c.contact_no || "—")}</span>
+                 <span><strong>Email:</strong> ${escapeHtml(c.email_id || "—")}</span>
+                 <span><strong>Master GSTIN:</strong> ${escapeHtml(c.gstin || "—")}</span>
+               </div>`).join("")}
+           </div>`
+        : `<div style="background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#64748b;">
+             No Contact Details saved yet in SafeXpress Vendor Master for this supplier (add Contact Person / No. / Email in <strong>Sundry Creditors Report → Stored SafeXpress Vendor Master</strong>).
+           </div>`;
+
       body.innerHTML = `
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
           <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
@@ -4166,7 +4183,7 @@
           </div>
           <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
             <div class="hint">Return Filing Status (GSTR-2B)</div>
-            <div style="margin-top:4px;"><span class="badge ${retBadgeCls}">${escapeHtml(d.return_status)}</span></div>
+            <div style="margin-top:4px;"><span class="badge ${retBadgeCls}" style="white-space:normal;word-break:break-word;display:inline-block;line-height:1.35;">${escapeHtml(d.return_status)}</span></div>
           </div>
           <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
             <div class="hint">PAN &amp; Entity Type</div>
@@ -4179,6 +4196,7 @@
             <div class="hint">Docs: ${d.doc_count} | GST: ₹${fmtAmount(d.total_gst)}</div>
           </div>
         </div>
+        ${contactCards}
         ${d.suppliers && d.suppliers.length ? `<div style="margin-bottom:10px;font-size:12.5px;"><strong>Supplier(s):</strong> ${escapeHtml(d.suppliers.join(", "))}</div>` : ""}
         <div class="table-wrap" style="max-height:280px;overflow:auto;">
           <table>

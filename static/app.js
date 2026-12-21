@@ -3886,8 +3886,15 @@
       const hdrRow = rows[rows.length - 1];
       if (!hdrRow) return;
 
-      Array.from(hdrRow.querySelectorAll("th")).forEach((th, colIdx) => {
+      const hdrCells = Array.from(hdrRow.querySelectorAll("th"));
+      const srColIdx = hdrCells.findIndex((h) => {
+        const lbl = h.textContent.replace(/[⇅▲▼]/g, "").trim().toLowerCase();
+        return /^(sr\.?\s*no\.?|serial\s*no\.?|sr\.?|#)$/.test(lbl);
+      });
+
+      hdrCells.forEach((th, colIdx) => {
         if (th.hasAttribute("colspan") && Number(th.getAttribute("colspan")) > 1) return;
+        if (colIdx === srColIdx) return;
         if (th.dataset.sortWired === "1") return;
         th.dataset.sortWired = "1";
         th.classList.add("th-sortable");
@@ -3898,7 +3905,7 @@
 
         th.addEventListener("click", () => {
           const cur = th.dataset.sortDir === "asc" ? "desc" : "asc";
-          Array.from(hdrRow.querySelectorAll("th")).forEach((other) => {
+          hdrCells.forEach((other) => {
             other.removeAttribute("data-sort-dir");
             const oi = other.querySelector(".sort-ind");
             if (oi) oi.textContent = "⇅";
@@ -3906,9 +3913,11 @@
           th.dataset.sortDir = cur;
           ind.textContent = cur === "asc" ? "▲" : "▼";
 
-          const trs = Array.from(tbody.querySelectorAll("tr")).filter((tr) => tr.children.length > 1);
-          if (!trs.length) return;
-          trs.sort((a, b) => {
+          const allTrs = Array.from(tbody.querySelectorAll("tr")).filter((tr) => tr.children.length > 1);
+          const normalTrs = allTrs.filter((tr) => !tr.classList.contains("totals-row"));
+          const totalTrs = allTrs.filter((tr) => tr.classList.contains("totals-row"));
+          if (!normalTrs.length) return;
+          normalTrs.sort((a, b) => {
             const va = parseSortVal(a.children[colIdx]?.innerText || "");
             const vb = parseSortVal(b.children[colIdx]?.innerText || "");
             let cmp = 0;
@@ -3919,7 +3928,13 @@
             }
             return cur === "asc" ? cmp : -cmp;
           });
-          trs.forEach((tr) => tbody.appendChild(tr));
+          normalTrs.forEach((tr, idx) => {
+            if (srColIdx >= 0 && tr.children[srColIdx]) {
+              tr.children[srColIdx].textContent = String(idx + 1);
+            }
+            tbody.appendChild(tr);
+          });
+          totalTrs.forEach((tr) => tbody.appendChild(tr));
         });
       });
     });

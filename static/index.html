@@ -571,21 +571,20 @@
 
         <!-- MODULE 6: SUNDRY CREDITORS REPORT -->
         <section id="view-creditors" class="view-panel hidden">
-          <div class="dash-two-col">
-            <div class="card">
-              <div class="section-header" style="flex-wrap:wrap;gap:8px;">
-                <div>
-                  <h2>Unmatched SafeXpress Creditors</h2>
-                  <span class="hint" id="unmatched-sx-meta">0 vendor(s) | Total: ₹0.00</span>
-                </div>
-                <select id="unmatched-sx-filter" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
-                  <option value="all">All Unmatched</option>
-                  <option value="gt50">Above +50 or Below -50 (&gt;50 / &lt;-50)</option>
-                  <option value="within50">Within -50 to +50</option>
-                  <option value="nonzero">Non-Zero (!= 0)</option>
-                </select>
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:8px;">
+              <div>
+                <h2>Unmatched SafeXpress Creditors</h2>
+                <span class="hint" id="unmatched-sx-meta">0 vendor(s) | Total: ₹0.00</span>
               </div>
-              <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+              <select id="unmatched-sx-filter" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+                <option value="all">All Unmatched</option>
+                <option value="gt50">Above +50 or Below -50 (&gt;50 / &lt;-50)</option>
+                <option value="within50">Within -50 to +50</option>
+                <option value="nonzero">Non-Zero (!= 0)</option>
+              </select>
+            </div>
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
                 <table>
                   <thead>
                     <tr>
@@ -615,7 +614,7 @@
                   <option value="nonzero">Non-Zero (!= 0)</option>
                 </select>
               </div>
-              <div class="table-wrap" style="max-height:320px;overflow-y:auto;">
+              <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
                 <table>
                   <thead>
                     <tr>
@@ -630,7 +629,6 @@
                 </table>
               </div>
             </div>
-          </div>
 
           <!-- Zero vs Non-Zero Closing Balance Module -->
           <div class="card">

@@ -3511,63 +3511,99 @@
         : `<tr><td colspan="${5 + mCols.length}" class="center">No vendorwise monthly data available.</td></tr>`;
     }
 
-    // 6. Statewise + Monthly Columns
+    // 6. Statewise + City + Monthly Pivot (Excel Pivot Format)
     const smHead = el("cf-sm-thead");
     const smBody = el("cf-sm-tbody");
     if (smHead && smBody) {
+      const fmtCellOpt = (val) => (Math.abs(val) > 0.005 ? `₹${fmtAmount(val)}` : "");
+      const inferCity = (v) => {
+        if (v.city && v.city !== "General") return v.city;
+        const p = String(v.particulars || "").trim();
+        const m = p.match(/[-–]\s*([A-Za-z][A-Za-z\s]{2,25})$/);
+        if (m && !/^(pvt ltd|private limited|ltd|llp|emd|retention|india)$/i.test(m[1].trim())) {
+          return m[1].trim();
+        }
+        return v.city || "General";
+      };
+
       smHead.innerHTML = `<tr>
-        <th class="center">Sr. No.</th>
-        <th>State</th>
-        <th class="center">Vendors</th>
-        <th class="center">Vouchers</th>
-        ${mCols.map((m) => `<th class="right">${escapeHtml(m.key)} (₹)</th>`).join("")}
-        <th class="right">Grand Total (₹)</th>
+        <th style="min-width:170px;">State</th>
+        <th style="min-width:150px;">City</th>
+        ${mCols.map((m) => `<th class="right">${escapeHtml(m.key)}</th>`).join("")}
+        <th class="right">Grand Total</th>
       </tr>`;
 
-      const smMap = new Map();
+      const stateGroups = new Map();
       const smColTotals = new Map();
       let smGrand = 0;
       rows.forEach((v) => {
         const st = v.state || "Unspecified";
+        const ct = inferCity(v);
         const m = cfMonthLabel(v.date);
         const amt = Number(v.credit) || 0;
-        if (!smMap.has(st)) {
-          smMap.set(st, { state: st, vendors: new Set(), count: 0, months: new Map(), total: 0 });
+        if (!stateGroups.has(st)) {
+          stateGroups.set(st, { state: st, cities: new Map(), months: new Map(), total: 0 });
         }
-        const b = smMap.get(st);
-        if (v.particulars) b.vendors.add(v.particulars);
-        b.count += 1;
-        b.total += amt;
+        const sg = stateGroups.get(st);
+        sg.total += amt;
         smGrand += amt;
+        if (!sg.cities.has(ct)) {
+          sg.cities.set(ct, { city: ct, months: new Map(), total: 0 });
+        }
+        const cg = sg.cities.get(ct);
+        cg.total += amt;
         if (m.sort && m.sort !== "0000-00") {
-          b.months.set(m.sort, (b.months.get(m.sort) || 0) + amt);
+          sg.months.set(m.sort, (sg.months.get(m.sort) || 0) + amt);
+          cg.months.set(m.sort, (cg.months.get(m.sort) || 0) + amt);
           smColTotals.set(m.sort, (smColTotals.get(m.sort) || 0) + amt);
         }
       });
-      const smRows = Array.from(smMap.values()).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
-      smBody.innerHTML = smRows.length
-        ? smRows
-            .map(
-              (b, i) => `
-          <tr>
-            <td class="center">${i + 1}</td>
-            <td><strong>${escapeHtml(b.state)}</strong></td>
-            <td class="center">${b.vendors.size}</td>
-            <td class="center">${b.count}</td>
-            ${mCols.map((m) => `<td class="right">${fmtAmount(b.months.get(m.sort) || 0)}</td>`).join("")}
-            <td class="right"><strong>${fmtAmount(b.total)}</strong></td>
-          </tr>`
-            )
-            .join("") +
-          `<tr class="totals-row">
-            <td class="center">—</td>
-            <td><strong>Grand Total (${smRows.length} states)</strong></td>
-            <td class="center"></td>
-            <td class="center"><strong>${rows.length}</strong></td>
-            ${mCols.map((m) => `<td class="right"><strong>${fmtAmount(smColTotals.get(m.sort) || 0)}</strong></td>`).join("")}
-            <td class="right"><strong>${fmtAmount(smGrand)}</strong></td>
-          </tr>`
-        : `<tr><td colspan="${5 + mCols.length}" class="center">No statewise monthly data available.</td></tr>`;
+
+      const sortedStates = Array.from(stateGroups.values()).sort((a, b) => a.state.localeCompare(b.state));
+      if (!sortedStates.length) {
+        smBody.innerHTML = `<tr><td colspan="${3 + mCols.length}" class="center">No statewise monthly data available.</td></tr>`;
+      } else {
+        let html = "";
+        sortedStates.forEach((sg, sIdx) => {
+          const cities = Array.from(sg.cities.values()).sort((a, b) => a.city.localeCompare(b.city));
+          const grpCls = `cf-sm-grp-${sIdx}`;
+          cities.forEach((cg, cIdx) => {
+            const stateCell = cIdx === 0
+              ? `<td style="background:#64748b;color:#fff;font-weight:700;cursor:pointer;" class="cf-sm-toggle" data-grp="${grpCls}">[−] ${escapeHtml(sg.state)}</td>`
+              : `<td style="background:#94a3b8;" class="${grpCls}"></td>`;
+            html += `<tr class="${cIdx > 0 ? grpCls : ""}">
+              ${stateCell}
+              <td>${escapeHtml(cg.city)}</td>
+              ${mCols.map((m) => `<td class="right">${fmtCellOpt(cg.months.get(m.sort) || 0)}</td>`).join("")}
+              <td class="right"><strong>${fmtCellOpt(cg.total)}</strong></td>
+            </tr>`;
+          });
+          html += `<tr style="background:#64748b;color:#fff;font-weight:700;">
+            <td>${escapeHtml(sg.state)} Total</td>
+            <td></td>
+            ${mCols.map((m) => `<td class="right">${fmtCellOpt(sg.months.get(m.sort) || 0)}</td>`).join("")}
+            <td class="right">${fmtCellOpt(sg.total)}</td>
+          </tr>`;
+        });
+        html += `<tr class="totals-row">
+          <td><strong>Grand Total</strong></td>
+          <td></td>
+          ${mCols.map((m) => `<td class="right"><strong>${fmtCellOpt(smColTotals.get(m.sort) || 0)}</strong></td>`).join("")}
+          <td class="right"><strong>₹${fmtAmount(smGrand)}</strong></td>
+        </tr>`;
+        smBody.innerHTML = html;
+
+        smBody.querySelectorAll(".cf-sm-toggle").forEach((cell) => {
+          cell.addEventListener("click", () => {
+            const grp = cell.dataset.grp;
+            const collapsed = cell.textContent.startsWith("[+]");
+            cell.textContent = (collapsed ? "[−] " : "[+] ") + cell.textContent.slice(4);
+            smBody.querySelectorAll(`tr.${grp}`).forEach((tr) => {
+              tr.style.display = collapsed ? "" : "none";
+            });
+          });
+        });
+      }
     }
   };
 

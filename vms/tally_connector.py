@@ -795,6 +795,20 @@ def infer_state_name(vendor_name: str, tally_states: dict[str, str], sx_sites: d
     return "Unspecified"
 
 
+def infer_city_name(vendor_name: str, sx_sites: dict[str, str]) -> str:
+    """Resolve city/hub from SafeXpress site or trailing '- City' suffix in vendor name."""
+    key = (vendor_name or "").strip().lower()
+    site = (sx_sites.get(key) or "").strip()
+    if site:
+        return site
+    m = re.search(r"[-–]\s*([A-Za-z][A-Za-z\s]{2,25})$", (vendor_name or "").strip())
+    if m:
+        cand = m.group(1).strip()
+        if cand.lower() not in {"pvt ltd", "private limited", "ltd", "llp", "emd", "retention", "india"}:
+            return cand
+    return "General"
+
+
 def fetch_tally_cashflow_report(
     ledgers: list[str] | None = None,
     tally_url: str = "http://127.0.0.1:9000",
@@ -848,6 +862,7 @@ def fetch_tally_cashflow_report(
                         "voucher_type": v.get("voucher_type") or "",
                         "particulars": part,
                         "state": infer_state_name(part, tally_states, sites_map),
+                        "city": infer_city_name(part, sites_map),
                         "debit": float(v.get("debit") or 0.0),
                         "credit": float(v.get("credit") or 0.0),
                     }

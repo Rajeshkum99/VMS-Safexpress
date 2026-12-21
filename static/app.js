@@ -53,6 +53,7 @@
     banner.textContent = msg;
     banner.classList.remove("hidden");
   };
+  const hideError = () => showError("");
 
   let _pmAutoFetched = false;
   let _cfAutoFetched = false;

@@ -3510,6 +3510,7 @@
     if (smHead && smBody) {
       const fmtCellOpt = (val) => (Math.abs(val) > 0.005 ? `₹${fmtAmount(val)}` : "");
       const inferCity = (v) => {
+        if (v.voucher_no && String(v.voucher_no).trim()) return String(v.voucher_no).trim();
         if (v.city && v.city !== "General") return v.city;
         const p = String(v.particulars || "").trim();
         const m = p.match(/[-–]\s*([A-Za-z][A-Za-z\s]{2,25})$/);

@@ -809,6 +809,55 @@ def infer_city_name(vendor_name: str, sx_sites: dict[str, str]) -> str:
     return "General"
 
 
+def fetch_tally_voucher_cities(
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+) -> dict[str, str]:
+    """Fetch (YYYYMMDD|party_lower) -> VoucherNumber (City/Hub) map from TallyPrime."""
+    cache_key = f"{company_name}|{from_date}|{to_date}"
+    company_tag = f"<SVCURRENTCOMPANY>{company_name}</SVCURRENTCOMPANY>" if company_name else ""
+    f_xml = _tally_xml_date(from_date)
+    t_xml = _tally_xml_date(to_date)
+    from_tag = f"<SVFROMDATE>{f_xml}</SVFROMDATE>" if f_xml else ""
+    to_tag = f"<SVTODATE>{t_xml}</SVTODATE>" if t_xml else ""
+    xml_req = f"""<ENVELOPE>
+  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>VMS_Vch_Cities</ID></HEADER>
+  <BODY><DESC>
+    <STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>{company_tag}{from_tag}{to_tag}</STATICVARIABLES>
+    <TDL><TDLMESSAGE>
+      <COLLECTION NAME="VMS_Vch_Cities" ISMODIFY="No">
+        <TYPE>Voucher</TYPE>
+        <NATIVEMETHOD>Date</NATIVEMETHOD>
+        <NATIVEMETHOD>VoucherNumber</NATIVEMETHOD>
+        <NATIVEMETHOD>PartyLedgerName</NATIVEMETHOD>
+      </COLLECTION>
+    </TDLMESSAGE></TDL>
+  </DESC></BODY>
+</ENVELOPE>"""
+    city_map: dict[str, str] = {}
+    try:
+        resp = _tally_post(tally_url, content=xml_req.encode("utf-8"), timeout=20.0)
+        if resp.status_code == 200:
+            root = ET.fromstring(_clean_xml_text(resp.content))
+            for v in root.findall(".//VOUCHER"):
+                dt = (v.findtext("DATE") or "").strip()
+                vno = (v.findtext("VOUCHERNUMBER") or "").strip()
+                party = (v.findtext("PARTYLEDGERNAME") or "").strip().lower()
+                if vno and party:
+                    if dt:
+                        city_map[f"{dt}|{party}"] = vno
+                    city_map.setdefault(party, vno)
+            if city_map:
+                _save_tally_cache("voucher_cities", cache_key, {"city_map": city_map})
+    except Exception:
+        cached = _load_tally_cache("voucher_cities", cache_key, allow_latest=True)
+        if cached and isinstance(cached.get("city_map"), dict):
+            return cached["city_map"]
+    return city_map
+
+
 def fetch_tally_cashflow_report(
     ledgers: list[str] | None = None,
     tally_url: str = "http://127.0.0.1:9000",
@@ -826,6 +875,12 @@ def fetch_tally_cashflow_report(
     ]
     cf_cache_key = f"{','.join(target_ledgers)}|{from_date}|{to_date}"
     tally_states = fetch_tally_ledger_states(tally_url=tally_url, company_name=company_name)
+    vch_cities = fetch_tally_voucher_cities(
+        tally_url=tally_url,
+        company_name=company_name,
+        from_date=from_date,
+        to_date=to_date,
+    )
     sites_map = sx_sites or {}
 
     ledger_summaries: list[dict[str, Any]] = []
@@ -855,14 +910,24 @@ def fetch_tally_cashflow_report(
             )
             for v in res["vouchers"]:
                 part = v.get("particulars") or ""
+                dt_raw = v.get("date") or ""
+                iso_ymd = _parse_voucher_iso_date(dt_raw).replace("-", "")
+                p_low = part.strip().lower()
+                vno_city = (
+                    vch_cities.get(f"{iso_ymd}|{p_low}")
+                    or vch_cities.get(p_low)
+                    or v.get("voucher_no")
+                    or ""
+                )
                 all_vouchers.append(
                     {
                         "source_ledger": led_clean,
-                        "date": v.get("date") or "",
+                        "date": dt_raw,
                         "voucher_type": v.get("voucher_type") or "",
+                        "voucher_no": vno_city,
                         "particulars": part,
                         "state": infer_state_name(part, tally_states, sites_map),
-                        "city": infer_city_name(part, sites_map),
+                        "city": vno_city or infer_city_name(part, sites_map),
                         "debit": float(v.get("debit") or 0.0),
                         "credit": float(v.get("credit") or 0.0),
                     }

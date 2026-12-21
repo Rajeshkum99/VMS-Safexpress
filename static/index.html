@@ -868,27 +868,6 @@
               </div>
             </div>
 
-            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
-              <div class="section-header" style="margin-bottom:6px;">
-                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
-                <span class="hint" id="pm-all-banks-meta">0 banks</span>
-              </div>
-              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th class="center">Sr. No.</th>
-                      <th>Bank Ledger Name (click to load vouchers)</th>
-                      <th>Group</th>
-                      <th class="right">Opening Balance (₹)</th>
-                      <th class="right">Closing Balance (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody id="pm-all-banks-tbody"></tbody>
-                </table>
-              </div>
-            </div>
-
             <div class="toolbar">
               <div class="search-wrap">
                 <input type="text" id="pm-search" placeholder="Search vendor, particulars, voucher type, date..." />
@@ -898,9 +877,9 @@
                 <button class="pill pm-type-pill" data-vtype="Payment" type="button">Payments</button>
                 <button class="pill pm-type-pill" data-vtype="Receipt" type="button">Receipts</button>
                 <button class="pill pm-type-pill" data-vtype="Contra" type="button">Contra</button>
-                <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#1e3a8a;margin-left:6px;cursor:pointer;">
-                  <input type="checkbox" id="pm-sx-only" /> SafeXpress Oracle Vendors Only
-                </label>
+                <select id="pm-month-filter" style="padding:6px 12px;border:1px solid #cbd5e1;border-radius:999px;font-size:12px;font-weight:700;color:#1e3a8a;background:#fff;cursor:pointer;margin-left:6px;">
+                  <option value="all">All Months</option>
+                </select>
               </div>
             </div>
 
@@ -1477,6 +1456,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=44"></script>
+  <script src="/static/app.js?v=45"></script>
 </body>
 </html>

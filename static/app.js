@@ -2498,6 +2498,52 @@
   let _pmData = null;
   let _pmVtypeFilter = "all";
 
+  const _PM_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const _parsePmMonthKey = (dateStr) => {
+    const s = String(dateStr || "").trim();
+    if (!s) return null;
+    // Matches "2-Dec-26", "02-Dec-2026", "2 Dec 26"
+    let m = s.match(/^(\d{1,2})[-\s/]([A-Za-z]{3})[-\s/](\d{2,4})$/);
+    if (m) {
+      const mIdx = _PM_MONTH_NAMES.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
+      if (mIdx >= 0) {
+        const yr = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+        return `${yr}-${String(mIdx + 1).padStart(2, "0")}`;
+      }
+    }
+    // Matches "YYYY-MM-DD"
+    m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (m) {
+      return `${m[1]}-${String(Number(m[2])).padStart(2, "0")}`;
+    }
+    // Matches "DD-MM-YYYY" or "DD/MM/YYYY"
+    m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+    if (m) {
+      const yr = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+      return `${yr}-${String(Number(m[2])).padStart(2, "0")}`;
+    }
+    return null;
+  };
+
+  const populatePaymentMasterMonths = () => {
+    const sel = el("pm-month-filter");
+    if (!sel) return;
+    const prev = sel.value || "all";
+    const counts = new Map();
+    ((_pmData && _pmData.vouchers) || []).forEach((v) => {
+      const key = _parsePmMonthKey(v.date);
+      if (key) counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    const keys = Array.from(counts.keys()).sort();
+    sel.innerHTML = `<option value="all">All Months (${((_pmData && _pmData.vouchers) || []).length})</option>` +
+      keys.map((k) => {
+        const [yr, mo] = k.split("-");
+        const label = `${_PM_MONTH_NAMES[Number(mo) - 1] || mo} ${yr} (${counts.get(k)})`;
+        return `<option value="${k}">${escapeHtml(label)}</option>`;
+      }).join("");
+    sel.value = keys.includes(prev) ? prev : "all";
+  };
+
   const renderPaymentMasterTable = () => {
     const tbody = el("pm-tbody");
     if (!tbody) return;
@@ -2516,12 +2562,12 @@
     };
 
     const q = (el("pm-search") ? el("pm-search").value.trim().toLowerCase() : "");
-    const sxOnly = Boolean(el("pm-sx-only")?.checked);
+    const monthFilter = el("pm-month-filter")?.value || "all";
     const filtered = _pmData.vouchers.filter((v) => {
       if (!vtypeMatches(v.voucher_type, _pmVtypeFilter)) {
         return false;
       }
-      if (sxOnly && !isVendorInSafexpressOracle(v.particulars)) {
+      if (monthFilter !== "all" && _parsePmMonthKey(v.date) !== monthFilter) {
         return false;
       }
       if (q) {
@@ -2530,6 +2576,15 @@
       }
       return true;
     });
+    const isFiltered = monthFilter !== "all" || _pmVtypeFilter !== "all" || Boolean(q);
+    if (el("pm-kpi-dr")) {
+      const drSum = isFiltered ? filtered.reduce((acc, v) => acc + (Number(v.debit) || 0), 0) : _pmData.total_debit;
+      el("pm-kpi-dr").textContent = `₹${fmtAmount(drSum)}`;
+    }
+    if (el("pm-kpi-cr")) {
+      const crSum = isFiltered ? filtered.reduce((acc, v) => acc + (Number(v.credit) || 0), 0) : _pmData.total_credit;
+      el("pm-kpi-cr").textContent = `₹${fmtAmount(crSum)}`;
+    }
     if (el("pm-kpi-count")) {
       el("pm-kpi-count").textContent = `${filtered.length} of ${_pmData.voucher_count || _pmData.vouchers.length} voucher(s)`;
     }
@@ -2573,8 +2628,8 @@
   if (el("pm-search")) {
     el("pm-search").addEventListener("input", renderPaymentMasterTable);
   }
-  if (el("pm-sx-only")) {
-    el("pm-sx-only").addEventListener("change", renderPaymentMasterTable);
+  if (el("pm-month-filter")) {
+    el("pm-month-filter").addEventListener("change", renderPaymentMasterTable);
   }
 
   document.querySelectorAll(".pm-fy-btn").forEach((btn) => {
@@ -2711,6 +2766,7 @@
         if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(data.closing_balance)}`;
         if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${data.voucher_count || 0} voucher(s)`;
         if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
+        populatePaymentMasterMonths();
         renderPaymentMasterTable();
       } catch (err) {
         const msg = err.name === "AbortError"
@@ -2759,6 +2815,7 @@
         if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(data.closing_balance)}`;
         if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${data.voucher_count || 0} voucher(s)`;
         if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
+        populatePaymentMasterMonths();
         renderPaymentMasterTable();
       } catch (err) {
         showError(err.message);

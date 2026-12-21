@@ -679,6 +679,31 @@
 
           <div class="card">
             <div class="section-header">
+              <h2>Section 3: Both Sides Zero Balance (SFX = 0 &amp; AMWPL = 0)</h2>
+              <span class="hint" id="bz-section-meta">0 vendor(s) | Both Sides Zero</span>
+            </div>
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>VENDOR NO.</th>
+                    <th>VENDOR_NAME</th>
+                    <th class="right">SFX Balance (₹)</th>
+                    <th class="right">AMWPL Balance (₹)</th>
+                    <th class="right">Difference (₹)</th>
+                    <th class="center">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody id="both-zero-tbody">
+                  <tr><td colspan="7" class="center">No both-side zero balance vendors found.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
               <h2>Stored SafeXpress Vendor Master</h2>
               <span class="hint" id="master-count-hint">0 vendor(s) stored from SafeXpress</span>
             </div>
@@ -1483,6 +1508,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=54"></script>
+  <script src="/static/app.js?v=55"></script>
 </body>
 </html>

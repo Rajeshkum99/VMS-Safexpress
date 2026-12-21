@@ -1142,6 +1142,53 @@
       : `<tr><td colspan="6" class="center">No exact or approximate (±50) matches found.</td></tr>`;
   };
 
+  const renderBothZeroSection = (rows) => {
+    const bzMeta = el("bz-section-meta");
+    const bzTbody = el("both-zero-tbody");
+    if (!bzTbody) return;
+
+    const bothZero = (rows || []).filter(
+      (r) =>
+        Math.abs(Number(r.safexpress_amount || 0)) < 0.005 &&
+        Math.abs(Number(r.assetmax_amount || 0)) < 0.005
+    );
+
+    if (bzMeta) {
+      bzMeta.textContent = `${bothZero.length} vendor(s) | Both Sides Zero (SFX = 0 & AMWPL = 0)`;
+    }
+
+    bzTbody.innerHTML = bothZero.length
+      ? bothZero
+          .map((r, idx) => {
+            const vNo = r.vendor_number || "—";
+            const vName = r.safexpress_vendor_name || r.assetmax_vendor_name || "—";
+            const sfx = r.safexpress_amount !== null && r.safexpress_amount !== undefined ? fmtAmount(r.safexpress_amount) : "0.00";
+            const am = r.assetmax_amount !== null && r.assetmax_amount !== undefined ? fmtAmount(r.assetmax_amount) : "0.00";
+            const remark = r.remarks || "Zero Balance";
+            return `
+              <tr>
+                <td class="center">${idx + 1}</td>
+                <td>${escapeHtml(vNo)}</td>
+                <td><span class="vendor-link bz-vendor-jump" data-vendor="${escapeHtml(vName)}">${escapeHtml(vName)}</span></td>
+                <td class="right">${sfx}</td>
+                <td class="right">${am}</td>
+                <td class="right">0.00</td>
+                <td class="center"><span class="badge ${remarkBadgeClass(remark)}">${escapeHtml(remark)}</span></td>
+              </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="7" class="center">No both-side zero balance vendors found.</td></tr>`;
+  };
+
+  if (el("both-zero-tbody")) {
+    el("both-zero-tbody").addEventListener("click", (ev) => {
+      const link = ev.target.closest(".bz-vendor-jump");
+      if (link && link.dataset.vendor) {
+        openVendorLedger(link.dataset.vendor);
+      }
+    });
+  }
+
   const buildSafexpressScopedResult = (data) => {
     const sxRows = (data.rows || [])
       .filter((r) => String(r.safexpress_vendor_name || "").trim() !== "")
@@ -1398,6 +1445,7 @@
     renderComparisonTable();
     renderCreditorsReport(data);
     renderApproxMatchedSection(data.rows || []);
+    renderBothZeroSection(data.rows || []);
     if (data.assetmax_sections) renderAssetmaxSections(data.assetmax_sections);
     if (data.audit) renderAudit(data.audit);
     renderMasterNameMatching(data.audit?.safexpress_vendor_master || []);
@@ -1768,6 +1816,8 @@
     if (el("unmatched-am-tbody")) el("unmatched-am-tbody").innerHTML = `<tr><td colspan="3" class="center">No unmatched Assetmax records.</td></tr>`;
     if (el("amwpl-nonzero-tbody")) el("amwpl-nonzero-tbody").innerHTML = `<tr><td colspan="4" class="center">Upload Assetmax Tally file to classify balances.</td></tr>`;
     if (el("amwpl-zero-tbody")) el("amwpl-zero-tbody").innerHTML = `<tr><td colspan="6" class="center">No exact or approximate (±50) matches found.</td></tr>`;
+    if (el("both-zero-tbody")) el("both-zero-tbody").innerHTML = `<tr><td colspan="7" class="center">No both-side zero balance vendors found.</td></tr>`;
+    if (el("bz-section-meta")) el("bz-section-meta").textContent = "0 vendor(s) | Both Sides Zero";
     if (el("tot-sfx")) el("tot-sfx").textContent = "₹0.00";
     if (el("tot-amwpl")) el("tot-amwpl").textContent = "₹0.00";
     if (el("tot-diff")) el("tot-diff").textContent = "₹0.00";

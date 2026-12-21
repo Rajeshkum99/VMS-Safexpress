@@ -3178,6 +3178,7 @@
         if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(data.closing_balance)}`;
         if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${data.voucher_count || 0} voucher(s)`;
         if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
+        if (el("pm-save-btn")) el("pm-save-btn").classList.remove("hidden");
         populatePaymentMasterMonths();
         renderPaymentMasterTable();
       } catch (err) {
@@ -3227,6 +3228,7 @@
         if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(data.closing_balance)}`;
         if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${data.voucher_count || 0} voucher(s)`;
         if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
+        if (el("pm-save-btn")) el("pm-save-btn").classList.remove("hidden");
         populatePaymentMasterMonths();
         renderPaymentMasterTable();
       } catch (err) {
@@ -3725,6 +3727,7 @@
         }
 
         if (el("cf-download-btn")) el("cf-download-btn").classList.remove("hidden");
+        if (el("cf-save-btn")) el("cf-save-btn").classList.remove("hidden");
         renderCashflowView();
 
         if ((data.warnings || []).length) {
@@ -4086,8 +4089,98 @@
       fetchSavedReports();
       loadVendorStatements();
       loadGstMismatch();
+      loadSavedPmAndCf();
     } catch (_) {}
   })();
+
+  async function loadSavedPmAndCf() {
+    try {
+      const rPm = await fetch("/api/payment-master/saved");
+      if (rPm.ok) {
+        const d = await rPm.json();
+        if (d.has_data && (d.vouchers || []).length && !_pmData) {
+          _pmData = d;
+          if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = d.ledger_name || "Axis Bank Ltd ( Corporate Office )";
+          if (el("pm-kpi-status")) el("pm-kpi-status").textContent = `Saved (${d.saved_at ? new Date(d.saved_at).toLocaleString() : "local"})`;
+          if (el("pm-kpi-dr")) el("pm-kpi-dr").textContent = `₹${fmtAmount(d.total_debit)}`;
+          if (el("pm-kpi-cr")) el("pm-kpi-cr").textContent = `₹${fmtAmount(d.total_credit)}`;
+          if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(d.closing_balance)}`;
+          if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${d.voucher_count || 0} voucher(s)`;
+          if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
+          if (el("pm-save-btn")) el("pm-save-btn").classList.remove("hidden");
+          populatePaymentMasterMonths();
+          renderPaymentMasterTable();
+        }
+      }
+    } catch (_) {}
+    try {
+      const rCf = await fetch("/api/cashflow/saved");
+      if (rCf.ok) {
+        const d = await rCf.json();
+        if (d.has_data && (d.vouchers || []).length && !_cfData) {
+          _cfData = d;
+          _cfPage = 1;
+          const sums = d.ledger_summaries || [];
+          if (el("cf-kpi-bank")) el("cf-kpi-bank").textContent = `₹${fmtAmount((sums[0] || {}).closing_balance || 0)}`;
+          if (el("cf-kpi-bank-sub")) el("cf-kpi-bank-sub").textContent = `${(sums[0] || {}).voucher_count || 0} voucher(s)`;
+          if (el("cf-kpi-tdsc")) el("cf-kpi-tdsc").textContent = `₹${fmtAmount((sums[1] || {}).total_credit || 0)}`;
+          if (el("cf-kpi-tdsc-sub")) el("cf-kpi-tdsc-sub").textContent = `${(sums[1] || {}).voucher_count || 0} voucher(s)`;
+          if (el("cf-kpi-tdsq")) el("cf-kpi-tdsq").textContent = `₹${fmtAmount((sums[2] || {}).total_credit || 0)}`;
+          if (el("cf-kpi-tdsq-sub")) el("cf-kpi-tdsq-sub").textContent = `${(sums[2] || {}).voucher_count || 0} voucher(s)`;
+          if (el("cf-kpi-tdsp")) el("cf-kpi-tdsp").textContent = `₹${fmtAmount((sums[3] || {}).total_credit || 0)}`;
+          if (el("cf-kpi-tdsp-sub")) el("cf-kpi-tdsp-sub").textContent = `${(sums[3] || {}).voucher_count || 0} voucher(s)`;
+          if (el("cf-kpi-cr")) el("cf-kpi-cr").textContent = `₹${fmtAmount(d.total_credit || 0)}`;
+          if (el("cf-kpi-dr-sub")) el("cf-kpi-dr-sub").textContent = `Inflow (Dr): ₹${fmtAmount(d.total_debit || 0)} | ${d.voucher_count || 0} total`;
+          if (el("cf-download-btn")) el("cf-download-btn").classList.remove("hidden");
+          if (el("cf-save-btn")) el("cf-save-btn").classList.remove("hidden");
+          renderCashflowView();
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (el("pm-save-btn")) {
+    el("pm-save-btn").addEventListener("click", async () => {
+      const btn = el("pm-save-btn");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      hideError();
+      try {
+        const res = await fetch("/api/payment-master/save", { method: "POST" });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Failed to save Payment Master.");
+        if (el("pm-kpi-status")) el("pm-kpi-status").textContent = `Saved (${new Date(d.saved_at).toLocaleString()})`;
+        btn.textContent = "Saved!";
+        setTimeout(() => { btn.textContent = "Save Data"; }, 1400);
+      } catch (err) {
+        showError(err.message);
+        btn.textContent = "Save Data";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  if (el("cf-save-btn")) {
+    el("cf-save-btn").addEventListener("click", async () => {
+      const btn = el("cf-save-btn");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      hideError();
+      try {
+        const res = await fetch("/api/cashflow/save", { method: "POST" });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Failed to save Cashflow.");
+        btn.textContent = "Saved!";
+        setTimeout(() => { btn.textContent = "Save Data"; }, 1400);
+      } catch (err) {
+        showError(err.message);
+        btn.textContent = "Save Data";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
 
   // GST Mismatch Report (Oracle GSTR 2B)
   let _gstData = null;

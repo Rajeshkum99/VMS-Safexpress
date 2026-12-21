@@ -1653,3 +1653,62 @@ def api_delete_vendor_group(group_key: str) -> JSONResponse:
         raise HTTPException(status_code=404, detail="Vendor group not found.")
     _ACTIVE_SESSION["reconciled_payload"] = None
     return JSONResponse({"ok": True, "audit": audit_store.get_state()})
+
+
+SAVED_PM_FILE = DATA_DIR / "saved_payment_master.json"
+SAVED_CF_FILE = DATA_DIR / "saved_cashflow.json"
+
+
+@app.post("/api/payment-master/save")
+def api_save_payment_master() -> JSONResponse:
+    """Persist the currently fetched/uploaded Payment Master data to disk."""
+    from vms.tally_connector import save_bank_ledger_cache
+
+    pm_data = _ACTIVE_SESSION.get("payment_master")
+    if not pm_data:
+        raise HTTPException(status_code=400, detail="Fetch or upload Payment Master data first.")
+    payload = dict(pm_data)
+    payload["saved_at"] = datetime.now(timezone.utc).isoformat()
+    SAVED_PM_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SAVED_PM_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    save_bank_ledger_cache(payload.get("ledger_name") or "Axis Bank Ltd ( Corporate Office )", payload)
+    return JSONResponse({"ok": True, "saved_at": payload["saved_at"], "voucher_count": payload.get("voucher_count", 0)})
+
+
+@app.get("/api/payment-master/saved")
+def api_get_saved_payment_master() -> JSONResponse:
+    """Load the last explicitly saved Payment Master data."""
+    if not SAVED_PM_FILE.exists():
+        return JSONResponse({"has_data": False})
+    try:
+        data = json.loads(SAVED_PM_FILE.read_text(encoding="utf-8"))
+        _ACTIVE_SESSION["payment_master"] = data
+        return JSONResponse({"has_data": True, **data})
+    except Exception:
+        return JSONResponse({"has_data": False})
+
+
+@app.post("/api/cashflow/save")
+def api_save_cashflow() -> JSONResponse:
+    """Persist the currently fetched Cashflow Report data to disk."""
+    cf_data = _ACTIVE_SESSION.get("cashflow")
+    if not cf_data:
+        raise HTTPException(status_code=400, detail="Fetch Cashflow data first.")
+    payload = dict(cf_data)
+    payload["saved_at"] = datetime.now(timezone.utc).isoformat()
+    SAVED_CF_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SAVED_CF_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    return JSONResponse({"ok": True, "saved_at": payload["saved_at"], "voucher_count": payload.get("voucher_count", 0)})
+
+
+@app.get("/api/cashflow/saved")
+def api_get_saved_cashflow() -> JSONResponse:
+    """Load the last explicitly saved Cashflow Report data."""
+    if not SAVED_CF_FILE.exists():
+        return JSONResponse({"has_data": False})
+    try:
+        data = json.loads(SAVED_CF_FILE.read_text(encoding="utf-8"))
+        _ACTIVE_SESSION["cashflow"] = data
+        return JSONResponse({"has_data": True, **data})
+    except Exception:
+        return JSONResponse({"has_data": False})

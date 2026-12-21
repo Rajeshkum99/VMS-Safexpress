@@ -3606,6 +3606,47 @@
     }
   };
 
+  const openCashflowPopup = (tabKey) => {
+    const panel = el(`cf-panel-${tabKey}`);
+    const modal = el("cf-popup-modal");
+    const body = el("cf-popup-body");
+    const title = el("cf-popup-title");
+    if (!panel || !modal || !body) return;
+    const tabLabels = {
+      pagewise: "Pagewise Transactions",
+      monthwise: "Monthwise Cashflow",
+      vendorwise: "Vendorwise Cashflow",
+      statewise: "Statewise Cashflow",
+      "vendor-monthly": "Vendorwise + Monthly Pivot",
+      "state-monthly": "Statewise + Monthly (State → City Pivot)",
+    };
+    if (title) title.textContent = `Cashflow Report — ${tabLabels[tabKey] || tabKey}`;
+    body.innerHTML = panel.innerHTML;
+    const wrap = body.querySelector(".table-wrap");
+    if (wrap) {
+      wrap.style.maxHeight = "72vh";
+      wrap.style.overflow = "auto";
+    }
+    body.querySelectorAll(".cf-sm-toggle").forEach((cell) => {
+      cell.addEventListener("click", () => {
+        const grp = cell.dataset.grp;
+        const collapsed = cell.textContent.startsWith("[+]");
+        cell.textContent = (collapsed ? "[−] " : "[+] ") + cell.textContent.slice(4);
+        body.querySelectorAll(`tr.${grp}`).forEach((tr) => {
+          tr.style.display = collapsed ? "" : "none";
+        });
+      });
+    });
+    body.addEventListener("click", (ev) => {
+      const link = ev.target.closest(".cf-vendor-jump");
+      if (link && link.dataset.vendor) {
+        modal.classList.add("hidden");
+        openVendorLedger(link.dataset.vendor);
+      }
+    });
+    modal.classList.remove("hidden");
+  };
+
   document.querySelectorAll(".cf-tab-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
       document.querySelectorAll(".cf-tab-pill").forEach((p) => p.classList.remove("active"));
@@ -3615,51 +3656,9 @@
         el(`cf-panel-${t}`)?.classList.toggle("hidden", t !== _cfActiveTab);
       });
       renderCashflowView();
+      openCashflowPopup(_cfActiveTab);
     });
   });
-
-  if (el("cf-popup-btn")) {
-    el("cf-popup-btn").addEventListener("click", () => {
-      const panel = el(`cf-panel-${_cfActiveTab}`);
-      const modal = el("cf-popup-modal");
-      const body = el("cf-popup-body");
-      const title = el("cf-popup-title");
-      if (!panel || !modal || !body) return;
-      const tabLabels = {
-        pagewise: "Pagewise Transactions",
-        monthwise: "Monthwise Cashflow",
-        vendorwise: "Vendorwise Cashflow",
-        statewise: "Statewise Cashflow",
-        "vendor-monthly": "Vendorwise + Monthly Pivot",
-        "state-monthly": "Statewise + Monthly (State → City Pivot)",
-      };
-      if (title) title.textContent = `Cashflow Report — ${tabLabels[_cfActiveTab] || _cfActiveTab}`;
-      body.innerHTML = panel.innerHTML;
-      const wrap = body.querySelector(".table-wrap");
-      if (wrap) {
-        wrap.style.maxHeight = "72vh";
-        wrap.style.overflow = "auto";
-      }
-      body.querySelectorAll(".cf-sm-toggle").forEach((cell) => {
-        cell.addEventListener("click", () => {
-          const grp = cell.dataset.grp;
-          const collapsed = cell.textContent.startsWith("[+]");
-          cell.textContent = (collapsed ? "[−] " : "[+] ") + cell.textContent.slice(4);
-          body.querySelectorAll(`tr.${grp}`).forEach((tr) => {
-            tr.style.display = collapsed ? "" : "none";
-          });
-        });
-      });
-      body.addEventListener("click", (ev) => {
-        const link = ev.target.closest(".cf-vendor-jump");
-        if (link && link.dataset.vendor) {
-          modal.classList.add("hidden");
-          openVendorLedger(link.dataset.vendor);
-        }
-      });
-      modal.classList.remove("hidden");
-    });
-  }
   ["cf-popup-close", "cf-popup-ok"].forEach((id) => {
     if (el(id)) {
       el(id).addEventListener("click", () => {

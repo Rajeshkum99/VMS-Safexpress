@@ -570,12 +570,25 @@
       : `<div class="muted-empty">No manual approvals or rejections recorded yet.</div>`;
 
     const masterList = audit.safexpress_vendor_master || [];
+    const masterQ = (el("sx-master-search")?.value || "").trim().toLowerCase();
+    const filteredMaster = masterQ
+      ? masterList.filter((m) =>
+          [m.vendor_number, m.vendor_name, m.contact_person, m.contact_no, m.email_id, m.gstin]
+            .join(" ")
+            .toLowerCase()
+            .includes(masterQ)
+        )
+      : masterList;
     const masterHint = el("master-count-hint");
-    if (masterHint) masterHint.textContent = `${masterList.length} vendor(s) stored from SafeXpress`;
+    if (masterHint) {
+      masterHint.textContent = masterQ
+        ? `${filteredMaster.length} of ${masterList.length} vendor(s) matched`
+        : `${masterList.length} vendor(s) stored from SafeXpress`;
+    }
     const masterTbody = el("sx-master-tbody");
     if (masterTbody) {
-      masterTbody.innerHTML = masterList.length
-        ? masterList
+      masterTbody.innerHTML = filteredMaster.length
+        ? filteredMaster
             .map(
               (m, idx) => `
             <tr data-vname="${escapeHtml(m.vendor_name || "")}" data-vnum="${escapeHtml(m.vendor_number || "")}">
@@ -597,6 +610,17 @@
     }
     renderMasterNameMatching(masterList);
   };
+
+  if (el("sx-master-search")) {
+    el("sx-master-search").addEventListener("input", () => {
+      if (state.audit) renderAudit(state.audit);
+    });
+  }
+  if (el("sx-master-search-btn")) {
+    el("sx-master-search-btn").addEventListener("click", () => {
+      if (state.audit) renderAudit(state.audit);
+    });
+  }
 
   if (el("sx-master-tbody")) {
     el("sx-master-tbody").addEventListener("click", async (ev) => {

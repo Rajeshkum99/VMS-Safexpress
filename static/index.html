@@ -713,9 +713,15 @@
           </div>
 
           <div class="card">
-            <div class="section-header">
-              <h2>Stored SafeXpress Vendor Master</h2>
-              <span class="hint" id="master-count-hint">0 vendor(s) stored from SafeXpress</span>
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Stored SafeXpress Vendor Master</h2>
+                <span class="hint" id="master-count-hint">0 vendor(s) stored from SafeXpress</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <input type="search" id="sx-master-search" placeholder="Search Vendor No., Name, Contact, Email, GSTIN..." style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;min-width:250px;" />
+                <button id="sx-master-search-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Search</button>
+              </div>
             </div>
             <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
               <table>
@@ -1700,6 +1706,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=62"></script>
+  <script src="/static/app.js?v=63"></script>
 </body>
 </html>

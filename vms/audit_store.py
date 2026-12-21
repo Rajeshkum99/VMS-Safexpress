@@ -26,6 +26,7 @@ class AuditStore:
         self.path = path or DEFAULT_STORE_PATH
         self.data: dict[str, Any] = {
             "approved_mappings": {},  # norm(sx_name) -> {sx_name, am_name, confidence, updated_at}
+            "vendor_groups": {},  # norm(sx_name) -> {sx_name, group_name, am_names: [...], updated_at}
             "rejected_pairs": {},  # pair_key -> {sx_name, am_name, updated_at}
             "safexpress_vendor_master": {},  # norm(sx_name) -> {vendor_number, vendor_name, updated_at}
             "manual_overrides": {},  # record_key -> {...}
@@ -41,6 +42,7 @@ class AuditStore:
                 loaded = json.loads(self.path.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
                     self.data["approved_mappings"] = loaded.get("approved_mappings", {})
+                    self.data["vendor_groups"] = loaded.get("vendor_groups", {})
                     self.data["rejected_pairs"] = loaded.get("rejected_pairs", {})
                     self.data["safexpress_vendor_master"] = loaded.get("safexpress_vendor_master", {})
                     self.data["manual_overrides"] = loaded.get("manual_overrides", {})
@@ -427,9 +429,52 @@ class AuditStore:
             return True
         return False
 
+    def get_vendor_group(self, sx_name: str) -> dict[str, Any] | None:
+        return self.data.get("vendor_groups", {}).get(_norm_key(sx_name))
+
+    def save_vendor_group(self, sx_name: str, am_names: list[str], group_name: str = "") -> dict[str, Any]:
+        key = _norm_key(sx_name)
+        if not key:
+            raise ValueError("SafeXpress Vendor Name is required.")
+        clean_am = [a.strip() for a in am_names if a and a.strip()]
+        if not clean_am:
+            raise ValueError("At least one Assetmax Tally ledger name is required.")
+        ts = datetime.now(timezone.utc).isoformat()
+        entry = {
+            "key": key,
+            "sx_name": sx_name.strip(),
+            "group_name": (group_name or sx_name).strip(),
+            "am_names": clean_am,
+            "updated_at": ts,
+        }
+        self.data.setdefault("vendor_groups", {})[key] = entry
+        self.data["audit_log"].insert(
+            0,
+            {
+                "timestamp": ts,
+                "action": "GROUP_MATCHED",
+                "safexpress_vendor_name": entry["sx_name"],
+                "assetmax_vendor_name": f"{entry['group_name']} ({len(clean_am)} ledgers)",
+                "confidence": 100,
+                "note": ", ".join(clean_am),
+            },
+        )
+        self.data["audit_log"] = self.data["audit_log"][:500]
+        self._save()
+        return entry
+
+    def delete_vendor_group(self, key: str) -> bool:
+        groups = self.data.get("vendor_groups", {})
+        if key in groups:
+            del groups[key]
+            self._save()
+            return True
+        return False
+
     def get_state(self) -> dict[str, Any]:
         return {
             "approved_mappings": list(self.data["approved_mappings"].values()),
+            "vendor_groups": list(self.data.get("vendor_groups", {}).values()),
             "rejected_count": len(self.data["rejected_pairs"]),
             "safexpress_vendor_master": list(self.data.get("safexpress_vendor_master", {}).values()),
             "manual_overrides": list(self.data.get("manual_overrides", {}).values()),

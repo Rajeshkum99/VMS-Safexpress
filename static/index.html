@@ -460,6 +460,18 @@
               <span class="hint" id="vm-save-status" style="font-weight:600;"></span>
             </div>
 
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:12px;">
+              <div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:6px;">Group Multiple Tally Ledgers into One Vendor Group</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <input type="text" id="vg-sx-input" list="vm-sx-datalist" placeholder="SafeXpress Vendor (e.g. SMITH STRUCTURES (INDIA) PVT LTD)" style="flex:1;min-width:200px;padding:6px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
+                <input type="text" id="vg-group-name" placeholder="Group Display Name (optional)" style="min-width:170px;padding:6px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
+                <input type="text" id="vg-am-input" list="vm-am-datalist" placeholder="Add Tally Ledger Name..." style="flex:1;min-width:200px;padding:6px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;" />
+                <button class="btn btn-secondary" id="vg-add-am-btn" type="button" style="padding:6px 10px;font-size:12px;">+ Add Ledger</button>
+                <button class="btn btn-success" id="vg-save-btn" type="button" style="padding:6px 12px;font-size:12.5px;">Save Group &amp; Match</button>
+              </div>
+              <div id="vg-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
+            </div>
+
             <div class="toolbar" style="margin-bottom:10px;justify-content:space-between;gap:8px;flex-wrap:wrap;">
               <div class="filter-pills" id="vm-match-pills">
                 <button class="pill active" data-vmfilter="ALL" type="button">All</button>
@@ -515,6 +527,29 @@
                 </thead>
                 <tbody id="approved-mappings-tbody">
                   <tr><td colspan="4" class="center">No approved mappings saved yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h2>Saved Vendor Groups (Multi-Ledger Tally Merge)</h2>
+              <span class="hint">Combines multiple Tally ledger balances under one Group Name</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>SafeXpress Vendor</th>
+                    <th>Group Name</th>
+                    <th>Grouped Tally Ledgers</th>
+                    <th class="center">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="vendor-groups-tbody">
+                  <tr><td colspan="5" class="center">No vendor groups saved yet.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1706,6 +1741,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=63"></script>
+  <script src="/static/app.js?v=64"></script>
 </body>
 </html>

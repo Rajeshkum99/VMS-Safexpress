@@ -1605,3 +1605,51 @@ def api_gstin_lookup(gstin: str) -> JSONResponse:
             ],
         }
     )
+
+
+class VendorGroupRequest(BaseModel):
+    sx_name: str
+    group_name: str = ""
+    am_names: list[str]
+
+
+@app.post("/api/vendor-groups/save")
+def api_save_vendor_group(req: VendorGroupRequest) -> JSONResponse:
+    """Group multiple Tally ledgers under one Group Name and match to a SafeXpress vendor."""
+    _restore_session_if_needed()
+    try:
+        grp = audit_store.save_vendor_group(
+            sx_name=req.sx_name,
+            am_names=req.am_names,
+            group_name=req.group_name,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+    am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
+    if sx_parsed is None or am_parsed is None:
+        return JSONResponse({"ok": True, "group": grp, "audit": audit_store.get_state()})
+
+    final_res = reconcile_sources(
+        sx_parsed,
+        am_parsed,
+        vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+        audit_store=audit_store,
+    )
+    payload = final_res.to_dict()
+    payload["uploaded_at"] = _ACTIVE_SESSION.get("uploaded_at")
+    payload["audit"] = audit_store.get_state()
+    payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+    _save_reconciled_cache(payload)
+    return JSONResponse({"ok": True, "group": grp, **payload})
+
+
+@app.delete("/api/vendor-groups/{group_key}")
+def api_delete_vendor_group(group_key: str) -> JSONResponse:
+    """Remove a saved Vendor Group mapping."""
+    ok = audit_store.delete_vendor_group(group_key)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Vendor group not found.")
+    _ACTIVE_SESSION["reconciled_payload"] = None
+    return JSONResponse({"ok": True, "audit": audit_store.get_state()})

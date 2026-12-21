@@ -558,6 +558,24 @@
           .join("")
       : `<tr><td colspan="4" class="center">No approved mappings saved yet.</td></tr>`;
 
+    const vGroups = audit.vendor_groups || [];
+    if (el("vendor-groups-tbody")) {
+      el("vendor-groups-tbody").innerHTML = vGroups.length
+        ? vGroups
+            .map(
+              (g, idx) => `
+          <tr>
+            <td class="center">${idx + 1}</td>
+            <td>${escapeHtml(g.sx_name)}</td>
+            <td><strong>${escapeHtml(g.group_name)}</strong></td>
+            <td style="font-size:12px;">${escapeHtml((g.am_names || []).join(" + "))}</td>
+            <td class="center"><button type="button" class="btn btn-secondary btn-sm vg-del-btn" data-gkey="${escapeHtml(g.key)}" style="padding:3px 9px;font-size:11.5px;">Remove</button></td>
+          </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="5" class="center">No vendor groups saved yet.</td></tr>`;
+    }
+
     const logs = audit.audit_log || [];
     el("recent-activity").innerHTML = logs.length
       ? logs
@@ -610,6 +628,81 @@
     }
     renderMasterNameMatching(masterList);
   };
+
+  let _vgSelectedLedgers = [];
+  const renderVgChips = () => {
+    const box = el("vg-chips");
+    if (!box) return;
+    box.innerHTML = _vgSelectedLedgers
+      .map(
+        (n, idx) => `<span class="badge badge-matched" style="display:inline-flex;align-items:center;gap:6px;">${escapeHtml(n)} <button type="button" data-idx="${idx}" class="vg-chip-rm" style="border:none;background:none;cursor:pointer;font-weight:700;color:#065f46;">×</button></span>`
+      )
+      .join("");
+  };
+  if (el("vg-add-am-btn")) {
+    el("vg-add-am-btn").addEventListener("click", () => {
+      const val = (el("vg-am-input")?.value || "").trim();
+      if (!val) return;
+      if (!_vgSelectedLedgers.includes(val)) _vgSelectedLedgers.push(val);
+      if (el("vg-am-input")) el("vg-am-input").value = "";
+      renderVgChips();
+    });
+  }
+  if (el("vg-chips")) {
+    el("vg-chips").addEventListener("click", (ev) => {
+      const rm = ev.target.closest(".vg-chip-rm");
+      if (rm) {
+        _vgSelectedLedgers.splice(Number(rm.dataset.idx), 1);
+        renderVgChips();
+      }
+    });
+  }
+  if (el("vg-save-btn")) {
+    el("vg-save-btn").addEventListener("click", async () => {
+      const sxName = (el("vg-sx-input")?.value || "").trim();
+      const groupName = (el("vg-group-name")?.value || "").trim() || sxName;
+      const pendingAm = (el("vg-am-input")?.value || "").trim();
+      if (pendingAm && !_vgSelectedLedgers.includes(pendingAm)) _vgSelectedLedgers.push(pendingAm);
+      if (!sxName || !_vgSelectedLedgers.length) {
+        showError("Enter SafeXpress Vendor Name and at least one Tally Ledger Name.");
+        return;
+      }
+      const btn = el("vg-save-btn");
+      btn.disabled = true;
+      btn.textContent = "Grouping...";
+      hideError();
+      try {
+        const res = await fetch("/api/vendor-groups/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sx_name: sxName, group_name: groupName, am_names: _vgSelectedLedgers }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to save vendor group.");
+        _vgSelectedLedgers = [];
+        if (el("vg-am-input")) el("vg-am-input").value = "";
+        renderVgChips();
+        if (data.rows) displayResults(data);
+        else if (data.audit) renderAudit(data.audit);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Group & Match";
+      }
+    });
+  }
+  if (el("vendor-groups-tbody")) {
+    el("vendor-groups-tbody").addEventListener("click", async (ev) => {
+      const btn = ev.target.closest(".vg-del-btn");
+      if (!btn || !btn.dataset.gkey) return;
+      try {
+        const res = await fetch(`/api/vendor-groups/${encodeURIComponent(btn.dataset.gkey)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (res.ok && data.audit) renderAudit(data.audit);
+      } catch (_) {}
+    });
+  }
 
   if (el("sx-master-search")) {
     el("sx-master-search").addEventListener("input", () => {

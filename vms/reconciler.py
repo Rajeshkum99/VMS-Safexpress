@@ -551,6 +551,46 @@ def reconcile_sources(
         if nk:
             am_by_name[nk].append(j)
 
+    # Step 0A: Vendor Group Mappings (multiple Tally ledgers combined into one Group Name & matched)
+    if audit_store is not None and hasattr(audit_store, "get_vendor_group"):
+        for i, sx_rec in enumerate(sx_records):
+            if i in sx_used or not sx_rec.vendor_name:
+                continue
+            grp = audit_store.get_vendor_group(sx_rec.vendor_name)
+            if not grp:
+                continue
+            target_norms = {normalize_name(n) for n in (grp.get("am_names") or []) if normalize_name(n)}
+            if not target_norms:
+                continue
+            matched_js: list[int] = []
+            for j, am_r in enumerate(am_records):
+                if j in am_used:
+                    continue
+                if normalize_name(am_r.vendor_name) in target_norms:
+                    matched_js.append(j)
+            if matched_js:
+                total_am = round(sum(float(am_records[j].amount or 0.0) for j in matched_js), 2)
+                joined_names = [am_records[j].vendor_name or "" for j in matched_js]
+                grp_label = grp.get("group_name") or sx_rec.vendor_name
+                grouped_am_rec = ParsedRecord(
+                    row_index=am_records[matched_js[0]].row_index,
+                    vendor_number=am_records[matched_js[0]].vendor_number,
+                    vendor_name=f"{grp_label} [Group: {len(matched_js)} ledgers]",
+                    amount=total_am,
+                    raw_amount=str(total_am),
+                )
+                paired_by_sx_idx[i] = _build_paired_row(
+                    sx_rec,
+                    grouped_am_rec,
+                    confidence=100,
+                    method="Vendor Group Mapping",
+                    review_state=REVIEW_AUTO_MATCHED,
+                    extra_reasons=[f"Grouped {len(matched_js)} Tally ledgers: {' + '.join(joined_names)}"],
+                )
+                sx_used.add(i)
+                for j in matched_js:
+                    am_used.add(j)
+
     # Step 0: Historical Approved Mappings (100% confidence when unique & available)
     if audit_store is not None:
         for i, sx_rec in enumerate(sx_records):

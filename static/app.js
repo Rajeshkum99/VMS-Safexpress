@@ -3380,6 +3380,135 @@
             .join("")
         : `<tr><td colspan="10" class="center">No statewise data available.</td></tr>`;
     }
+
+    // Build sorted month columns for Vendorwise+Monthly and Statewise+Monthly
+    const mColsMap = new Map();
+    rows.forEach((v) => {
+      const m = cfMonthLabel(v.date);
+      if (m.sort && m.sort !== "0000-00" && !mColsMap.has(m.sort)) {
+        mColsMap.set(m.sort, m.key);
+      }
+    });
+    const mCols = Array.from(mColsMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([sort, key]) => ({ sort, key }));
+
+    // 5. Vendorwise + Monthly Columns
+    const vmHead = el("cf-vm-thead");
+    const vmBody = el("cf-vm-tbody");
+    if (vmHead && vmBody) {
+      vmHead.innerHTML = `<tr>
+        <th class="center">Sr. No.</th>
+        <th>Vendor / Particulars</th>
+        <th>State</th>
+        <th class="center">Vouchers</th>
+        ${mCols.map((m) => `<th class="right">${escapeHtml(m.key)} (₹)</th>`).join("")}
+        <th class="right">Grand Total (₹)</th>
+      </tr>`;
+
+      const vmMap = new Map();
+      const vmColTotals = new Map();
+      let vmGrand = 0;
+      rows.forEach((v) => {
+        const vend = v.particulars || "Unspecified";
+        const m = cfMonthLabel(v.date);
+        const amt = Number(v.credit) || 0;
+        if (!vmMap.has(vend)) {
+          vmMap.set(vend, { vendor: vend, state: v.state || "Unspecified", count: 0, months: new Map(), total: 0 });
+        }
+        const b = vmMap.get(vend);
+        b.count += 1;
+        b.total += amt;
+        vmGrand += amt;
+        if (m.sort && m.sort !== "0000-00") {
+          b.months.set(m.sort, (b.months.get(m.sort) || 0) + amt);
+          vmColTotals.set(m.sort, (vmColTotals.get(m.sort) || 0) + amt);
+        }
+      });
+      const vmRows = Array.from(vmMap.values()).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+      vmBody.innerHTML = vmRows.length
+        ? vmRows
+            .map(
+              (b, i) => `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td><span class="vendor-link cf-vendor-jump" data-vendor="${escapeHtml(b.vendor)}">${escapeHtml(b.vendor)}</span></td>
+            <td>${escapeHtml(b.state)}</td>
+            <td class="center">${b.count}</td>
+            ${mCols.map((m) => `<td class="right">${fmtAmount(b.months.get(m.sort) || 0)}</td>`).join("")}
+            <td class="right"><strong>${fmtAmount(b.total)}</strong></td>
+          </tr>`
+            )
+            .join("") +
+          `<tr class="totals-row">
+            <td class="center">—</td>
+            <td><strong>Grand Total (${vmRows.length} vendors)</strong></td>
+            <td></td>
+            <td class="center"><strong>${rows.length}</strong></td>
+            ${mCols.map((m) => `<td class="right"><strong>${fmtAmount(vmColTotals.get(m.sort) || 0)}</strong></td>`).join("")}
+            <td class="right"><strong>${fmtAmount(vmGrand)}</strong></td>
+          </tr>`
+        : `<tr><td colspan="${5 + mCols.length}" class="center">No vendorwise monthly data available.</td></tr>`;
+    }
+
+    // 6. Statewise + Monthly Columns
+    const smHead = el("cf-sm-thead");
+    const smBody = el("cf-sm-tbody");
+    if (smHead && smBody) {
+      smHead.innerHTML = `<tr>
+        <th class="center">Sr. No.</th>
+        <th>State</th>
+        <th class="center">Vendors</th>
+        <th class="center">Vouchers</th>
+        ${mCols.map((m) => `<th class="right">${escapeHtml(m.key)} (₹)</th>`).join("")}
+        <th class="right">Grand Total (₹)</th>
+      </tr>`;
+
+      const smMap = new Map();
+      const smColTotals = new Map();
+      let smGrand = 0;
+      rows.forEach((v) => {
+        const st = v.state || "Unspecified";
+        const m = cfMonthLabel(v.date);
+        const amt = Number(v.credit) || 0;
+        if (!smMap.has(st)) {
+          smMap.set(st, { state: st, vendors: new Set(), count: 0, months: new Map(), total: 0 });
+        }
+        const b = smMap.get(st);
+        if (v.particulars) b.vendors.add(v.particulars);
+        b.count += 1;
+        b.total += amt;
+        smGrand += amt;
+        if (m.sort && m.sort !== "0000-00") {
+          b.months.set(m.sort, (b.months.get(m.sort) || 0) + amt);
+          smColTotals.set(m.sort, (smColTotals.get(m.sort) || 0) + amt);
+        }
+      });
+      const smRows = Array.from(smMap.values()).sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+      smBody.innerHTML = smRows.length
+        ? smRows
+            .map(
+              (b, i) => `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td><strong>${escapeHtml(b.state)}</strong></td>
+            <td class="center">${b.vendors.size}</td>
+            <td class="center">${b.count}</td>
+            ${mCols.map((m) => `<td class="right">${fmtAmount(b.months.get(m.sort) || 0)}</td>`).join("")}
+            <td class="right"><strong>${fmtAmount(b.total)}</strong></td>
+          </tr>`
+            )
+            .join("") +
+          `<tr class="totals-row">
+            <td class="center">—</td>
+            <td><strong>Grand Total (${smRows.length} states)</strong></td>
+            <td class="center"></td>
+            <td class="center"><strong>${rows.length}</strong></td>
+            ${mCols.map((m) => `<td class="right"><strong>${fmtAmount(smColTotals.get(m.sort) || 0)}</strong></td>`).join("")}
+            <td class="right"><strong>${fmtAmount(smGrand)}</strong></td>
+          </tr>`
+        : `<tr><td colspan="${5 + mCols.length}" class="center">No statewise monthly data available.</td></tr>`;
+    }
   };
 
   document.querySelectorAll(".cf-tab-pill").forEach((pill) => {
@@ -3387,7 +3516,7 @@
       document.querySelectorAll(".cf-tab-pill").forEach((p) => p.classList.remove("active"));
       pill.classList.add("active");
       _cfActiveTab = pill.dataset.cftab || "pagewise";
-      ["pagewise", "monthwise", "vendorwise", "statewise"].forEach((t) => {
+      ["pagewise", "monthwise", "vendorwise", "statewise", "vendor-monthly", "state-monthly"].forEach((t) => {
         el(`cf-panel-${t}`)?.classList.toggle("hidden", t !== _cfActiveTab);
       });
       renderCashflowView();

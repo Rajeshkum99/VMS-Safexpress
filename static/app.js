@@ -803,7 +803,10 @@
             <td class="right">${fmtAmount(r.assetmax_amount)}</td>
             <td class="right ${diffCls}">${fmtAmount(r.difference)}</td>
             <td class="center"><span class="badge ${cls.badge}">${escapeHtml(remarks)}</span></td>
-            <td><span class="notes-text">${escapeHtml(remarks1)}</span>${billLink}</td>
+            <td>
+              <input type="text" class="inline-remarks1" data-key="${escapeHtml(r.record_key)}" data-orig="${escapeHtml(remarks1 === "—" ? "" : remarks1)}" value="${escapeHtml(remarks1 === "—" ? "" : remarks1)}" placeholder="Add/Edit narration..." style="width:100%;min-width:160px;padding:4px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+              ${billLink}
+            </td>
             <td class="center"><button class="btn btn-secondary btn-manual-update" data-key="${escapeHtml(r.record_key)}" type="button" style="padding:4px 9px;font-size:11.5px;white-space:nowrap;">Manual Update</button></td>
           </tr>
         `;
@@ -2255,6 +2258,72 @@
 
   if (el("vl-close")) el("vl-close").addEventListener("click", () => el("vendor-ledger-modal").classList.add("hidden"));
   if (el("vl-close-btn")) el("vl-close-btn").addEventListener("click", () => el("vendor-ledger-modal").classList.add("hidden"));
+
+  el("results-tbody").addEventListener("change", async (e) => {
+    const inp = e.target.closest(".inline-remarks1");
+    if (!inp || !state.result) return;
+    const key = inp.dataset.key;
+    const newVal = inp.value.trim();
+    const origVal = inp.dataset.orig || "";
+    if (newVal === origVal) return;
+    const row = (state.result.rows || []).find((r) => r.record_key === key);
+    if (!row) return;
+    inp.style.borderColor = "#f59e0b";
+    try {
+      const res = await fetch("/api/reconciliation/manual-update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          record_key: key,
+          vendor_number: row.vendor_number || "",
+          vendor_name: row.safexpress_vendor_name || row.assetmax_vendor_name || "",
+          sfx_balance: row.safexpress_amount,
+          amwpl_balance: row.assetmax_amount,
+          difference: row.difference,
+          remarks: row.remarks || row.match_status || "Matched",
+          remarks1: newVal,
+          updated_by: "Inline Remarks Edit",
+          old_values: { remarks1: origVal },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Failed to save remarks.");
+      inp.dataset.orig = newVal;
+      inp.style.borderColor = "#16a34a";
+      if (data && data.rows) {
+        state.result = data;
+      }
+    } catch (err) {
+      inp.style.borderColor = "#dc2626";
+      showError(err.message);
+    }
+  });
+
+  if (el("btn-fetch-tally-narrations")) {
+    el("btn-fetch-tally-narrations").addEventListener("click", async () => {
+      const btn = el("btn-fetch-tally-narrations");
+      btn.disabled = true;
+      btn.textContent = "Fetching Narrations...";
+      hideError();
+      try {
+        const tUrl = (el("tally-url")?.value || "http://127.0.0.1:9000").trim();
+        const tComp = (el("tally-company")?.value || "").trim();
+        const res = await fetch("/api/reconciliation/fetch-tally-narrations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tally_url: tUrl, company_name: tComp, overwrite_existing: false }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to fetch Tally narrations.");
+        displayResults(data);
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Fetch Tally Narrations";
+      }
+    });
+  }
 
   const openDashboardDrilldown = (targetView, filterKey) => {
     if (!state.result) return;

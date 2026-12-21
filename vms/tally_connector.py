@@ -724,3 +724,70 @@ def fetch_tally_cashflow_report(
         "net_cashflow": round(total_dr - total_cr, 2),
         "warnings": errors,
     }
+
+
+def fetch_tally_vendor_narrations(
+    tally_url: str = "http://127.0.0.1:9000",
+    company_name: str = "",
+) -> dict[str, str]:
+    """Fetch Ledger master Narration and latest Voucher Narration per vendor from TallyPrime."""
+    company_tag = f"<SVCURRENTCOMPANY>{company_name}</SVCURRENTCOMPANY>" if company_name else ""
+    narr_map: dict[str, str] = {}
+
+    # 1. Ledger master Narration
+    led_xml = f"""<ENVELOPE>
+  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>VMS_LedNarr</ID></HEADER>
+  <BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>{company_tag}</STATICVARIABLES>
+    <TDL><TDLMESSAGE>
+      <COLLECTION NAME="VMS_LedNarr" ISMODIFY="No">
+        <TYPE>Ledger</TYPE>
+        <NATIVEMETHOD>Name</NATIVEMETHOD>
+        <NATIVEMETHOD>Narration</NATIVEMETHOD>
+      </COLLECTION>
+    </TDLMESSAGE></TDL>
+  </DESC></BODY>
+</ENVELOPE>"""
+    try:
+        resp = httpx.post(tally_url, content=led_xml.encode("utf-8"), headers={"Content-Type": "application/xml"}, timeout=10.0)
+        resp.raise_for_status()
+        root = ET.fromstring(_clean_xml_text(resp.content))
+        for led in root.findall(".//LEDGER"):
+            name = (led.attrib.get("NAME") or led.findtext("NAME") or "").strip()
+            narr = (led.findtext("NARRATION") or "").strip()
+            if name and narr:
+                narr_map[name.lower()] = narr
+    except Exception as exc:
+        raise ValueError(f"Could not connect to TallyPrime at {tally_url}: {exc}") from exc
+
+    # 2. Latest Voucher Narration per ledger (current FY)
+    vch_xml = f"""<ENVELOPE>
+  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>VMS_VchNarr</ID></HEADER>
+  <BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>{company_tag}</STATICVARIABLES>
+    <TDL><TDLMESSAGE>
+      <COLLECTION NAME="VMS_VchNarr" ISMODIFY="No">
+        <TYPE>Voucher</TYPE>
+        <NATIVEMETHOD>Date</NATIVEMETHOD>
+        <NATIVEMETHOD>Narration</NATIVEMETHOD>
+        <NATIVEMETHOD>AllLedgerEntries.LedgerName</NATIVEMETHOD>
+      </COLLECTION>
+    </TDLMESSAGE></TDL>
+  </DESC></BODY>
+</ENVELOPE>"""
+    try:
+        vresp = httpx.post(tally_url, content=vch_xml.encode("utf-8"), headers={"Content-Type": "application/xml"}, timeout=15.0)
+        if vresp.status_code == 200:
+            vroot = ET.fromstring(_clean_xml_text(vresp.content))
+            for vch in vroot.findall(".//VOUCHER"):
+                narr = (vch.findtext("NARRATION") or "").strip()
+                if not narr:
+                    continue
+                dt = (vch.findtext("DATE") or "").strip()
+                entry_str = f"[{dt}] {narr}" if dt else narr
+                for ent in vch.findall(".//ALLLEDGERENTRIES.LIST"):
+                    lname = (ent.findtext("LEDGERNAME") or "").strip().lower()
+                    if lname:
+                        narr_map[lname] = entry_str
+    except Exception:
+        pass
+
+    return narr_map

@@ -820,6 +820,58 @@ def test_vendor_statements_multi_format_and_list(tmp_path) -> None:
         app_mod.STATEMENTS_DIR = orig_st
 
 
+def test_fetch_tally_narrations_into_remarks1(monkeypatch) -> None:
+    import httpx
+    from fastapi.testclient import TestClient
+    import app as app_mod
+
+    class _MockResp:
+        def __init__(self, text: str) -> None:
+            self.status_code = 200
+            self.content = text.encode("utf-8")
+
+        def raise_for_status(self) -> None:
+            return None
+
+    def _fake_post(url, content=b"", headers=None, timeout=10.0):
+        req_str = content.decode("utf-8", errors="ignore")
+        if "VMS_LedNarr" in req_str:
+            return _MockResp(
+                """<ENVELOPE><BODY><DATA><COLLECTION>
+                  <LEDGER NAME="Alpha Logistics"><NARRATION>Retainer advance for Pune hub</NARRATION></LEDGER>
+                </COLLECTION></DATA></BODY></ENVELOPE>"""
+            )
+        if "VMS_VchNarr" in req_str:
+            return _MockResp(
+                """<ENVELOPE><BODY><DATA><COLLECTION>
+                  <VOUCHER><DATE>20260410</DATE><NARRATION>NEFT cleared Ref 8821</NARRATION>
+                    <ALLLEDGERENTRIES.LIST><LEDGERNAME>Alpha Logistics</LEDGERNAME></ALLLEDGERENTRIES.LIST>
+                  </VOUCHER>
+                </COLLECTION></DATA></BODY></ENVELOPE>"""
+            )
+        return _MockResp("<ENVELOPE><BODY><DATA><COLLECTION></COLLECTION></DATA></BODY></ENVELOPE>")
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    client = TestClient(app_mod.app)
+    sx_csv = "VENDOR NUMBER,VENDOR_NAME,BALANCE AMOUNT\nV10,Alpha Logistics,50000\n".encode("utf-8")
+    am_csv = "VENDOR_NAME,Closing Balance\nAlpha Logistics,50000\n".encode("utf-8")
+    r_rec = client.post(
+        "/api/reconcile",
+        files={
+            "safexpress_file": ("sx.csv", sx_csv, "text/csv"),
+            "assetmax_file": ("am.csv", am_csv, "text/csv"),
+        },
+    )
+    assert r_rec.status_code == 200
+
+    r_narr = client.post("/api/reconciliation/fetch-tally-narrations", json={"tally_url": "http://127.0.0.1:9000"})
+    assert r_narr.status_code == 200
+    body = r_narr.json()
+    assert body["narrations_updated"] == 1
+    assert "[20260410] NEFT cleared Ref 8821" in body["rows"][0]["remarks1"]
+
+
 def test_cashflow_report_and_excel(monkeypatch) -> None:
     import httpx
     from openpyxl import load_workbook
@@ -1037,3 +1089,55 @@ def test_vendor_statements_multi_format_and_list(tmp_path) -> None:
         assert "PDF Statement Vendor" in names
     finally:
         app_mod.STATEMENTS_DIR = orig_st
+
+
+def test_fetch_tally_narrations_into_remarks1(monkeypatch) -> None:
+    import httpx
+    from fastapi.testclient import TestClient
+    import app as app_mod
+
+    class _MockResp:
+        def __init__(self, text: str) -> None:
+            self.status_code = 200
+            self.content = text.encode("utf-8")
+
+        def raise_for_status(self) -> None:
+            return None
+
+    def _fake_post(url, content=b"", headers=None, timeout=10.0):
+        req_str = content.decode("utf-8", errors="ignore")
+        if "VMS_LedNarr" in req_str:
+            return _MockResp(
+                """<ENVELOPE><BODY><DATA><COLLECTION>
+                  <LEDGER NAME="Alpha Logistics"><NARRATION>Retainer advance for Pune hub</NARRATION></LEDGER>
+                </COLLECTION></DATA></BODY></ENVELOPE>"""
+            )
+        if "VMS_VchNarr" in req_str:
+            return _MockResp(
+                """<ENVELOPE><BODY><DATA><COLLECTION>
+                  <VOUCHER><DATE>20260410</DATE><NARRATION>NEFT cleared Ref 8821</NARRATION>
+                    <ALLLEDGERENTRIES.LIST><LEDGERNAME>Alpha Logistics</LEDGERNAME></ALLLEDGERENTRIES.LIST>
+                  </VOUCHER>
+                </COLLECTION></DATA></BODY></ENVELOPE>"""
+            )
+        return _MockResp("<ENVELOPE><BODY><DATA><COLLECTION></COLLECTION></DATA></BODY></ENVELOPE>")
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+
+    client = TestClient(app_mod.app)
+    sx_csv = "VENDOR NUMBER,VENDOR_NAME,BALANCE AMOUNT\nV10,Alpha Logistics,50000\n".encode("utf-8")
+    am_csv = "VENDOR_NAME,Closing Balance\nAlpha Logistics,50000\n".encode("utf-8")
+    r_rec = client.post(
+        "/api/reconcile",
+        files={
+            "safexpress_file": ("sx.csv", sx_csv, "text/csv"),
+            "assetmax_file": ("am.csv", am_csv, "text/csv"),
+        },
+    )
+    assert r_rec.status_code == 200
+
+    r_narr = client.post("/api/reconciliation/fetch-tally-narrations", json={"tally_url": "http://127.0.0.1:9000"})
+    assert r_narr.status_code == 200
+    body = r_narr.json()
+    assert body["narrations_updated"] == 1
+    assert "[20260410] NEFT cleared Ref 8821" in body["rows"][0]["remarks1"]

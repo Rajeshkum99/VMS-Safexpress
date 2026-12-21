@@ -435,6 +435,81 @@ def api_manual_update(req: ManualUpdateRequest) -> JSONResponse:
     return JSONResponse(payload)
 
 
+class FetchNarrationsRequest(BaseModel):
+    tally_url: str = "http://127.0.0.1:9000"
+    company_name: str = ""
+    overwrite_existing: bool = False
+
+
+@app.post("/api/reconciliation/fetch-tally-narrations")
+def api_fetch_tally_narrations(req: FetchNarrationsRequest) -> JSONResponse:
+    """Fetch TallyPrime Ledger & Voucher Narrations into Remarks1 (preserving manual edits unless overwrite_existing)."""
+    from vms.tally_connector import fetch_tally_vendor_narrations
+
+    _restore_session_if_needed()
+    sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
+    am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
+    if sx_parsed is None or am_parsed is None:
+        raise HTTPException(status_code=400, detail="Run reconciliation first before fetching Tally narrations.")
+
+    try:
+        narr_map = fetch_tally_vendor_narrations(tally_url=req.tally_url, company_name=req.company_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    base_res = reconcile_sources(
+        sx_parsed,
+        am_parsed,
+        vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+        audit_store=audit_store,
+    )
+    updated_count = 0
+    for row in base_res.rows:
+        if row.manually_updated and not req.overwrite_existing:
+            continue
+        am_key = (row.assetmax_vendor_name or "").strip().lower()
+        sx_key = (row.safexpress_vendor_name or "").strip().lower()
+        narr = narr_map.get(am_key) or narr_map.get(sx_key) or ""
+        if not narr:
+            continue
+        audit_store.record_manual_update(
+            record_key=row.record_key,
+            old_values={
+                "vendor_number": row.vendor_number,
+                "vendor_name": row.safexpress_vendor_name or row.assetmax_vendor_name,
+                "sfx_balance": row.safexpress_amount,
+                "amwpl_balance": row.assetmax_amount,
+                "difference": row.difference,
+                "remarks": row.remarks,
+                "remarks1": row.remarks1,
+            },
+            new_values={
+                "vendor_number": row.vendor_number,
+                "vendor_name": row.safexpress_vendor_name or row.assetmax_vendor_name,
+                "sfx_balance": row.safexpress_amount,
+                "amwpl_balance": row.assetmax_amount,
+                "difference": row.difference,
+                "remarks": row.remarks,
+                "remarks1": narr,
+            },
+            updated_by="TallyPrime Narration",
+        )
+        updated_count += 1
+
+    final_res = reconcile_sources(
+        sx_parsed,
+        am_parsed,
+        vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+        audit_store=audit_store,
+    )
+    payload = final_res.to_dict()
+    payload["uploaded_at"] = _ACTIVE_SESSION.get("uploaded_at")
+    payload["audit"] = audit_store.get_state()
+    payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
+    payload["narrations_updated"] = updated_count
+    return JSONResponse(payload)
+
+
 @app.post("/api/reconciliation/upload-bill")
 async def api_upload_bill(
     record_key: str = Form(...),

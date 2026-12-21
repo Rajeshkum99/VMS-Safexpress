@@ -406,24 +406,19 @@ def fetch_tally_vendor_vouchers(
                     active_months.append((eff_s, eff_e))
 
         if summary_supported:
-            from concurrent.futures import ThreadPoolExecutor
-
             if not active_months:
                 return {"ledger_name": ledger_name, "vouchers": []}
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                results = list(
-                    pool.map(
-                        lambda pair: _query_tally_ledger_vouchers_period(
-                            escaped_name=escaped_name,
-                            tally_url=tally_url,
-                            company_tag=company_tag,
-                            from_xml=pair[0],
-                            to_xml=pair[1],
-                        ),
-                        active_months,
+            vouchers = []
+            for ms, me in active_months:
+                vouchers.extend(
+                    _query_tally_ledger_vouchers_period(
+                        escaped_name=escaped_name,
+                        tally_url=tally_url,
+                        company_tag=company_tag,
+                        from_xml=ms,
+                        to_xml=me,
                     )
                 )
-            vouchers = [v for chunk in results for v in chunk]
             return {"ledger_name": ledger_name, "vouchers": vouchers}
 
         vouchers = _query_tally_ledger_vouchers_period(

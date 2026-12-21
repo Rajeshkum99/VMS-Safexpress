@@ -2397,8 +2397,14 @@
         if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
         renderPaymentMasterTable();
       } catch (err) {
-        if (el("pm-kpi-status")) el("pm-kpi-status").textContent = "Fetch failed";
-        showError(err.message);
+        const msg = err.name === "AbortError"
+          ? "TallyPrime request timed out — try a single Financial Year (e.g. FY 2026-27) or check TallyPrime."
+          : err.message;
+        if (el("pm-kpi-status")) {
+          el("pm-kpi-status").textContent = msg;
+          el("pm-kpi-status").style.color = "#b91c1c";
+        }
+        showError(msg);
       } finally {
         btn.disabled = false;
         btn.textContent = "Fetch from TallyPrime";

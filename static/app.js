@@ -1417,7 +1417,7 @@
                 <td class="right">${sfx}</td>
                 <td class="right">${am}</td>
                 <td class="right">0.00</td>
-                <td class="center"><span class="badge ${remarkBadgeClass(remark)}">${escapeHtml(remark)}</span></td>
+                <td class="center"><span class="badge ${statusClasses(remark).badge || "badge-matched"}">${escapeHtml(remark)}</span></td>
               </tr>`;
           })
           .join("")

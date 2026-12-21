@@ -3811,7 +3811,7 @@
                 <td>${escapeHtml(r.sub_category || "—")}</td>
                 <td>${escapeHtml(r.mismatch_reason || "—")}</td>
                 <td style="max-width:260px;white-space:normal;">${escapeHtml(r.error_message || "—")}</td>
-                <td>${escapeHtml(r.supplier_gstin || "—")}</td>
+                <td>${r.supplier_gstin ? `<span class="vendor-link gstin-check-link" data-gstin="${escapeHtml(r.supplier_gstin)}" title="Click to check GSTIN &amp; Return Filing status">${escapeHtml(r.supplier_gstin)}</span>` : "—"}</td>
                 <td><span class="vendor-link gst-vendor-jump" data-vendor="${escapeHtml(r.supplier_name || "")}">${escapeHtml(r.supplier_name || "—")}</span></td>
                 <td>${escapeHtml(r.doc_type || "—")}</td>
                 <td>${escapeHtml(r.invoice_no || "—")}</td>
@@ -3918,7 +3918,7 @@
               <tr data-gkey="${escapeHtml(g.key)}" data-sname="${escapeHtml(g.supplier_name)}" data-gstin="${escapeHtml(g.supplier_gstin)}">
                 <td class="center">${idx + 1}</td>
                 <td><span class="vendor-link gst-sum-filter-vendor" data-vendor="${escapeHtml(g.supplier_name)}" title="Click to filter invoices above">${escapeHtml(g.supplier_name)}</span></td>
-                <td>${escapeHtml(g.supplier_gstin || "—")}</td>
+                <td>${g.supplier_gstin ? `<span class="vendor-link gstin-check-link" data-gstin="${escapeHtml(g.supplier_gstin)}" title="Click to check GSTIN &amp; Return Filing status">${escapeHtml(g.supplier_gstin)}</span>` : "—"}</td>
                 <td>${escapeHtml(g.state || "—")}</td>
                 <td style="font-size:11.5px;max-width:210px;white-space:normal;">${escapeHtml(contactStr)}</td>
                 <td class="center"><strong>${g.count}</strong></td>
@@ -4056,6 +4056,11 @@
       const vLink = ev.target.closest(".gst-vendor-jump");
       if (vLink && vLink.dataset.vendor) {
         openVendorLedger(vLink.dataset.vendor);
+        return;
+      }
+      const gLink = ev.target.closest(".gstin-check-link");
+      if (gLink && gLink.dataset.gstin) {
+        openGstinLookupModal(gLink.dataset.gstin);
       }
     });
   }
@@ -4063,6 +4068,100 @@
     if (el(id)) {
       el(id).addEventListener("click", () => {
         if (el("gst-detail-modal")) el("gst-detail-modal").classList.add("hidden");
+      });
+    }
+  });
+
+  let _activeLookupGstin = "";
+  async function openGstinLookupModal(gstin) {
+    const modal = el("gstin-modal");
+    const body = el("gstin-modal-body");
+    const title = el("gstin-modal-title");
+    if (!modal || !body) return;
+    _activeLookupGstin = gstin.trim().toUpperCase();
+    if (title) title.textContent = `GSTIN: ${_activeLookupGstin} — Return Filing & Taxpayer Details`;
+    body.innerHTML = `<div class="center" style="padding:20px;">Checking GSTIN &amp; GSTR-2B return status...</div>`;
+    modal.classList.remove("hidden");
+
+    try {
+      const res = await fetch(`/api/gstin/lookup/${encodeURIComponent(_activeLookupGstin)}`);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || "GSTIN lookup failed.");
+      const validBadge = d.valid_format && d.checksum_ok
+        ? `<span class="badge badge-matched">Valid GSTIN (Checksum OK)</span>`
+        : d.valid_format
+          ? `<span class="badge badge-mismatch">Format OK (Checksum Warning)</span>`
+          : `<span class="badge badge-missing-sx">Invalid GSTIN Format</span>`;
+      const retBadgeCls = d.not_filed_count > 0 || d.cancelled_notes.length ? "badge-missing-sx" : d.mismatch_count > 0 ? "badge-mismatch" : "badge-matched";
+
+      const docRows = (d.docs || []).map((x, idx) => `
+        <tr>
+          <td class="center">${idx + 1}</td>
+          <td>${escapeHtml(x.doc_type)} ${escapeHtml(x.invoice_no)}</td>
+          <td>${escapeHtml(x.invoice_date)}</td>
+          <td>${escapeHtml(x.sub_category || x.category)}</td>
+          <td style="font-size:11.5px;">${escapeHtml(x.error_message || "—")}</td>
+          <td class="right">${fmtAmount(x.taxable_value)}</td>
+          <td class="right">${fmtAmount(x.gst_amt)}</td>
+        </tr>`).join("");
+
+      body.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px;">
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
+            <div class="hint">GSTIN Status</div>
+            <div style="margin-top:4px;">${validBadge}</div>
+          </div>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
+            <div class="hint">Return Filing Status (GSTR-2B)</div>
+            <div style="margin-top:4px;"><span class="badge ${retBadgeCls}">${escapeHtml(d.return_status)}</span></div>
+          </div>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
+            <div class="hint">PAN &amp; Entity Type</div>
+            <div style="font-weight:700;margin-top:3px;">${escapeHtml(d.pan || "—")}</div>
+            <div class="hint">${escapeHtml(d.entity_type || "—")}</div>
+          </div>
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
+            <div class="hint">Registered State</div>
+            <div style="font-weight:700;margin-top:3px;">${escapeHtml(d.state_name)} (${escapeHtml(d.state_code)})</div>
+            <div class="hint">Docs: ${d.doc_count} | GST: ₹${fmtAmount(d.total_gst)}</div>
+          </div>
+        </div>
+        ${d.suppliers && d.suppliers.length ? `<div style="margin-bottom:10px;font-size:12.5px;"><strong>Supplier(s):</strong> ${escapeHtml(d.suppliers.join(", "))}</div>` : ""}
+        <div class="table-wrap" style="max-height:280px;overflow:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th class="center">Sr.</th>
+                <th>Doc / Invoice No.</th>
+                <th>Date</th>
+                <th>GSTR-2B Category</th>
+                <th>Error / Filing Note</th>
+                <th class="right">Taxable (₹)</th>
+                <th class="right">GST (₹)</th>
+              </tr>
+            </thead>
+            <tbody>${docRows || `<tr><td colspan="7" class="center">No mismatch invoices for this GSTIN.</td></tr>`}</tbody>
+          </table>
+        </div>
+        <div class="hint" style="margin-top:8px;">Tip: Click <strong>Copy GSTIN &amp; Open Official GST Portal</strong> below to verify live Filing Table (GSTR-1 / GSTR-3B) directly on <code>services.gst.gov.in</code>.</div>
+      `;
+    } catch (err) {
+      body.innerHTML = `<div class="error-banner">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  if (el("gstin-open-portal-btn")) {
+    el("gstin-open-portal-btn").addEventListener("click", async () => {
+      if (_activeLookupGstin && navigator.clipboard) {
+        try { await navigator.clipboard.writeText(_activeLookupGstin); } catch (_) {}
+      }
+      window.open("https://services.gst.gov.in/services/searchtp", "_blank", "noopener");
+    });
+  }
+  ["gstin-modal-close", "gstin-modal-ok"].forEach((id) => {
+    if (el(id)) {
+      el(id).addEventListener("click", () => {
+        if (el("gstin-modal")) el("gstin-modal").classList.add("hidden");
       });
     }
   });
@@ -4075,6 +4174,11 @@
   }
   if (el("gst-summary-tbody")) {
     el("gst-summary-tbody").addEventListener("click", async (ev) => {
+      const gLink = ev.target.closest(".gstin-check-link");
+      if (gLink && gLink.dataset.gstin) {
+        openGstinLookupModal(gLink.dataset.gstin);
+        return;
+      }
       const vJump = ev.target.closest(".gst-sum-filter-vendor");
       if (vJump && vJump.dataset.vendor) {
         if (el("gst-search")) {

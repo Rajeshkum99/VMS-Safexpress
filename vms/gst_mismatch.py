@@ -435,3 +435,61 @@ def load_gst_mismatch_store(path: Path) -> dict[str, Any] | None:
         return data if isinstance(data, dict) else None
     except Exception:
         return None
+
+
+_GST_STATE_CODES = {
+    "01": "Jammu & Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh",
+    "05": "Uttarakhand", "06": "Haryana", "07": "Delhi", "08": "Rajasthan",
+    "09": "Uttar Pradesh", "10": "Bihar", "11": "Sikkim", "12": "Arunachal Pradesh",
+    "13": "Nagaland", "14": "Manipur", "15": "Mizoram", "16": "Tripura",
+    "17": "Meghalaya", "18": "Assam", "19": "West Bengal", "20": "Jharkhand",
+    "21": "Odisha", "22": "Chhattisgarh", "23": "Madhya Pradesh", "24": "Gujarat",
+    "26": "Dadra & Nagar Haveli and Daman & Diu", "27": "Maharashtra", "28": "Andhra Pradesh (Old)",
+    "29": "Karnataka", "30": "Goa", "31": "Lakshadweep", "32": "Kerala",
+    "33": "Tamil Nadu", "34": "Puducherry", "35": "Andaman & Nicobar Islands",
+    "36": "Telangana", "37": "Andhra Pradesh", "38": "Ladakh", "97": "Other Territory",
+}
+
+_PAN_ENTITY_TYPES = {
+    "P": "Individual / Proprietorship",
+    "C": "Company (Pvt Ltd / Ltd)",
+    "H": "Hindu Undivided Family (HUF)",
+    "F": "Partnership Firm / LLP",
+    "A": "Association of Persons (AOP)",
+    "T": "Trust",
+    "B": "Body of Individuals (BOI)",
+    "L": "Local Authority",
+    "G": "Government",
+    "J": "Artificial Juridical Person",
+}
+
+
+def parse_gstin_info(gstin: str) -> dict[str, Any]:
+    """Validate 15-character GSTIN format & checksum and extract State, PAN, and Entity Type."""
+    g = re.sub(r"[^A-Za-z0-9]", "", str(gstin or "").upper())
+    valid_fmt = bool(re.match(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$", g))
+    checksum_ok = False
+    if valid_fmt:
+        chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        total = 0
+        for i, ch in enumerate(g[:14]):
+            val = chars.index(ch)
+            factor = 1 if i % 2 == 0 else 2
+            prod = val * factor
+            total += (prod // 36) + (prod % 36)
+        chk = chars[(36 - (total % 36)) % 36]
+        checksum_ok = chk == g[14]
+
+    st_code = g[:2] if len(g) >= 2 else ""
+    pan = g[2:12] if len(g) >= 12 else ""
+    ent_char = pan[3] if len(pan) >= 4 else ""
+    return {
+        "gstin": g,
+        "valid_format": valid_fmt,
+        "checksum_ok": checksum_ok,
+        "state_code": st_code,
+        "state_name": _GST_STATE_CODES.get(st_code, "Unknown"),
+        "pan": pan,
+        "entity_type": _PAN_ENTITY_TYPES.get(ent_char, "Other / Unknown"),
+        "official_portal_url": "https://services.gst.gov.in/services/searchtp",
+    }

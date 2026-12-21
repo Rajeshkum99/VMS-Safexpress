@@ -1682,6 +1682,21 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=59"></script>
+  <!-- GSTIN Taxpayer & Return Filing Status Modal -->
+  <div id="gstin-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:760px;width:94%;">
+      <div class="modal-head">
+        <h3 id="gstin-modal-title">GSTIN Verification &amp; Return Filing Status</h3>
+        <button id="gstin-modal-close" class="btn btn-secondary" type="button" style="padding:4px 10px;">✕</button>
+      </div>
+      <div class="modal-body" id="gstin-modal-body" style="max-height:70vh;overflow-y:auto;"></div>
+      <div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <button id="gstin-open-portal-btn" class="btn btn-success" type="button">Copy GSTIN &amp; Open Official GST Portal ↗</button>
+        <button id="gstin-modal-ok" class="btn btn-primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=60"></script>
 </body>
 </html>

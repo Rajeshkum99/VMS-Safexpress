@@ -1510,3 +1510,79 @@ def api_download_gst_mismatch() -> Response:
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="Oracle_GST_Mismatch_Report.xlsx"'},
     )
+
+
+@app.get("/api/gstin/lookup/{gstin}")
+def api_gstin_lookup(gstin: str) -> JSONResponse:
+    """Validate GSTIN, summarize GSTR-2B return-filing/mismatch status, and link to GST Portal."""
+    from vms.gst_mismatch import load_gst_mismatch_store, parse_gstin_info
+
+    info = parse_gstin_info(gstin)
+    g = info["gstin"]
+    store = load_gst_mismatch_store(GST_MISMATCH_FILE)
+    matching_rows = []
+    if store and store.get("rows"):
+        for r in store["rows"]:
+            if (r.get("supplier_gstin") or "").strip().upper() == g:
+                matching_rows.append(r)
+
+    not_filed_count = sum(
+        1
+        for r in matching_rows
+        if "not filed" in (r.get("sub_category") or "").lower()
+        or "not in gstn" in (r.get("category") or "").lower()
+    )
+    cancelled_msgs = [
+        r.get("error_message")
+        for r in matching_rows
+        if "cancelled" in (r.get("error_message") or "").lower()
+    ]
+    mismatch_count = len(matching_rows) - not_filed_count
+
+    if cancelled_msgs:
+        return_status = "GSTIN Cancelled (Flagged in GSTR-2B)"
+    elif not_filed_count > 0:
+        return_status = f"Returns Not Filed / Not in GSTR-2B ({not_filed_count} doc(s))"
+    elif mismatch_count > 0:
+        return_status = f"Return Filed with Parameter Mismatch ({mismatch_count} doc(s))"
+    else:
+        return_status = "Check Live on Official GST Portal"
+
+    suppliers = sorted({r.get("supplier_name") for r in matching_rows if r.get("supplier_name")})
+    total_taxable = round(sum(float(r.get("taxable_value") or 0) for r in matching_rows), 2)
+    total_gst = round(
+        sum(
+            float(r.get("igst_amt") or 0) + float(r.get("cgst_amt") or 0) + float(r.get("sgst_amt") or 0)
+            for r in matching_rows
+        ),
+        2,
+    )
+    return JSONResponse(
+        {
+            **info,
+            "return_status": return_status,
+            "not_filed_count": not_filed_count,
+            "mismatch_count": mismatch_count,
+            "doc_count": len(matching_rows),
+            "suppliers": suppliers,
+            "total_taxable": total_taxable,
+            "total_gst": total_gst,
+            "cancelled_notes": cancelled_msgs[:3],
+            "docs": [
+                {
+                    "doc_type": r.get("doc_type") or "",
+                    "invoice_no": r.get("invoice_no") or "",
+                    "invoice_date": r.get("invoice_date") or "",
+                    "category": r.get("category") or "",
+                    "sub_category": r.get("sub_category") or "",
+                    "error_message": r.get("error_message") or "",
+                    "taxable_value": r.get("taxable_value") or 0.0,
+                    "gst_amt": round(
+                        float(r.get("igst_amt") or 0) + float(r.get("cgst_amt") or 0) + float(r.get("sgst_amt") or 0),
+                        2,
+                    ),
+                }
+                for r in matching_rows[:50]
+            ],
+        }
+    )

@@ -2344,6 +2344,57 @@
     }
   });
 
+  // Editable Table Headings in Comparison View
+  const _HEADINGS_STORAGE_KEY = "vms_custom_headings";
+  let _editingHeadings = false;
+
+  const applySavedHeadings = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(_HEADINGS_STORAGE_KEY) || "{}");
+      document.querySelectorAll("#results-table thead th[data-col-id]").forEach((th) => {
+        const cid = th.dataset.colId;
+        if (!th.dataset.defaultLabel) th.dataset.defaultLabel = th.textContent.trim();
+        if (saved[cid]) th.textContent = saved[cid];
+      });
+    } catch (_) {}
+  };
+  applySavedHeadings();
+
+  if (el("btn-edit-headings")) {
+    el("btn-edit-headings").addEventListener("click", () => {
+      const ths = Array.from(document.querySelectorAll("#results-table thead th[data-col-id]"));
+      if (!_editingHeadings) {
+        _editingHeadings = true;
+        el("btn-edit-headings").textContent = "Save Headings";
+        el("btn-edit-headings").classList.remove("btn-secondary");
+        el("btn-edit-headings").classList.add("btn-success");
+        ths.forEach((th) => {
+          const cur = th.textContent.trim();
+          th.dataset.wasSortable = th.classList.contains("sortable") ? "1" : "0";
+          th.classList.remove("sortable");
+          th.innerHTML = `<input type="text" class="th-heading-inp" value="${escapeHtml(cur)}" style="width:100%;min-width:75px;padding:3px 6px;border-radius:5px;border:1px solid #93c5fd;font-size:12px;font-weight:700;color:#0f172a;background:#fff;" />`;
+          th.querySelector("input")?.addEventListener("click", (ev) => ev.stopPropagation());
+        });
+      } else {
+        _editingHeadings = false;
+        el("btn-edit-headings").textContent = "Edit Headings";
+        el("btn-edit-headings").classList.remove("btn-success");
+        el("btn-edit-headings").classList.add("btn-secondary");
+        const saved = {};
+        ths.forEach((th) => {
+          const inp = th.querySelector(".th-heading-inp");
+          const val = (inp ? inp.value.trim() : th.textContent.trim()) || th.dataset.defaultLabel || "";
+          th.textContent = val;
+          if (th.dataset.wasSortable === "1") th.classList.add("sortable");
+          saved[th.dataset.colId] = val;
+        });
+        try {
+          localStorage.setItem(_HEADINGS_STORAGE_KEY, JSON.stringify(saved));
+        } catch (_) {}
+      }
+    });
+  }
+
   if (el("btn-fetch-tally-narrations")) {
     el("btn-fetch-tally-narrations").addEventListener("click", async () => {
       const btn = el("btn-fetch-tally-narrations");

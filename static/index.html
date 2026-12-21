@@ -520,27 +520,6 @@
         <!-- MODULE 5: SAFEXPRESS VS ASSETMAX COMPARISON (RECONCILIATION) -->
         <section id="view-comparison" class="view-panel hidden">
           <div class="card">
-            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
-              <div class="section-header" style="margin-bottom:6px;">
-                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
-                <span class="hint" id="pm-all-banks-meta">0 banks</span>
-              </div>
-              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th class="center">Sr. No.</th>
-                      <th>Bank Ledger Name (click to load vouchers)</th>
-                      <th>Group</th>
-                      <th class="right">Opening Balance (₹)</th>
-                      <th class="right">Closing Balance (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody id="pm-all-banks-tbody"></tbody>
-                </table>
-              </div>
-            </div>
-
             <div class="toolbar">
               <div class="search-wrap">
                 <input
@@ -569,6 +548,7 @@
               <span>Total AMWPL Balance: <strong id="tot-amwpl">₹0.00</strong></span>
               <span>Total Difference: <strong id="tot-diff">₹0.00</strong></span>
               <span class="hint" id="visible-count" style="margin-left:auto;">Showing 0 records</span>
+              <button class="btn btn-secondary" id="btn-edit-headings" type="button" style="padding:5px 10px;font-size:12px;">Edit Headings</button>
               <button class="btn btn-primary" id="btn-fetch-tally-narrations" type="button" style="padding:5px 10px;font-size:12px;">Fetch Tally Narrations</button>
               <button class="btn btn-secondary" id="btn-export-sx-only" type="button" style="padding:5px 10px;font-size:12px;">Download SafeXpress-Only (.xlsx)</button>
             </div>
@@ -577,14 +557,14 @@
               <table id="results-table">
                 <thead>
                   <tr>
-                    <th data-sort="vendor_number" class="sortable">VENDOR NO.</th>
-                    <th data-sort="safexpress_vendor_name" class="sortable">VENDOR_NAME</th>
-                    <th data-sort="safexpress_amount" class="sortable right">SFX Balance</th>
-                    <th data-sort="assetmax_amount" class="sortable right am-sub">AMWPL Balance</th>
-                    <th data-sort="difference" class="sortable right">Difference</th>
-                    <th data-sort="remarks" class="sortable center">Remarks</th>
-                    <th>Remarks1</th>
-                    <th class="center">Action</th>
+                    <th data-sort="vendor_number" data-col-id="col0" class="sortable">VENDOR NO.</th>
+                    <th data-sort="safexpress_vendor_name" data-col-id="col1" class="sortable">VENDOR_NAME</th>
+                    <th data-sort="safexpress_amount" data-col-id="col2" class="sortable right">SFX Balance</th>
+                    <th data-sort="assetmax_amount" data-col-id="col3" class="sortable right am-sub">AMWPL Balance</th>
+                    <th data-sort="difference" data-col-id="col4" class="sortable right">Difference</th>
+                    <th data-sort="remarks" data-col-id="col5" class="sortable center">Remarks</th>
+                    <th data-col-id="col6">Remarks1</th>
+                    <th data-col-id="col7" class="center">Action</th>
                   </tr>
                 </thead>
                 <tbody id="results-tbody">
@@ -867,6 +847,27 @@
                 <div class="kpi-label">Closing Balance</div>
                 <div class="kpi-value" id="pm-kpi-closing">₹0.00</div>
                 <div class="kpi-sub" id="pm-kpi-count">0 vouchers</div>
+              </div>
+            </div>
+
+            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
+              <div class="section-header" style="margin-bottom:6px;">
+                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
+                <span class="hint" id="pm-all-banks-meta">0 banks</span>
+              </div>
+              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Bank Ledger Name (click to load vouchers)</th>
+                      <th>Group</th>
+                      <th class="right">Opening Balance (₹)</th>
+                      <th class="right">Closing Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-all-banks-tbody"></tbody>
+                </table>
               </div>
             </div>
 
@@ -1479,6 +1480,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=40"></script>
+  <script src="/static/app.js?v=41"></script>
 </body>
 </html>

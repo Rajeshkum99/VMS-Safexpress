@@ -1092,7 +1092,7 @@ def api_sample_file(source: str) -> Response:
 @app.get("/api/payment-master/tally-bank")
 def api_payment_master_tally_bank(
     ledger_name: str = "Axis Bank Ltd ( Corporate Office )",
-    tally_url: str = "http://127.0.0.1:9000",
+    tally_url: str = "http://localhost:9000",
     company_name: str = "",
     from_date: str = "",
     to_date: str = "",
@@ -1114,6 +1114,31 @@ def api_payment_master_tally_bank(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"TallyPrime bank ledger fetch failed: {exc}") from exc
+
+
+@app.get("/api/payment-master/tally-banks")
+def api_payment_master_tally_all_banks(
+    tally_url: str = "http://localhost:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+) -> JSONResponse:
+    """Fetch ALL Bank Accounts & Closing Balances from TallyPrime (like Sundry Creditors)."""
+    from vms.tally_connector import fetch_tally_bank_accounts
+
+    try:
+        return JSONResponse(
+            fetch_tally_bank_accounts(
+                tally_url=tally_url,
+                company_name=company_name,
+                from_date=from_date,
+                to_date=to_date,
+            )
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"TallyPrime bank accounts fetch failed: {exc}") from exc
 
 
 @app.post("/api/payment-master/upload")

@@ -2546,11 +2546,71 @@
     });
   });
 
+  if (el("pm-fetch-all-banks")) {
+    el("pm-fetch-all-banks").addEventListener("click", async () => {
+      const btn = el("pm-fetch-all-banks");
+      const tallyUrl = (el("pm-tally-url")?.value || el("tally-url")?.value || "http://localhost:9000").trim();
+      const companyName = (el("pm-tally-company")?.value || el("tally-company")?.value || "").trim();
+      const fromDate = el("pm-from-date")?.value || "";
+      const toDate = el("pm-to-date")?.value || "";
+      btn.disabled = true;
+      btn.textContent = "Fetching All Banks...";
+      hideError();
+      try {
+        const qs = new URLSearchParams({ tally_url: tallyUrl, company_name: companyName, from_date: fromDate, to_date: toDate });
+        const res = await fetch(`/api/payment-master/tally-banks?${qs.toString()}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to fetch TallyPrime bank accounts.");
+        const wrap = el("pm-all-banks-wrap");
+        const tbody = el("pm-all-banks-tbody");
+        if (el("pm-all-banks-meta")) {
+          el("pm-all-banks-meta").textContent = `${data.bank_count || 0} bank(s) | Total Closing: ₹${fmtAmount(data.total_closing || 0)}`;
+        }
+        if (wrap && tbody) {
+          wrap.classList.remove("hidden");
+          tbody.innerHTML = (data.banks || []).length
+            ? data.banks
+                .map(
+                  (b, i) => `
+                <tr>
+                  <td class="center">${i + 1}</td>
+                  <td><span class="vendor-link pm-bank-select-row" data-bank="${escapeHtml(b.ledger_name)}">${escapeHtml(b.ledger_name)}</span></td>
+                  <td>${escapeHtml(b.parent || "Bank Accounts")}</td>
+                  <td class="right">${fmtAmount(b.opening_balance)}</td>
+                  <td class="right"><strong>${fmtAmount(b.closing_balance)}</strong></td>
+                </tr>`
+                )
+                .join("")
+            : `<tr><td colspan="5" class="center">No Bank Accounts ledgers found in TallyPrime.</td></tr>`;
+        }
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Fetch All Bank Ledgers";
+      }
+    });
+  }
+
+  if (el("pm-all-banks-tbody")) {
+    el("pm-all-banks-tbody").addEventListener("click", (ev) => {
+      const link = ev.target.closest(".pm-bank-select-row");
+      if (link && link.dataset.bank) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const bName = link.dataset.bank;
+        if (el("pm-ledger-name")) el("pm-ledger-name").value = bName;
+        if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = bName;
+        if (el("pm-fetch-btn")) el("pm-fetch-btn").click();
+      }
+    });
+  }
+
   if (el("pm-fetch-btn")) {
     el("pm-fetch-btn").addEventListener("click", async () => {
       const btn = el("pm-fetch-btn");
       const ledgerName = (el("pm-ledger-name")?.value || "Axis Bank Ltd ( Corporate Office )").trim();
-      const tallyUrl = (el("pm-tally-url")?.value || el("tally-url")?.value || "http://127.0.0.1:9000").trim();
+      const tallyUrl = (el("pm-tally-url")?.value || el("tally-url")?.value || "http://localhost:9000").trim();
       const companyName = (el("pm-tally-company")?.value || el("tally-company")?.value || "").trim();
       const fromDate = el("pm-from-date")?.value || "";
       const toDate = el("pm-to-date")?.value || "";

@@ -358,6 +358,27 @@
         <!-- MODULE 3: AI VENDOR MATCHING -->
         <section id="view-review" class="view-panel hidden">
           <div class="card">
+            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
+              <div class="section-header" style="margin-bottom:6px;">
+                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
+                <span class="hint" id="pm-all-banks-meta">0 banks</span>
+              </div>
+              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Bank Ledger Name (click to load vouchers)</th>
+                      <th>Group</th>
+                      <th class="right">Opening Balance (₹)</th>
+                      <th class="right">Closing Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-all-banks-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
             <div class="toolbar">
               <div>
                 <h2 style="margin:0;font-size:16px;">AI Vendor Matching</h2>
@@ -499,6 +520,27 @@
         <!-- MODULE 5: SAFEXPRESS VS ASSETMAX COMPARISON (RECONCILIATION) -->
         <section id="view-comparison" class="view-panel hidden">
           <div class="card">
+            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
+              <div class="section-header" style="margin-bottom:6px;">
+                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
+                <span class="hint" id="pm-all-banks-meta">0 banks</span>
+              </div>
+              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Bank Ledger Name (click to load vouchers)</th>
+                      <th>Group</th>
+                      <th class="right">Opening Balance (₹)</th>
+                      <th class="right">Closing Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-all-banks-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
             <div class="toolbar">
               <div class="search-wrap">
                 <input
@@ -757,6 +799,7 @@
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <input type="file" id="pm-upload-file" accept=".xlsx,.xls,.csv" style="font-size:12px;max-width:200px;" />
                 <button id="pm-upload-btn" class="btn btn-success" type="button" style="padding:8px 14px;font-size:13px;">Upload Payment Bank</button>
+                <button id="pm-fetch-all-banks" class="btn btn-secondary" type="button" style="padding:8px 14px;font-size:13px;">Fetch All Bank Ledgers</button>
                 <button id="pm-fetch-btn" class="btn btn-primary" type="button">Fetch from TallyPrime</button>
                 <a id="pm-download-btn" class="btn btn-secondary hidden" href="/api/payment-master/download" target="_blank" style="text-decoration:none;">Download Excel (.xlsx)</a>
               </div>
@@ -776,7 +819,7 @@
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;">
               <div>
                 <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">TallyPrime Server URL</label>
-                <input type="text" id="pm-tally-url" value="http://127.0.0.1:9000" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+                <input type="text" id="pm-tally-url" value="http://localhost:9000" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
               </div>
               <div>
                 <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Company Name (blank = active)</label>
@@ -816,6 +859,27 @@
                 <div class="kpi-label">Closing Balance</div>
                 <div class="kpi-value" id="pm-kpi-closing">₹0.00</div>
                 <div class="kpi-sub" id="pm-kpi-count">0 vouchers</div>
+              </div>
+            </div>
+
+            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
+              <div class="section-header" style="margin-bottom:6px;">
+                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
+                <span class="hint" id="pm-all-banks-meta">0 banks</span>
+              </div>
+              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Bank Ledger Name (click to load vouchers)</th>
+                      <th>Group</th>
+                      <th class="right">Opening Balance (₹)</th>
+                      <th class="right">Closing Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-all-banks-tbody"></tbody>
+                </table>
               </div>
             </div>
 
@@ -928,6 +992,27 @@
                 <div class="kpi-label">Combined Total Outflow (Cr)</div>
                 <div class="kpi-value" id="cf-kpi-cr">₹0.00</div>
                 <div class="kpi-sub" id="cf-kpi-dr-sub">Inflow (Dr): ₹0.00</div>
+              </div>
+            </div>
+
+            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
+              <div class="section-header" style="margin-bottom:6px;">
+                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
+                <span class="hint" id="pm-all-banks-meta">0 banks</span>
+              </div>
+              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Bank Ledger Name (click to load vouchers)</th>
+                      <th>Group</th>
+                      <th class="right">Opening Balance (₹)</th>
+                      <th class="right">Closing Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-all-banks-tbody"></tbody>
+                </table>
               </div>
             </div>
 
@@ -1084,6 +1169,27 @@
                 <input type="file" id="vs-upload-file" accept=".xlsx,.xls,.xlsm,.csv,.pdf,.png,.jpg,.jpeg,.webp,*/*" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;font-size:12.5px;" />
               </div>
               <button id="vs-upload-btn" class="btn btn-primary" type="button" style="padding:9px 16px;">Upload Statement</button>
+            </div>
+
+            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
+              <div class="section-header" style="margin-bottom:6px;">
+                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
+                <span class="hint" id="pm-all-banks-meta">0 banks</span>
+              </div>
+              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Bank Ledger Name (click to load vouchers)</th>
+                      <th>Group</th>
+                      <th class="right">Opening Balance (₹)</th>
+                      <th class="right">Closing Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-all-banks-tbody"></tbody>
+                </table>
+              </div>
             </div>
 
             <div class="toolbar">
@@ -1365,6 +1471,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=38"></script>
+  <script src="/static/app.js?v=39"></script>
 </body>
 </html>

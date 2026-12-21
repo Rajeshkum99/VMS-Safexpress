@@ -11,11 +11,15 @@ import httpx
 from vms.parser import ParsedRecord, ParsedSource, parse_amount
 
 
+_RESOLVED_TALLY_URLS: dict[str, str] = {}
+
+
 def _tally_post(tally_url: str, content: bytes, timeout: float = 15.0) -> httpx.Response:
-    """POST XML to TallyPrime with automatic IPv4 <-> IPv6 ([::1]) fallback on ConnectError."""
+    """POST XML to TallyPrime with automatic IPv4 <-> IPv6 ([::1]) fallback and URL caching."""
     headers = {"Content-Type": "application/xml"}
+    effective_url = _RESOLVED_TALLY_URLS.get(tally_url, tally_url)
     try:
-        return httpx.post(tally_url, content=content, headers=headers, timeout=timeout)
+        return httpx.post(effective_url, content=content, headers=headers, timeout=timeout)
     except httpx.ConnectError:
         alt_urls: list[str] = []
         if "127.0.0.1" in tally_url:
@@ -29,7 +33,9 @@ def _tally_post(tally_url: str, content: bytes, timeout: float = 15.0) -> httpx.
         last_exc: Exception | None = None
         for alt in alt_urls:
             try:
-                return httpx.post(alt, content=content, headers=headers, timeout=timeout)
+                resp = httpx.post(alt, content=content, headers=headers, timeout=timeout)
+                _RESOLVED_TALLY_URLS[tally_url] = alt
+                return resp
             except httpx.ConnectError as exc:
                 last_exc = exc
         if last_exc:
@@ -751,6 +757,85 @@ def fetch_tally_cashflow_report(
         "total_credit": total_cr,
         "net_cashflow": round(total_dr - total_cr, 2),
         "warnings": errors,
+    }
+
+
+def fetch_tally_bank_accounts(
+    tally_url: str = "http://localhost:9000",
+    company_name: str = "",
+    from_date: str = "",
+    to_date: str = "",
+) -> dict[str, Any]:
+    """Fetch ALL Bank Accounts ledgers & Closing Balances from TallyPrime (like Sundry Creditors)."""
+    company_tag = f"<SVCURRENTCOMPANY>{company_name}</SVCURRENTCOMPANY>" if company_name else ""
+    f_xml = _tally_xml_date(from_date)
+    t_xml = _tally_xml_date(to_date)
+    cur_tag = f"<SVCURRENTDATE>{t_xml or f_xml}</SVCURRENTDATE>" if (t_xml or f_xml) else ""
+    from_tag = f"<SVFROMDATE>{f_xml}</SVFROMDATE>" if f_xml else ""
+    to_tag = f"<SVTODATE>{t_xml}</SVTODATE>" if t_xml else ""
+    xml_req = f"""<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Export</TALLYREQUEST>
+    <TYPE>Collection</TYPE>
+    <ID>VMS_Bank_Accounts</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+        {company_tag}
+        {cur_tag}
+        {from_tag}
+        {to_tag}
+      </STATICVARIABLES>
+      <TDL>
+        <TDLMESSAGE>
+          <COLLECTION NAME="VMS_Bank_Accounts" ISMODIFY="No">
+            <TYPE>Ledger</TYPE>
+            <CHILDOF>$$GroupBankAccounts</CHILDOF>
+            <BELONGSTO>Yes</BELONGSTO>
+            <FETCH>NAME, PARENT, OPENINGBALANCE, CLOSINGBALANCE</FETCH>
+          </COLLECTION>
+        </TDLMESSAGE>
+      </TDL>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+    try:
+        resp = _tally_post(tally_url, content=xml_req.encode("utf-8"), timeout=15.0)
+        resp.raise_for_status()
+    except Exception as exc:
+        raise ValueError(f"Could not fetch TallyPrime Bank Accounts at {tally_url}: {exc}") from exc
+
+    root = ET.fromstring(_clean_xml_text(resp.content))
+    banks: list[dict[str, Any]] = []
+    for led in root.findall(".//LEDGER"):
+        name = (led.attrib.get("NAME") or led.findtext("NAME") or "").strip()
+        if not name:
+            continue
+        parent = (led.findtext("PARENT") or "").strip()
+        if "bank" not in parent.lower() and "bank" not in name.lower():
+            continue
+        op_raw = (led.findtext("OPENINGBALANCE") or "").strip()
+        cb_raw = (led.findtext("CLOSINGBALANCE") or "").strip()
+        op_val = parse_amount(op_raw)[0] if op_raw else 0.0
+        cb_val = parse_amount(cb_raw)[0] if cb_raw else 0.0
+        # Tally XML: negative = Dr (Bank balance), positive = Cr (OD/Credit)
+        banks.append(
+            {
+                "ledger_name": name,
+                "parent": parent,
+                "opening_balance": round(-(op_val or 0.0), 2),
+                "closing_balance": round(-(cb_val or 0.0), 2),
+            }
+        )
+    banks.sort(key=lambda x: abs(x["closing_balance"]), reverse=True)
+    return {
+        "company_name": company_name or "Active Company",
+        "bank_count": len(banks),
+        "total_closing": round(sum(b["closing_balance"] for b in banks), 2),
+        "banks": banks,
     }
 
 

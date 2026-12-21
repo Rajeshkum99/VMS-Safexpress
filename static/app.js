@@ -3460,8 +3460,6 @@
       vmHead.innerHTML = `<tr>
         <th class="center">Sr. No.</th>
         <th>Vendor / Particulars</th>
-        <th>State</th>
-        <th class="center">Vouchers</th>
         ${mCols.map((m) => `<th class="right">${escapeHtml(m.key)} (₹)</th>`).join("")}
         <th class="right">Grand Total (₹)</th>
       </tr>`;
@@ -3474,10 +3472,9 @@
         const m = cfMonthLabel(v.date);
         const amt = Number(v.credit) || 0;
         if (!vmMap.has(vend)) {
-          vmMap.set(vend, { vendor: vend, state: v.state || "Unspecified", count: 0, months: new Map(), total: 0 });
+          vmMap.set(vend, { vendor: vend, months: new Map(), total: 0 });
         }
         const b = vmMap.get(vend);
-        b.count += 1;
         b.total += amt;
         vmGrand += amt;
         if (m.sort && m.sort !== "0000-00") {
@@ -3493,8 +3490,6 @@
           <tr>
             <td class="center">${i + 1}</td>
             <td><span class="vendor-link cf-vendor-jump" data-vendor="${escapeHtml(b.vendor)}">${escapeHtml(b.vendor)}</span></td>
-            <td>${escapeHtml(b.state)}</td>
-            <td class="center">${b.count}</td>
             ${mCols.map((m) => `<td class="right">${fmtAmount(b.months.get(m.sort) || 0)}</td>`).join("")}
             <td class="right"><strong>${fmtAmount(b.total)}</strong></td>
           </tr>`
@@ -3503,12 +3498,10 @@
           `<tr class="totals-row">
             <td class="center">—</td>
             <td><strong>Grand Total (${vmRows.length} vendors)</strong></td>
-            <td></td>
-            <td class="center"><strong>${rows.length}</strong></td>
             ${mCols.map((m) => `<td class="right"><strong>${fmtAmount(vmColTotals.get(m.sort) || 0)}</strong></td>`).join("")}
             <td class="right"><strong>${fmtAmount(vmGrand)}</strong></td>
           </tr>`
-        : `<tr><td colspan="${5 + mCols.length}" class="center">No vendorwise monthly data available.</td></tr>`;
+        : `<tr><td colspan="${3 + mCols.length}" class="center">No vendorwise monthly data available.</td></tr>`;
     }
 
     // 6. Statewise + City + Monthly Pivot (Excel Pivot Format)

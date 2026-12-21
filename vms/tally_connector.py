@@ -10,6 +10,32 @@ import httpx
 
 from vms.parser import ParsedRecord, ParsedSource, parse_amount
 
+
+def _tally_post(tally_url: str, content: bytes, timeout: float = 15.0) -> httpx.Response:
+    """POST XML to TallyPrime with automatic IPv4 <-> IPv6 ([::1]) fallback on ConnectError."""
+    headers = {"Content-Type": "application/xml"}
+    try:
+        return httpx.post(tally_url, content=content, headers=headers, timeout=timeout)
+    except httpx.ConnectError:
+        alt_urls: list[str] = []
+        if "127.0.0.1" in tally_url:
+            alt_urls.append(tally_url.replace("127.0.0.1", "[::1]"))
+            alt_urls.append(tally_url.replace("127.0.0.1", "localhost"))
+        elif "localhost" in tally_url:
+            alt_urls.append(tally_url.replace("localhost", "[::1]"))
+            alt_urls.append(tally_url.replace("localhost", "127.0.0.1"))
+        elif "[::1]" in tally_url:
+            alt_urls.append(tally_url.replace("[::1]", "127.0.0.1"))
+        last_exc: Exception | None = None
+        for alt in alt_urls:
+            try:
+                return httpx.post(alt, content=content, headers=headers, timeout=timeout)
+            except httpx.ConnectError as exc:
+                last_exc = exc
+        if last_exc:
+            raise last_exc
+        raise
+
 TALLY_COMPANIES_XML = """<ENVELOPE>
   <HEADER>
     <VERSION>1</VERSION>
@@ -154,10 +180,9 @@ def parse_tally_creditors_xml(xml_text: str, source_label: str = "TallyPrime_Liv
 def test_tally_connection(tally_url: str = "http://localhost:9000") -> dict[str, Any]:
     """Check if TallyPrime XML/HTTP server is reachable and list open companies."""
     try:
-        resp = httpx.post(
+        resp = _tally_post(
             tally_url,
             content=TALLY_COMPANIES_XML.encode("utf-8"),
-            headers={"Content-Type": "application/xml"},
             timeout=4.0,
         )
         resp.raise_for_status()
@@ -191,10 +216,9 @@ def fetch_tally_sundry_creditors(
     """Fetch Sundry Creditors ledgers and Closing Balances directly from TallyPrime."""
     xml_req = _build_sundry_creditors_xml(company_name=company_name, from_date=from_date, to_date=to_date)
     try:
-        resp = httpx.post(
+        resp = _tally_post(
             tally_url,
             content=xml_req.encode("utf-8"),
-            headers={"Content-Type": "application/xml"},
             timeout=15.0,
         )
         resp.raise_for_status()
@@ -295,11 +319,10 @@ def _query_tally_ledger_vouchers_period(
     </DESC>
   </BODY>
 </ENVELOPE>"""
-    resp = httpx.post(
+    resp = _tally_post(
         tally_url,
         content=xml_req.encode("utf-8"),
-        headers={"Content-Type": "application/xml"},
-        timeout=10.0,
+        timeout=15.0,
     )
     resp.raise_for_status()
     return _parse_ledger_vouchers_xml(resp.content)
@@ -379,10 +402,9 @@ def fetch_tally_vendor_vouchers(
     </DESC>
   </BODY>
 </ENVELOPE>"""
-            m_resp = httpx.post(
+            m_resp = _tally_post(
                 tally_url,
                 content=ms_xml.encode("utf-8"),
-                headers={"Content-Type": "application/xml"},
                 timeout=10.0,
             )
             m_resp.raise_for_status()
@@ -498,10 +520,9 @@ def fetch_tally_bank_ledger(
   </BODY>
 </ENVELOPE>"""
     try:
-        resp = httpx.post(
+        resp = _tally_post(
             tally_url,
             content=bal_xml.encode("utf-8"),
-            headers={"Content-Type": "application/xml"},
             timeout=10.0,
         )
         if resp.status_code == 200:
@@ -565,10 +586,9 @@ def fetch_tally_ledger_states(
 </ENVELOPE>"""
     state_map: dict[str, str] = {}
     try:
-        resp = httpx.post(
+        resp = _tally_post(
             tally_url,
             content=xml_req.encode("utf-8"),
-            headers={"Content-Type": "application/xml"},
             timeout=10.0,
         )
         if resp.status_code == 200:
@@ -756,7 +776,7 @@ def fetch_tally_vendor_narrations(
   </DESC></BODY>
 </ENVELOPE>"""
     try:
-        resp = httpx.post(tally_url, content=led_xml.encode("utf-8"), headers={"Content-Type": "application/xml"}, timeout=10.0)
+        resp = _tally_post(tally_url, content=led_xml.encode("utf-8"), timeout=10.0)
         resp.raise_for_status()
         root = ET.fromstring(_clean_xml_text(resp.content))
         for led in root.findall(".//LEDGER"):
@@ -782,7 +802,7 @@ def fetch_tally_vendor_narrations(
   </DESC></BODY>
 </ENVELOPE>"""
     try:
-        vresp = httpx.post(tally_url, content=vch_xml.encode("utf-8"), headers={"Content-Type": "application/xml"}, timeout=15.0)
+        vresp = _tally_post(tally_url, content=vch_xml.encode("utf-8"), timeout=15.0)
         if vresp.status_code == 200:
             vroot = ET.fromstring(_clean_xml_text(vresp.content))
             for vch in vroot.findall(".//VOUCHER"):

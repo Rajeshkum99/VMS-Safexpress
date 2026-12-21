@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from dataclasses import asdict
 import hashlib
 import json
 from pathlib import Path
@@ -318,46 +319,24 @@ def fetch_tally_sundry_creditors(
         _save_tally_cache(
             "sundry_creditors",
             cache_key,
-            {
-                "source_name": parsed.source_name,
-                "file_name": parsed.file_name,
-                "validation": parsed.validation,
-                "records": [
-                    {
-                        "source": r.source,
-                        "vendor_number": r.vendor_number,
-                        "vendor_name": r.vendor_name,
-                        "balance": r.balance,
-                        "raw_balance": r.raw_balance,
-                        "row_index": r.row_index,
-                        "amount_invalid": r.amount_invalid,
-                        "site": r.site,
-                    }
-                    for r in parsed.records
-                ],
-            },
+            asdict(parsed),
         )
         return parsed
     except Exception as exc:
         cached = _load_tally_cache("sundry_creditors", cache_key, allow_latest=True)
         if cached and cached.get("records"):
-            recs = [
-                ParsedRecord(
-                    source=r.get("source") or "Assetmax",
-                    vendor_number=r.get("vendor_number") or "",
-                    vendor_name=r.get("vendor_name") or "",
-                    balance=float(r.get("balance") or 0.0),
-                    raw_balance=str(r.get("raw_balance") or ""),
-                    row_index=int(r.get("row_index") or 0),
-                    amount_invalid=bool(r.get("amount_invalid", False)),
-                    site=r.get("site") or "",
-                )
-                for r in cached["records"]
-            ]
+            recs = [ParsedRecord(**r) for r in cached["records"]]
             return ParsedSource(
                 source_name=cached.get("source_name") or "Assetmax",
-                file_name=f"{cached.get('file_name') or 'TallyPrime'} [Offline Cache]",
+                filename=f"{cached.get('filename') or 'TallyPrime'} [Offline Cache]",
+                sheet_name=cached.get("sheet_name"),
+                available_sheets=cached.get("available_sheets") or [],
+                columns=cached.get("columns") or [],
+                mapping=cached.get("mapping") or {},
                 records=recs,
+                skipped_summary_rows=cached.get("skipped_summary_rows") or [],
+                reported_grand_total=cached.get("reported_grand_total"),
+                header_row_index=int(cached.get("header_row_index") or 0),
                 validation=cached.get("validation") or {"status": "Valid", "record_count": len(recs)},
             )
         raise ValueError(

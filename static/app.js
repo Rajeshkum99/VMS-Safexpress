@@ -3430,8 +3430,6 @@
           <tr>
             <td class="center">${i + 1}</td>
             <td><strong>${escapeHtml(b.state)}</strong></td>
-            <td class="center">${b.vendors.size}</td>
-            <td class="center">${b.count}</td>
             <td class="right">${fmtAmount(b.bank)}</td>
             <td class="right">${fmtAmount(b.tdsc)}</td>
             <td class="right">${fmtAmount(b.tdsq)}</td>
@@ -3441,7 +3439,7 @@
           </tr>`
             )
             .join("")
-        : `<tr><td colspan="10" class="center">No statewise data available.</td></tr>`;
+        : `<tr><td colspan="8" class="center">No statewise data available.</td></tr>`;
     }
 
     // Build sorted month columns for Vendorwise+Monthly and Statewise+Monthly

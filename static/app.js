@@ -1441,6 +1441,15 @@
     });
   }
 
+  if (el("btn-tally-fetch-all")) {
+    el("btn-tally-fetch-all").addEventListener("click", () => {
+      if (el("tally-fy")) el("tally-fy").value = "";
+      if (el("tally-from-date")) el("tally-from-date").value = "";
+      if (el("tally-to-date")) el("tally-to-date").value = "";
+      if (el("btn-tally-fetch")) el("btn-tally-fetch").click();
+    });
+  }
+
   if (el("btn-tally-fetch")) {
     el("btn-tally-fetch").addEventListener("click", async () => {
       showError("");

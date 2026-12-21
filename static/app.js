@@ -57,6 +57,35 @@
   let _pmAutoFetched = false;
   let _cfAutoFetched = false;
 
+  const _THEMES = [
+    { cls: "", label: "Theme: 3D Indigo" },
+    { cls: "theme-dark", label: "Theme: Midnight Dark" },
+    { cls: "theme-emerald", label: "Theme: Emerald" },
+    { cls: "theme-sunset", label: "Theme: Royal Sunset" },
+  ];
+  const applyTheme = (idx) => {
+    const t = _THEMES[idx % _THEMES.length];
+    _THEMES.forEach((x) => x.cls && document.body.classList.remove(x.cls));
+    if (t.cls) document.body.classList.add(t.cls);
+    if (el("btn-theme-toggle")) el("btn-theme-toggle").textContent = t.label;
+    try {
+      localStorage.setItem("vms_theme_idx", String(idx % _THEMES.length));
+    } catch (_) {}
+  };
+  try {
+    const savedTheme = Number(localStorage.getItem("vms_theme_idx") || 0);
+    applyTheme(Number.isFinite(savedTheme) ? savedTheme : 0);
+  } catch (_) {}
+  if (el("btn-theme-toggle")) {
+    el("btn-theme-toggle").addEventListener("click", () => {
+      let cur = 0;
+      try {
+        cur = Number(localStorage.getItem("vms_theme_idx") || 0);
+      } catch (_) {}
+      applyTheme((cur + 1) % _THEMES.length);
+    });
+  }
+
   const switchView = (viewName) => {
     try {
       sessionStorage.setItem("vms_active_view", viewName);

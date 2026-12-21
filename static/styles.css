@@ -780,3 +780,8 @@ body.theme-dark .notes-text { color: #94a3b8; }
 .vendor-link:hover {
   color: #1e40af;
 }
+
+select.btn option {
+  color: #0f172a;
+  background: #ffffff;
+}

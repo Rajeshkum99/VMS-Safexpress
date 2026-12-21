@@ -4196,6 +4196,10 @@
     } catch (_) {}
   }
 
+  if (el("btn-dash-upload")) {
+    el("btn-dash-upload").addEventListener("click", () => switchView("upload"));
+  }
+
   if (el("btn-header-save-data")) {
     el("btn-header-save-data").addEventListener("click", async () => {
       const btn = el("btn-header-save-data");

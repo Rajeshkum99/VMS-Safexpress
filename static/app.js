@@ -2760,7 +2760,16 @@
 
         _pmData = data;
         if (el("pm-kpi-ledger")) el("pm-kpi-ledger").textContent = data.ledger_name || ledgerName;
-        if (el("pm-kpi-status")) el("pm-kpi-status").textContent = `Live from TallyPrime${data.company_name ? ` (${data.company_name})` : ""}`;
+        if (el("pm-kpi-status")) {
+          if (data.cached) {
+            const ts = data.cache_saved_at ? data.cache_saved_at.slice(0, 16).replace("T", " ") : "saved";
+            el("pm-kpi-status").textContent = `Offline Cache (${ts}) — TallyPrime offline/busy`;
+            el("pm-kpi-status").style.color = "#b45309";
+          } else {
+            el("pm-kpi-status").textContent = `Live from TallyPrime${data.company_name ? ` (${data.company_name})` : ""}`;
+            el("pm-kpi-status").style.color = "";
+          }
+        }
         if (el("pm-kpi-dr")) el("pm-kpi-dr").textContent = `₹${fmtAmount(data.total_debit)}`;
         if (el("pm-kpi-cr")) el("pm-kpi-cr").textContent = `₹${fmtAmount(data.total_credit)}`;
         if (el("pm-kpi-closing")) el("pm-kpi-closing").textContent = `₹${fmtAmount(data.closing_balance)}`;

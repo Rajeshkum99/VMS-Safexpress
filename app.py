@@ -1148,6 +1148,7 @@ async def api_payment_master_upload(
 ) -> JSONResponse:
     """Upload a Tally Bank Book or Excel/CSV file into Payment Master."""
     from vms.parser import parse_tally_bank_book
+    from vms.tally_connector import save_bank_ledger_cache
 
     try:
         content = await file.read()
@@ -1158,6 +1159,7 @@ async def api_payment_master_upload(
             fallback_ledger_name=ledger_name.strip() or fname,
         )
         _ACTIVE_SESSION["payment_master"] = bank_data
+        save_bank_ledger_cache(bank_data.get("ledger_name") or ledger_name, bank_data)
         return JSONResponse(bank_data)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

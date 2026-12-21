@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+import hashlib
+import json
+from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 from typing import Any
@@ -9,6 +13,80 @@ from typing import Any
 import httpx
 
 from vms.parser import ParsedRecord, ParsedSource, parse_amount
+
+
+_TALLY_CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "tally_cache"
+
+
+def _cache_file(category: str, key: str) -> Path:
+    _TALLY_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+    return _TALLY_CACHE_DIR / f"{category}_{digest}.json"
+
+
+def _save_tally_cache(category: str, key: str, payload: dict[str, Any]) -> None:
+    try:
+        data = dict(payload)
+        data["cache_saved_at"] = datetime.now().isoformat(timespec="seconds")
+        _cache_file(category, key).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        (_TALLY_CACHE_DIR / f"{category}_latest.json").write_text(
+            json.dumps(data, ensure_ascii=False), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
+
+def _load_tally_cache(category: str, key: str, allow_latest: bool = True) -> dict[str, Any] | None:
+    try:
+        path = _cache_file(category, key)
+        if not path.exists() and allow_latest:
+            path = _TALLY_CACHE_DIR / f"{category}_latest.json"
+        if not path.exists():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data["cached"] = True
+            return data
+    except Exception:
+        pass
+    return None
+
+
+def _parse_voucher_iso_date(date_str: str) -> str:
+    s = str(date_str or "").strip()
+    if not s:
+        return ""
+    for fmt in ("%d-%b-%y", "%d-%b-%Y", "%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return ""
+
+
+def _filter_vouchers_by_dates(
+    vouchers: list[dict[str, Any]], from_date: str, to_date: str
+) -> list[dict[str, Any]]:
+    if not from_date and not to_date:
+        return vouchers
+    out = []
+    for v in vouchers:
+        iso = _parse_voucher_iso_date(v.get("date") or "")
+        if not iso:
+            out.append(v)
+            continue
+        if from_date and iso < from_date:
+            continue
+        if to_date and iso > to_date:
+            continue
+        out.append(v)
+    return out
+
+
+def save_bank_ledger_cache(ledger_name: str, bank_data: dict[str, Any]) -> None:
+    """Persist a bank ledger payload to local offline Tally cache."""
+    if bank_data and bank_data.get("vouchers"):
+        _save_tally_cache("bank_ledger", f"{ledger_name}||", bank_data)
 
 
 _RESOLVED_TALLY_URLS: dict[str, str] = {}
@@ -219,7 +297,8 @@ def fetch_tally_sundry_creditors(
     to_date: str = "",
     from_date: str = "",
 ) -> ParsedSource:
-    """Fetch Sundry Creditors ledgers and Closing Balances directly from TallyPrime."""
+    """Fetch Sundry Creditors ledgers and Closing Balances directly from TallyPrime (with offline cache fallback)."""
+    cache_key = f"{from_date}|{to_date}"
     xml_req = _build_sundry_creditors_xml(company_name=company_name, from_date=from_date, to_date=to_date)
     try:
         resp = _tally_post(
@@ -228,21 +307,64 @@ def fetch_tally_sundry_creditors(
             timeout=15.0,
         )
         resp.raise_for_status()
+        text = _clean_xml_text(resp.content)
+        period_lbl = f" [{from_date or '...'} to {to_date or '...'}]" if (from_date or to_date) else ""
+        parsed = parse_tally_creditors_xml(text, source_label=f"TallyPrime ({company_name or 'Active Company'}){period_lbl}")
+        if not parsed.records:
+            raise ValueError(
+                "Connected to TallyPrime, but 0 Sundry Creditors ledgers were returned. "
+                "Verify a company is open in TallyPrime or check the company name."
+            )
+        _save_tally_cache(
+            "sundry_creditors",
+            cache_key,
+            {
+                "source_name": parsed.source_name,
+                "file_name": parsed.file_name,
+                "validation": parsed.validation,
+                "records": [
+                    {
+                        "source": r.source,
+                        "vendor_number": r.vendor_number,
+                        "vendor_name": r.vendor_name,
+                        "balance": r.balance,
+                        "raw_balance": r.raw_balance,
+                        "row_index": r.row_index,
+                        "amount_invalid": r.amount_invalid,
+                        "site": r.site,
+                    }
+                    for r in parsed.records
+                ],
+            },
+        )
+        return parsed
     except Exception as exc:
+        cached = _load_tally_cache("sundry_creditors", cache_key, allow_latest=True)
+        if cached and cached.get("records"):
+            recs = [
+                ParsedRecord(
+                    source=r.get("source") or "Assetmax",
+                    vendor_number=r.get("vendor_number") or "",
+                    vendor_name=r.get("vendor_name") or "",
+                    balance=float(r.get("balance") or 0.0),
+                    raw_balance=str(r.get("raw_balance") or ""),
+                    row_index=int(r.get("row_index") or 0),
+                    amount_invalid=bool(r.get("amount_invalid", False)),
+                    site=r.get("site") or "",
+                )
+                for r in cached["records"]
+            ]
+            return ParsedSource(
+                source_name=cached.get("source_name") or "Assetmax",
+                file_name=f"{cached.get('file_name') or 'TallyPrime'} [Offline Cache]",
+                records=recs,
+                validation=cached.get("validation") or {"status": "Valid", "record_count": len(recs)},
+            )
         raise ValueError(
             f"Could not connect to TallyPrime at {tally_url}. "
             "Make sure TallyPrime is open and XML/ODBC Server is enabled on port 9000 "
             "(F1: Help -> Settings -> Connectivity -> Client/Server Configuration)."
         ) from exc
-
-    text = _clean_xml_text(resp.content)
-    period_lbl = f" [{from_date or '...'} to {to_date or '...'}]" if (from_date or to_date) else ""
-    parsed = parse_tally_creditors_xml(text, source_label=f"TallyPrime ({company_name or 'Active Company'}){period_lbl}")
-    if not parsed.records:
-        raise ValueError(
-            "Connected to TallyPrime, but 0 Sundry Creditors ledgers were returned. "
-            "Verify a company is open in TallyPrime or check the company name."
-        )
     return parsed
 
 
@@ -476,14 +598,32 @@ def fetch_tally_bank_ledger(
     from_date: str = "",
     to_date: str = "",
 ) -> dict[str, Any]:
-    """Fetch live Bank Ledger vouchers & balance from TallyPrime (e.g. Axis Bank Ltd ( Corporate Office ))."""
-    v_res = fetch_tally_vendor_vouchers(
-        ledger_name=ledger_name,
-        tally_url=tally_url,
-        company_name=company_name,
-        from_date=from_date,
-        to_date=to_date,
-    )
+    """Fetch live Bank Ledger vouchers & balance from TallyPrime (with offline cache fallback)."""
+    cache_key = f"{ledger_name}|{from_date}|{to_date}"
+    try:
+        v_res = fetch_tally_vendor_vouchers(
+            ledger_name=ledger_name,
+            tally_url=tally_url,
+            company_name=company_name,
+            from_date=from_date,
+            to_date=to_date,
+        )
+    except Exception as exc:
+        cached = _load_tally_cache("bank_ledger", cache_key, allow_latest=False)
+        if not cached:
+            cached = _load_tally_cache("bank_ledger", f"{ledger_name}||", allow_latest=False)
+            if cached and (from_date or to_date):
+                f_v = _filter_vouchers_by_dates(cached.get("vouchers") or [], from_date, to_date)
+                cached["vouchers"] = f_v
+                cached["voucher_count"] = len(f_v)
+                cached["total_debit"] = round(sum(float(v.get("debit") or 0.0) for v in f_v), 2)
+                cached["total_credit"] = round(sum(float(v.get("credit") or 0.0) for v in f_v), 2)
+        if cached:
+            cached["cached"] = True
+            cached["cache_note"] = f"Offline Cache (TallyPrime unavailable: {exc})"
+            return cached
+        raise
+
     vouchers = v_res.get("vouchers", [])
     total_dr = round(sum(float(v.get("debit") or 0.0) for v in vouchers), 2)
     total_cr = round(sum(float(v.get("credit") or 0.0) for v in vouchers), 2)
@@ -544,7 +684,7 @@ def fetch_tally_bank_ledger(
     except Exception:
         pass
 
-    return {
+    res_payload = {
         "ledger_name": ledger_name,
         "company_name": company_name,
         "from_date": from_date,
@@ -556,6 +696,10 @@ def fetch_tally_bank_ledger(
         "net_flow": net_flow,
         "closing_balance": closing_balance if closing_balance is not None else net_flow,
     }
+    _save_tally_cache("bank_ledger", cache_key, res_payload)
+    if vouchers:
+        _save_tally_cache("bank_ledger", f"{ledger_name}||", res_payload)
+    return res_payload
 
 
 def fetch_tally_ledger_states(
@@ -680,12 +824,13 @@ def fetch_tally_cashflow_report(
     to_date: str = "",
     sx_sites: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Fetch and combine Cashflow vouchers from Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10%."""
+    """Fetch and combine Cashflow vouchers from Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10% (with offline cache fallback)."""
     target_ledgers = ledgers or [
         "Axis Bank Ltd ( Corporate Office )",
         "TDS on Contractor",
         "TDS U/s 194Q@0.10%",
     ]
+    cf_cache_key = f"{','.join(target_ledgers)}|{from_date}|{to_date}"
     tally_states = fetch_tally_ledger_states(tally_url=tally_url, company_name=company_name)
     sites_map = sx_sites or {}
 
@@ -739,13 +884,24 @@ def fetch_tally_cashflow_report(
                     "error": str(exc),
                 }
             )
+            # If TallyPrime timed out or refused connection on the first ledger, skip remaining live retries
+            err_low = str(exc).lower()
+            if not all_vouchers and ("timed out" in err_low or "connect" in err_low):
+                break
 
-    if errors and len(errors) == len([l for l in target_ledgers if l.strip()]):
+    if errors and not all_vouchers:
+        cached = _load_tally_cache("cashflow", cf_cache_key, allow_latest=True)
+        if cached:
+            cached["cached"] = True
+            cached["warnings"] = [
+                f"TallyPrime offline/busy — showing cached Cashflow saved at {cached.get('cache_saved_at', '')}"
+            ]
+            return cached
         raise ValueError("; ".join(errors))
 
     total_dr = round(sum(v["debit"] for v in all_vouchers), 2)
     total_cr = round(sum(v["credit"] for v in all_vouchers), 2)
-    return {
+    cf_payload = {
         "ledgers": target_ledgers,
         "ledger_summaries": ledger_summaries,
         "company_name": company_name,
@@ -758,6 +914,9 @@ def fetch_tally_cashflow_report(
         "net_cashflow": round(total_dr - total_cr, 2),
         "warnings": errors,
     }
+    if all_vouchers:
+        _save_tally_cache("cashflow", cf_cache_key, cf_payload)
+    return cf_payload
 
 
 def fetch_tally_bank_accounts(
@@ -802,10 +961,15 @@ def fetch_tally_bank_accounts(
     </DESC>
   </BODY>
 </ENVELOPE>"""
+    banks_cache_key = f"{from_date}|{to_date}"
     try:
         resp = _tally_post(tally_url, content=xml_req.encode("utf-8"), timeout=15.0)
         resp.raise_for_status()
     except Exception as exc:
+        cached = _load_tally_cache("bank_accounts", banks_cache_key, allow_latest=True)
+        if cached:
+            cached["cached"] = True
+            return cached
         raise ValueError(f"Could not fetch TallyPrime Bank Accounts at {tally_url}: {exc}") from exc
 
     root = ET.fromstring(_clean_xml_text(resp.content))
@@ -831,12 +995,15 @@ def fetch_tally_bank_accounts(
             }
         )
     banks.sort(key=lambda x: abs(x["closing_balance"]), reverse=True)
-    return {
+    res_banks = {
         "company_name": company_name or "Active Company",
         "bank_count": len(banks),
         "total_closing": round(sum(b["closing_balance"] for b in banks), 2),
         "banks": banks,
     }
+    if banks:
+        _save_tally_cache("bank_accounts", banks_cache_key, res_banks)
+    return res_banks
 
 
 def fetch_tally_vendor_narrations(

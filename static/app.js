@@ -1686,6 +1686,7 @@
     if (el("btn-export")) el("btn-export").disabled = false;
     if (el("btn-save-report")) el("btn-save-report").disabled = false;
     if (el("btn-save-report-panel")) el("btn-save-report-panel").disabled = false;
+    if (el("btn-header-save-data")) el("btn-header-save-data").classList.remove("hidden");
     const modExport = el("btn-export-module");
     if (modExport) modExport.disabled = false;
     renderDashboard(data);
@@ -3179,6 +3180,7 @@
         if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${data.voucher_count || 0} voucher(s)`;
         if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
         if (el("pm-save-btn")) el("pm-save-btn").classList.remove("hidden");
+        if (el("btn-header-save-data")) el("btn-header-save-data").classList.remove("hidden");
         populatePaymentMasterMonths();
         renderPaymentMasterTable();
       } catch (err) {
@@ -3229,6 +3231,7 @@
         if (el("pm-kpi-count")) el("pm-kpi-count").textContent = `${data.voucher_count || 0} voucher(s)`;
         if (el("pm-download-btn")) el("pm-download-btn").classList.remove("hidden");
         if (el("pm-save-btn")) el("pm-save-btn").classList.remove("hidden");
+        if (el("btn-header-save-data")) el("btn-header-save-data").classList.remove("hidden");
         populatePaymentMasterMonths();
         renderPaymentMasterTable();
       } catch (err) {
@@ -3781,6 +3784,7 @@
 
         if (el("cf-download-btn")) el("cf-download-btn").classList.remove("hidden");
         if (el("cf-save-btn")) el("cf-save-btn").classList.remove("hidden");
+        if (el("btn-header-save-data")) el("btn-header-save-data").classList.remove("hidden");
         renderCashflowView();
 
         if ((data.warnings || []).length) {
@@ -4190,6 +4194,29 @@
         }
       }
     } catch (_) {}
+  }
+
+  if (el("btn-header-save-data")) {
+    el("btn-header-save-data").addEventListener("click", async () => {
+      const btn = el("btn-header-save-data");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      hideError();
+      try {
+        const tasks = [];
+        if (state.result && state.result.rows) tasks.push(saveCurrentReport());
+        if (_pmData && (_pmData.vouchers || []).length) tasks.push(fetch("/api/payment-master/save", { method: "POST" }));
+        if (_cfData && (_cfData.vouchers || []).length) tasks.push(fetch("/api/cashflow/save", { method: "POST" }));
+        await Promise.all(tasks);
+        btn.textContent = "Saved!";
+        setTimeout(() => { btn.textContent = "Save Data"; }, 1400);
+      } catch (err) {
+        showError(err.message);
+        btn.textContent = "Save Data";
+      } finally {
+        btn.disabled = false;
+      }
+    });
   }
 
   if (el("pm-save-btn")) {

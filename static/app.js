@@ -3743,16 +3743,50 @@
   let _gstFollowups = {};
   let _gstPage = 1;
 
+  const _GST_MONTH_LABELS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const _extractGstYearMonth = (r) => {
+    let yr = String(r.year || "").replace(/\.0$/, "").trim();
+    let moRaw = String(r.month || "").replace(/\.0$/, "").trim();
+    let mo = "";
+    if (/^\d{1,2}$/.test(moRaw)) {
+      const n = Number(moRaw);
+      if (n >= 1 && n <= 12) mo = String(n).padStart(2, "0");
+    } else if (moRaw) {
+      const idx = _GST_MONTH_LABELS.findIndex((m) => m && m.toLowerCase() === moRaw.slice(0, 3).toLowerCase());
+      if (idx >= 1) mo = String(idx).padStart(2, "0");
+    }
+    if (!yr || !mo) {
+      const dtStr = String(r.invoice_date || r.accounting_doc_date || "").trim();
+      let m = dtStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+      if (m) {
+        if (!mo) mo = String(Number(m[2])).padStart(2, "0");
+        if (!yr) yr = m[3];
+      } else {
+        m = dtStr.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+        if (m) {
+          if (!yr) yr = m[1];
+          if (!mo) mo = String(Number(m[2])).padStart(2, "0");
+        }
+      }
+    }
+    return { yr, mo };
+  };
+
   const getFilteredGstRows = () => {
     if (!_gstData || !(_gstData.rows || []).length) return [];
     const q = (el("gst-search")?.value || "").trim().toLowerCase();
     const cat = el("gst-category-filter")?.value || "all";
     const st = el("gst-state-filter")?.value || "all";
-    const per = el("gst-period-filter")?.value || "all";
+    const yrFilter = el("gst-year-filter")?.value || "all";
+    const moFilter = el("gst-month-filter")?.value || "all";
     return _gstData.rows.filter((r) => {
       if (cat !== "all" && (r.category || "") !== cat) return false;
       if (st !== "all" && (r.state || "") !== st) return false;
-      if (per !== "all" && (r.period || "") !== per) return false;
+      if (yrFilter !== "all" || moFilter !== "all") {
+        const ym = _extractGstYearMonth(r);
+        if (yrFilter !== "all" && ym.yr !== yrFilter) return false;
+        if (moFilter !== "all" && ym.mo !== moFilter) return false;
+      }
       if (q) {
         const blob = `${r.supplier_name} ${r.supplier_gstin} ${r.invoice_no} ${r.category} ${r.sub_category} ${r.mismatch_reason} ${r.error_message} ${r.state} ${r.vendor_type}`.toLowerCase();
         if (!blob.includes(q)) return false;
@@ -3956,10 +3990,29 @@
       stSel.innerHTML = `<option value="all">All States</option>` +
         (data.states || []).map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
     }
-    const pSel = el("gst-period-filter");
-    if (pSel) {
-      pSel.innerHTML = `<option value="all">All Periods</option>` +
-        (data.periods || []).map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+    const ySel = el("gst-year-filter");
+    const mSel = el("gst-month-filter");
+    if (ySel || mSel) {
+      const yCounts = new Map();
+      const mCounts = new Map();
+      (data.rows || []).forEach((r) => {
+        const ym = _extractGstYearMonth(r);
+        if (ym.yr) yCounts.set(ym.yr, (yCounts.get(ym.yr) || 0) + 1);
+        if (ym.mo) mCounts.set(ym.mo, (mCounts.get(ym.mo) || 0) + 1);
+      });
+      if (ySel) {
+        const years = Array.from(yCounts.keys()).sort((a, b) => b.localeCompare(a));
+        ySel.innerHTML = `<option value="all">All Years (${(data.rows || []).length})</option>` +
+          years.map((y) => `<option value="${escapeHtml(y)}">${escapeHtml(y)} (${yCounts.get(y)})</option>`).join("");
+      }
+      if (mSel) {
+        const months = Array.from(mCounts.keys()).sort();
+        mSel.innerHTML = `<option value="all">All Months (${(data.rows || []).length})</option>` +
+          months.map((m) => {
+            const lbl = `${_GST_MONTH_LABELS[Number(m)] || m} (${mCounts.get(m)})`;
+            return `<option value="${escapeHtml(m)}">${escapeHtml(lbl)}</option>`;
+          }).join("");
+      }
     }
     renderGstMismatchView();
   };
@@ -4003,7 +4056,7 @@
     });
   }
 
-  ["gst-category-filter", "gst-state-filter", "gst-period-filter", "gst-page-size"].forEach((id) => {
+  ["gst-category-filter", "gst-state-filter", "gst-year-filter", "gst-month-filter", "gst-page-size"].forEach((id) => {
     if (el(id)) {
       el(id).addEventListener("change", () => {
         _gstPage = 1;

@@ -1426,6 +1426,20 @@
     });
   }
 
+  if (el("tally-fy")) {
+    el("tally-fy").addEventListener("change", () => {
+      const val = el("tally-fy").value;
+      if (!val) {
+        if (el("tally-from-date")) el("tally-from-date").value = "";
+        if (el("tally-to-date")) el("tally-to-date").value = "";
+      } else {
+        const [f, t] = val.split("|");
+        if (el("tally-from-date")) el("tally-from-date").value = f || "";
+        if (el("tally-to-date")) el("tally-to-date").value = t || "";
+      }
+    });
+  }
+
   if (el("btn-tally-fetch")) {
     el("btn-tally-fetch").addEventListener("click", async () => {
       showError("");
@@ -1442,6 +1456,8 @@
           body: JSON.stringify({
             tally_url: (el("tally-url") && el("tally-url").value.trim()) || "http://localhost:9000",
             company_name: (el("tally-company") && el("tally-company").value.trim()) || "",
+            from_date: (el("tally-from-date") && el("tally-from-date").value) || "",
+            to_date: (el("tally-to-date") && el("tally-to-date").value) || "",
           }),
         });
         const data = await res.json();

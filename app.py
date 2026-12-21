@@ -827,6 +827,7 @@ def api_audit() -> JSONResponse:
 class TallyFetchRequest(BaseModel):
     tally_url: str = "http://localhost:9000"
     company_name: str = ""
+    from_date: str = ""
     to_date: str = ""
 
 
@@ -843,6 +844,7 @@ def api_tally_fetch(req: TallyFetchRequest) -> JSONResponse:
         am_parsed = fetch_tally_sundry_creditors(
             tally_url=req.tally_url.strip() or "http://localhost:9000",
             company_name=req.company_name.strip(),
+            from_date=req.from_date.strip(),
             to_date=req.to_date.strip(),
         )
         sections = split_assetmax_sections(am_parsed.records)

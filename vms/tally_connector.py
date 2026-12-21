@@ -35,9 +35,13 @@ TALLY_COMPANIES_XML = """<ENVELOPE>
 </ENVELOPE>"""
 
 
-def _build_sundry_creditors_xml(company_name: str = "", to_date: str = "") -> str:
+def _build_sundry_creditors_xml(company_name: str = "", from_date: str = "", to_date: str = "") -> str:
     company_tag = f"<SVCURRENTCOMPANY>{company_name}</SVCURRENTCOMPANY>" if company_name else ""
-    date_tag = f"<SVTODATE>{to_date}</SVTODATE>" if to_date else ""
+    f_xml = _tally_xml_date(from_date)
+    t_xml = _tally_xml_date(to_date)
+    cur_tag = f"<SVCURRENTDATE>{t_xml or f_xml}</SVCURRENTDATE>" if (t_xml or f_xml) else ""
+    from_tag = f"<SVFROMDATE>{f_xml}</SVFROMDATE>" if f_xml else ""
+    to_tag = f"<SVTODATE>{t_xml}</SVTODATE>" if t_xml else ""
     return f"""<ENVELOPE>
   <HEADER>
     <VERSION>1</VERSION>
@@ -50,7 +54,9 @@ def _build_sundry_creditors_xml(company_name: str = "", to_date: str = "") -> st
       <STATICVARIABLES>
         <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
         {company_tag}
-        {date_tag}
+        {cur_tag}
+        {from_tag}
+        {to_tag}
       </STATICVARIABLES>
       <TDL>
         <TDLMESSAGE>
@@ -180,9 +186,10 @@ def fetch_tally_sundry_creditors(
     tally_url: str = "http://localhost:9000",
     company_name: str = "",
     to_date: str = "",
+    from_date: str = "",
 ) -> ParsedSource:
     """Fetch Sundry Creditors ledgers and Closing Balances directly from TallyPrime."""
-    xml_req = _build_sundry_creditors_xml(company_name=company_name, to_date=to_date)
+    xml_req = _build_sundry_creditors_xml(company_name=company_name, from_date=from_date, to_date=to_date)
     try:
         resp = httpx.post(
             tally_url,
@@ -199,7 +206,8 @@ def fetch_tally_sundry_creditors(
         ) from exc
 
     text = _clean_xml_text(resp.content)
-    parsed = parse_tally_creditors_xml(text, source_label=f"TallyPrime ({company_name or 'Active Company'})")
+    period_lbl = f" [{from_date or '...'} to {to_date or '...'}]" if (from_date or to_date) else ""
+    parsed = parse_tally_creditors_xml(text, source_label=f"TallyPrime ({company_name or 'Active Company'}){period_lbl}")
     if not parsed.records:
         raise ValueError(
             "Connected to TallyPrime, but 0 Sundry Creditors ledgers were returned. "

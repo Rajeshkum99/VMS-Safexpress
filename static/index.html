@@ -141,7 +141,7 @@
           <div id="dashboard-empty" class="card empty-banner">
             <div>
               <h3>Welcome to VENDOR MANAGEMENT SYSTEM (VMS)</h3>
-              <p>Upload <strong>SafeXpress (Book1.xlsx)</strong> and <strong>Assetmax (VMS19.xlsx)</strong> in <strong>Vendor Data Upload</strong> to compute live KPIs, AI vendor matching, and Sundry Creditors analytics.</p>
+              <p>Upload <strong>SafeXpress Excel / CSV</strong> and <strong>Assetmax Excel / CSV</strong> in <strong>Vendor Data Upload</strong> to compute live KPIs, AI vendor matching, and Sundry Creditors analytics.</p>
             </div>
             <button class="btn btn-primary" id="btn-go-upload" type="button">Go to Vendor Data Upload</button>
           </div>
@@ -245,7 +245,7 @@
                 </div>
                 <label class="dropzone" for="sx-file" id="sx-dropzone">
                   <input type="file" id="sx-file" accept=".xlsx,.xls,.csv" hidden />
-                  <span class="dropzone-title" id="sx-file-label">Drop Book1.xlsx here or browse</span>
+                  <span class="dropzone-title" id="sx-file-label">Drop SafeXpress Excel / CSV here or browse</span>
                   <span class="dropzone-sub">Oracle: Vendor Number, Vendor Name, Vendor Type, Invoice/Prepayment/Applied/Balance Amount</span>
                 </label>
                 <div class="mapping-panel hidden" id="sx-mapping-panel">
@@ -283,7 +283,7 @@
                 </div>
                 <label class="dropzone" for="am-file" id="am-dropzone">
                   <input type="file" id="am-file" accept=".xlsx,.xls,.csv" hidden />
-                  <span class="dropzone-title" id="am-file-label">Drop VMS19.xlsx here or browse</span>
+                  <span class="dropzone-title" id="am-file-label">Drop Assetmax Tally Excel / CSV here or browse</span>
                   <span class="dropzone-sub">Tally (summarized): Vendor Name / Ledger Name, Closing Balance</span>
                 </label>
                 <div class="mapping-panel hidden" id="am-mapping-panel">
@@ -718,10 +718,10 @@
                 Download Converted Assetmax (AMWPL Balance.xlsx)
               </a>
               <a href="/api/sample/safexpress" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
-                Sample SafeXpress (Book1.xlsx)
+                Sample SafeXpress Excel
               </a>
               <a href="/api/sample/assetmax" class="btn btn-secondary" style="text-decoration:none;display:inline-flex;align-items:center;">
-                Sample Assetmax (VMS19.xlsx)
+                Sample Assetmax Excel
               </a>
             </div>
           </div>
@@ -1480,6 +1480,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=41"></script>
+  <script src="/static/app.js?v=42"></script>
 </body>
 </html>

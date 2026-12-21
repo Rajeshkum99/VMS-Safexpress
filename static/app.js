@@ -1612,8 +1612,8 @@
     if (el("am-file")) el("am-file").value = "";
     if (el("sx-dropzone")) el("sx-dropzone").classList.remove("loaded");
     if (el("am-dropzone")) el("am-dropzone").classList.remove("loaded");
-    if (el("sx-file-label")) el("sx-file-label").textContent = "Drop Book1.xlsx here or browse";
-    if (el("am-file-label")) el("am-file-label").textContent = "Drop VMS19.xlsx here or browse";
+    if (el("sx-file-label")) el("sx-file-label").textContent = "Drop SafeXpress Excel / CSV here or browse";
+    if (el("am-file-label")) el("am-file-label").textContent = "Drop Assetmax Tally Excel / CSV here or browse";
     if (el("sx-mapping-panel")) el("sx-mapping-panel").classList.add("hidden");
     if (el("am-mapping-panel")) el("am-mapping-panel").classList.add("hidden");
     if (el("sx-validation")) el("sx-validation").classList.add("hidden");

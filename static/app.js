@@ -87,6 +87,35 @@
     });
   }
 
+  const applyDisplayPrefs = (fontVal, sizeVal) => {
+    const f = fontVal || "Segoe UI";
+    const s = sizeVal || "1";
+    document.body.style.fontFamily = `"${f}", system-ui, -apple-system, BlinkMacSystemFont, sans-serif`;
+    document.documentElement.style.zoom = s;
+    if (el("sel-display-font")) el("sel-display-font").value = f;
+    if (el("sel-display-size")) el("sel-display-size").value = s;
+    try {
+      localStorage.setItem("vms_display_font", f);
+      localStorage.setItem("vms_display_size", s);
+    } catch (_) {}
+  };
+  try {
+    applyDisplayPrefs(
+      localStorage.getItem("vms_display_font") || "Segoe UI",
+      localStorage.getItem("vms_display_size") || "1"
+    );
+  } catch (_) {}
+  if (el("sel-display-font")) {
+    el("sel-display-font").addEventListener("change", () => {
+      applyDisplayPrefs(el("sel-display-font").value, el("sel-display-size")?.value || "1");
+    });
+  }
+  if (el("sel-display-size")) {
+    el("sel-display-size").addEventListener("change", () => {
+      applyDisplayPrefs(el("sel-display-font")?.value || "Segoe UI", el("sel-display-size").value);
+    });
+  }
+
   const switchView = (viewName) => {
     try {
       sessionStorage.setItem("vms_active_view", viewName);

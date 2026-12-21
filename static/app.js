@@ -4134,7 +4134,7 @@
     const tbody = el("gst-tbody");
     if (!tbody) return;
     if (!_gstData || !(_gstData.rows || []).length) {
-      tbody.innerHTML = `<tr><td colspan="21" class="center">Upload an Oracle GST Mismatch Excel/CSV file to view details here.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="20" class="center">Upload an Oracle GST Mismatch Excel/CSV file to view details here.</td></tr>`;
       return;
     }
 
@@ -4192,13 +4192,12 @@
                 <td class="right">${fmtAmount(r.cgst_amt)}</td>
                 <td class="right">${fmtAmount(r.sgst_amt)}</td>
                 <td>${escapeHtml(r.state || "—")}</td>
-                <td>${escapeHtml(r.vendor_type || "—")}</td>
                 <td>${escapeHtml(r.period || "—")}</td>
                 <td>${escapeHtml(r.source_file || "—")}</td>
               </tr>`;
           })
           .join("")
-      : `<tr><td colspan="21" class="center">No GST mismatch rows match the current filter.</td></tr>`;
+      : `<tr><td colspan="20" class="center">No GST mismatch rows match the current filter.</td></tr>`;
     renderGstVendorSummary(filtered);
   };
 

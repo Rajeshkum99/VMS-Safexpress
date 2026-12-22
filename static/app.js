@@ -5075,6 +5075,9 @@
     });
   }
 
+  if (el("btn-header-reports")) {
+    el("btn-header-reports").addEventListener("click", () => switchView("reports"));
+  }
   if (el("btn-refresh-data")) {
     el("btn-refresh-data").addEventListener("click", async () => {
       const btn = el("btn-refresh-data");

@@ -4898,7 +4898,7 @@
               state.audit.safexpress_vendor_master = list;
               renderAudit(state.audit);
             }
-            openGstinModal(_activeLookupGstin);
+            openGstinLookupModal(_activeLookupGstin);
           } catch (err) {
             if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
             saveBtn.disabled = false;

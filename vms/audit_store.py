@@ -32,6 +32,7 @@ class AuditStore:
             "manual_overrides": {},  # record_key -> {...}
             "bill_attachments": {},  # record_key -> {filename, stored_name, uploaded_at}
             "vendor_ledgers": {},  # norm(vendor_name) -> {filename, uploaded_at, lines: [...], total: float}
+            "vendor_statements": {},  # norm(vendor_name) -> statement metadata
             "audit_log": [],  # list of audit events
         }
         self._load()
@@ -48,6 +49,7 @@ class AuditStore:
                     self.data["manual_overrides"] = loaded.get("manual_overrides", {})
                     self.data["bill_attachments"] = loaded.get("bill_attachments", {})
                     self.data["vendor_ledgers"] = loaded.get("vendor_ledgers", {})
+                    self.data["vendor_statements"] = loaded.get("vendor_statements", {})
                     self.data["audit_log"] = loaded.get("audit_log", [])
             except Exception:
                 pass

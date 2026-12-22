@@ -4698,7 +4698,7 @@
       const docRows = (d.docs || []).map((x, idx) => `
         <tr>
           <td class="center">${idx + 1}</td>
-          <td>${escapeHtml(x.doc_type)} ${escapeHtml(x.invoice_no)}</td>
+          <td>${escapeHtml(x.invoice_no || "—")}</td>
           <td>${escapeHtml(x.invoice_date)}</td>
           <td>${escapeHtml(x.sub_category || x.category)}</td>
           <td style="font-size:11.5px;">${escapeHtml(x.error_message || "—")}</td>
@@ -4784,7 +4784,7 @@
             <thead>
               <tr>
                 <th class="center">Sr.</th>
-                <th>Doc / Invoice No.</th>
+                <th>Invoice No.</th>
                 <th>Date</th>
                 <th>GSTR-2B Category</th>
                 <th>Error / Filing Note</th>

@@ -1505,6 +1505,95 @@ def api_update_vendor_contact(req: VendorContactRequest) -> JSONResponse:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+class EmailExtractTextRequest(BaseModel):
+    text: str
+    source: str = "Pasted Email"
+
+
+class OutlookScanRequest(BaseModel):
+    folder_name: str = "Inbox"
+    max_messages: int = 150
+    search_filter: str = ""
+
+
+class SaveExtractedContactsRequest(BaseModel):
+    contacts: list[dict[str, Any]]
+
+
+def _known_vendor_names() -> list[str]:
+    names: set[str] = set()
+    for entry in (audit_store.data.get("safexpress_vendor_master") or {}).values():
+        if isinstance(entry, dict) and entry.get("vendor_name"):
+            names.add(str(entry["vendor_name"]).strip())
+    sx = _ACTIVE_SESSION.get("safexpress")
+    if sx and hasattr(sx, "records"):
+        for r in sx.records:
+            if getattr(r, "vendor_name", None):
+                names.add(str(r.vendor_name).strip())
+    return sorted(names)
+
+
+@app.post("/api/vendor-master/extract-email-text")
+def api_extract_email_text(req: EmailExtractTextRequest) -> JSONResponse:
+    """Extract vendor Name, Mobile, Email, and GSTIN from pasted email text or signature."""
+    from vms.email_contact_extractor import extract_contacts_from_text
+
+    contacts = extract_contacts_from_text(req.text, known_vendors=_known_vendor_names(), source=req.source)
+    return JSONResponse({"ok": True, "found": len(contacts), "contacts": contacts})
+
+
+@app.post("/api/vendor-master/extract-email-file")
+async def api_extract_email_file(file: UploadFile = File(...)) -> JSONResponse:
+    """Extract vendor Name, Mobile, Email, and GSTIN from an uploaded .eml or .txt file."""
+    from vms.email_contact_extractor import extract_contacts_from_eml_bytes
+
+    content = await file.read()
+    fname = file.filename or "email.eml"
+    contacts = extract_contacts_from_eml_bytes(content, filename=fname, known_vendors=_known_vendor_names())
+    return JSONResponse({"ok": True, "found": len(contacts), "contacts": contacts})
+
+
+@app.post("/api/vendor-master/scan-outlook")
+def api_scan_outlook_contacts(req: OutlookScanRequest) -> JSONResponse:
+    """Read-only scan of local Microsoft Outlook desktop mailbox for vendor contacts."""
+    from vms.email_contact_extractor import scan_outlook_contacts
+
+    try:
+        res = scan_outlook_contacts(
+            known_vendors=_known_vendor_names(),
+            max_messages=req.max_messages,
+            folder_name=req.folder_name,
+            search_filter=req.search_filter,
+        )
+        return JSONResponse(res)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Outlook scan failed: {exc}") from exc
+
+
+@app.post("/api/vendor-master/save-extracted-contacts")
+def api_save_extracted_contacts(req: SaveExtractedContactsRequest) -> JSONResponse:
+    """Save selected extracted email contacts into SafeXpress Vendor Master."""
+    saved_count = 0
+    for item in req.contacts or []:
+        v_name = str(item.get("vendor_name") or "").strip()
+        if not v_name:
+            continue
+        audit_store.update_vendor_contact(
+            vendor_name=v_name,
+            vendor_number=str(item.get("vendor_number") or ""),
+            contact_person=str(item.get("contact_person") or ""),
+            contact_no=str(item.get("contact_no") or ""),
+            email_id=str(item.get("email_id") or ""),
+            gstin=str(item.get("gstin") or ""),
+        )
+        saved_count += 1
+    return JSONResponse({
+        "ok": True,
+        "saved_count": saved_count,
+        "audit": audit_store.get_state(),
+    })
+
+
 GST_MISMATCH_FILE = DATA_DIR / "gst_mismatch.json"
 GST_FOLLOWUPS_FILE = DATA_DIR / "gst_followups.json"
 

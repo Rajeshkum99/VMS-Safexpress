@@ -730,6 +730,172 @@
       if (el("vm-add-vendor-panel")) el("vm-add-vendor-panel").classList.add("hidden");
     });
   }
+
+  // Email / Outlook Contact Extractor Tool
+  if (el("btn-toggle-email-extract")) {
+    el("btn-toggle-email-extract").addEventListener("click", () => {
+      el("vm-email-extract-panel")?.classList.toggle("hidden");
+    });
+  }
+  if (el("vm-em-close")) {
+    el("vm-em-close").addEventListener("click", () => {
+      el("vm-email-extract-panel")?.classList.add("hidden");
+    });
+  }
+  const renderExtractedContacts = (list) => {
+    const wrap = el("vm-em-results-wrap");
+    const tbody = el("vm-em-tbody");
+    if (!wrap || !tbody) return;
+    if (!list || !list.length) {
+      wrap.classList.add("hidden");
+      tbody.innerHTML = "";
+      return;
+    }
+    tbody.innerHTML = list.map((c, idx) => `
+      <tr data-idx="${idx}">
+        <td class="center"><input type="checkbox" class="vm-em-chk" ${c.matched_master ? "checked" : "checked"} /></td>
+        <td><input type="text" class="vm-em-vname" value="${escapeHtml(c.vendor_name || "")}" style="width:165px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;${c.matched_master ? "background:#ecfdf5;border-color:#86efac;font-weight:600;" : ""}" /></td>
+        <td><input type="text" class="vm-em-person" value="${escapeHtml(c.contact_person || "")}" style="width:130px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" /></td>
+        <td><input type="text" class="vm-em-phone" value="${escapeHtml(c.contact_no || "")}" style="width:105px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" /></td>
+        <td><input type="text" class="vm-em-email" value="${escapeHtml(c.email_id || "")}" style="width:175px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;" /></td>
+        <td><input type="text" class="vm-em-gstin" value="${escapeHtml(c.gstin || "")}" style="width:125px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;text-transform:uppercase;" /></td>
+        <td style="font-size:10.5px;color:#475569;max-width:160px;">${escapeHtml(c.source || "")}</td>
+      </tr>
+    `).join("");
+    wrap.classList.remove("hidden");
+  };
+  if (el("vm-em-select-all")) {
+    el("vm-em-select-all").addEventListener("change", (ev) => {
+      document.querySelectorAll(".vm-em-chk").forEach((chk) => { chk.checked = ev.target.checked; });
+    });
+  }
+  if (el("vm-em-scan-btn")) {
+    el("vm-em-scan-btn").addEventListener("click", async () => {
+      const btn = el("vm-em-scan-btn");
+      const st = el("vm-em-status");
+      btn.disabled = true;
+      btn.textContent = "Scanning Outlook...";
+      if (st) { st.textContent = "Scanning local Microsoft Outlook mailbox (read-only)..."; st.style.color = "#1e3a8a"; }
+      try {
+        const res = await fetch("/api/vendor-master/scan-outlook", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            folder_name: el("vm-em-folder")?.value || "Inbox",
+            max_messages: Number(el("vm-em-max")?.value || 200),
+            search_filter: (el("vm-em-filter")?.value || "").trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Outlook scan failed.");
+        renderExtractedContacts(data.contacts || []);
+        if (st) {
+          st.textContent = `Scanned ${data.scanned || 0} email(s) from "${data.folder || "Inbox"}" — found ${data.found || 0} unique contact(s). Green = matched to SafeXpress Vendor Master.`;
+          st.style.color = "#065f46";
+        }
+      } catch (err) {
+        if (st) { st.textContent = err.message; st.style.color = "#dc2626"; }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Scan Local Outlook";
+      }
+    });
+  }
+  if (el("vm-em-parse-btn")) {
+    el("vm-em-parse-btn").addEventListener("click", async () => {
+      const txt = (el("vm-em-text")?.value || "").trim();
+      const st = el("vm-em-status");
+      if (!txt) {
+        if (st) { st.textContent = "Paste email or signature text first."; st.style.color = "#dc2626"; }
+        return;
+      }
+      try {
+        const res = await fetch("/api/vendor-master/extract-email-text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: txt, source: "Pasted Email" }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Extraction failed.");
+        renderExtractedContacts(data.contacts || []);
+        if (st) {
+          st.textContent = `Extracted ${data.found || 0} contact(s) from pasted text.`;
+          st.style.color = "#065f46";
+        }
+      } catch (err) {
+        if (st) { st.textContent = err.message; st.style.color = "#dc2626"; }
+      }
+    });
+  }
+  if (el("vm-em-file")) {
+    el("vm-em-file").addEventListener("change", async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      const st = el("vm-em-status");
+      if (!f) return;
+      const fd = new FormData();
+      fd.append("file", f);
+      try {
+        const res = await fetch("/api/vendor-master/extract-email-file", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "File extraction failed.");
+        renderExtractedContacts(data.contacts || []);
+        if (st) {
+          st.textContent = `Extracted ${data.found || 0} contact(s) from ${f.name}.`;
+          st.style.color = "#065f46";
+        }
+      } catch (err) {
+        if (st) { st.textContent = err.message; st.style.color = "#dc2626"; }
+      } finally {
+        ev.target.value = "";
+      }
+    });
+  }
+  if (el("vm-em-save-btn")) {
+    el("vm-em-save-btn").addEventListener("click", async () => {
+      const btn = el("vm-em-save-btn");
+      const st = el("vm-em-status");
+      const selected = [];
+      document.querySelectorAll("#vm-em-tbody tr").forEach((tr) => {
+        if (!tr.querySelector(".vm-em-chk")?.checked) return;
+        const vname = (tr.querySelector(".vm-em-vname")?.value || "").trim();
+        if (!vname) return;
+        selected.push({
+          vendor_name: vname,
+          contact_person: (tr.querySelector(".vm-em-person")?.value || "").trim(),
+          contact_no: (tr.querySelector(".vm-em-phone")?.value || "").trim(),
+          email_id: (tr.querySelector(".vm-em-email")?.value || "").trim(),
+          gstin: (tr.querySelector(".vm-em-gstin")?.value || "").trim().toUpperCase(),
+        });
+      });
+      if (!selected.length) {
+        if (st) { st.textContent = "Select at least one row with a Vendor Name."; st.style.color = "#dc2626"; }
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      try {
+        const res = await fetch("/api/vendor-master/save-extracted-contacts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contacts: selected }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to save contacts.");
+        if (data.audit) renderAudit(data.audit);
+        if (st) {
+          st.textContent = `Saved ${data.saved_count || selected.length} contact(s) to SafeXpress Vendor Master!`;
+          st.style.color = "#065f46";
+        }
+        el("vm-em-results-wrap")?.classList.add("hidden");
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast(`Saved ${data.saved_count || selected.length} contact(s) ✓`);
+      } catch (err) {
+        if (st) { st.textContent = err.message; st.style.color = "#dc2626"; }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Selected to Vendor Master";
+      }
+    });
+  }
   if (el("vm-new-save")) {
     el("vm-new-save").addEventListener("click", async () => {
       const vName = (el("vm-new-vname")?.value || "").trim();

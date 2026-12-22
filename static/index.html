@@ -629,6 +629,7 @@
                 <input type="search" id="sx-master-search" placeholder="Search Vendor No., Name, Contact, Email, GSTIN..." style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;min-width:250px;" />
                 <button id="sx-master-search-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Search</button>
                 <button id="btn-add-vm-vendor" class="btn btn-primary" type="button" style="padding:6px 12px;font-size:12.5px;">+ Add Vendor &amp; Contact</button>
+                <button id="btn-toggle-email-extract" class="btn btn-success" type="button" style="padding:6px 12px;font-size:12.5px;">Extract from Email / Outlook</button>
               </div>
             </div>
             <div id="vm-add-vendor-panel" class="hidden" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;margin-bottom:10px;">
@@ -644,6 +645,73 @@
               <div style="display:flex;gap:8px;margin-top:8px;">
                 <button id="vm-new-save" class="btn btn-success" type="button" style="padding:6px 14px;font-size:12.5px;">Save Vendor</button>
                 <button id="vm-new-cancel" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Cancel</button>
+              </div>
+            </div>
+            <div id="vm-email-extract-panel" class="hidden" style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:12px;margin-bottom:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+                <div>
+                  <div style="font-size:13px;font-weight:700;color:#065f46;">Auto-Extract Vendor Contacts from Email (Local Outlook / Paste / .eml)</div>
+                  <div class="hint">Pulls Name, Mobile No., Email ID &amp; GSTIN from Purchase/Accounts emails — preview before saving to Vendor Master.</div>
+                </div>
+                <button id="vm-em-close" class="btn btn-secondary btn-sm" type="button" style="padding:3px 10px;">Close</button>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:8px;padding:8px;background:#fff;border:1px solid #bbf7d0;border-radius:6px;align-items:end;">
+                <div>
+                  <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Outlook Folder</label>
+                  <select id="vm-em-folder" style="width:100%;padding:5px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+                    <option value="Inbox">Inbox</option>
+                    <option value="Sent Items">Sent Items</option>
+                    <option value="Purchase">Purchase (Subfolder)</option>
+                    <option value="Accounts">Accounts (Subfolder)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Max Emails to Scan</label>
+                  <select id="vm-em-max" style="width:100%;padding:5px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+                    <option value="100">Last 100 emails</option>
+                    <option value="200" selected>Last 200 emails</option>
+                    <option value="400">Last 400 emails</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Keyword Filter (optional)</label>
+                  <input type="text" id="vm-em-filter" placeholder="e.g. Purchase, Invoice, Vendor..." style="width:100%;padding:5px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                </div>
+                <div>
+                  <button id="vm-em-scan-btn" class="btn btn-primary" type="button" style="width:100%;padding:6px 12px;font-size:12px;">Scan Local Outlook</button>
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-bottom:8px;">
+                <textarea id="vm-em-text" rows="3" placeholder="Or paste any email / signature text here (From:, Regards, Mobile, Email, GSTIN)..." style="flex:1;min-width:260px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;"></textarea>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <button id="vm-em-parse-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12px;">Extract from Text</button>
+                  <label class="btn btn-secondary" style="padding:6px 12px;font-size:12px;text-align:center;cursor:pointer;margin:0;">
+                    Upload .eml / .txt
+                    <input type="file" id="vm-em-file" accept=".eml,.txt,.msg" style="display:none;" />
+                  </label>
+                </div>
+              </div>
+              <div id="vm-em-status" class="hint" style="margin-bottom:6px;font-weight:600;"></div>
+              <div id="vm-em-results-wrap" class="hidden">
+                <div class="table-wrap" style="max-height:260px;overflow:auto;background:#fff;">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th class="center"><input type="checkbox" id="vm-em-select-all" checked /></th>
+                        <th>Vendor Name</th>
+                        <th>Contact Person</th>
+                        <th>Mobile No.</th>
+                        <th>Email ID</th>
+                        <th>GSTIN</th>
+                        <th>Source</th>
+                      </tr>
+                    </thead>
+                    <tbody id="vm-em-tbody"></tbody>
+                  </table>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+                  <button id="vm-em-save-btn" class="btn btn-success" type="button" style="padding:6px 14px;font-size:12.5px;">Save Selected to Vendor Master</button>
+                </div>
               </div>
             </div>
             <div class="table-wrap" style="max-height:380px;overflow-y:auto;">

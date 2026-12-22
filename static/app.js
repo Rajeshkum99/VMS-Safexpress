@@ -4614,7 +4614,6 @@
                 <td class="center">${idx + 1}</td>
                 <td><span class="vendor-link gst-sum-filter-vendor" data-vendor="${escapeHtml(g.supplier_name)}" title="Click to filter invoices above">${escapeHtml(g.supplier_name)}</span></td>
                 <td>${g.supplier_gstin ? `<span class="vendor-link gstin-check-link" data-gstin="${escapeHtml(g.supplier_gstin)}" title="Click to check GSTIN &amp; Return Filing status">${escapeHtml(g.supplier_gstin)}</span>` : "—"}</td>
-                <td>${escapeHtml(g.state || "—")}</td>
                 <td style="font-size:11.5px;max-width:210px;white-space:normal;">${escapeHtml(contactStr)}</td>
                 <td class="center"><strong>${g.count}</strong></td>
                 <td class="right">${fmtAmount(g.taxable)}</td>
@@ -4628,7 +4627,7 @@
               </tr>`;
           })
           .join("")
-      : `<tr><td colspan="12" class="center">No suppliers match the current follow-up filter.</td></tr>`;
+      : `<tr><td colspan="11" class="center">No suppliers match the current follow-up filter.</td></tr>`;
   };
 
   const applyGstPayload = (data) => {

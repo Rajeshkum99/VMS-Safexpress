@@ -845,13 +845,13 @@ select.btn option {
   min-width: 140px;
   max-width: 190px;
 }
-.gst-summary-table td:nth-child(5) {
+.gst-summary-table td:nth-child(4) {
   min-width: 150px;
   max-width: 210px;
   font-size: 10.5px !important;
   word-break: break-word;
 }
-.gst-summary-table td:nth-child(11) {
+.gst-summary-table td:nth-child(10) {
   min-width: 170px;
   max-width: 250px;
   white-space: normal;

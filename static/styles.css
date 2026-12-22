@@ -866,3 +866,59 @@ select.btn option {
   padding: 3px 8px !important;
   font-size: 10.5px !important;
 }
+
+/* Compact view for Cashflow Monthly matrix & Popup window */
+#cf-panel-vendor-monthly table,
+#cf-panel-state-monthly table,
+#cf-popup-body table {
+  border-collapse: collapse;
+  width: 100%;
+}
+#cf-panel-vendor-monthly th,
+#cf-panel-vendor-monthly td,
+#cf-panel-state-monthly th,
+#cf-panel-state-monthly td,
+#cf-popup-body th,
+#cf-popup-body td {
+  padding: 4px 5px !important;
+  font-size: 10px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap;
+}
+#cf-panel-vendor-monthly th,
+#cf-panel-state-monthly th,
+#cf-popup-body th {
+  font-size: 9.5px !important;
+  padding: 5px 4px !important;
+  white-space: normal;
+  text-align: center;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+#cf-panel-vendor-monthly th:nth-child(1),
+#cf-panel-vendor-monthly td:nth-child(1),
+#cf-panel-state-monthly th:nth-child(1),
+#cf-panel-state-monthly td:nth-child(1),
+#cf-popup-body th:nth-child(1),
+#cf-popup-body td:nth-child(1) {
+  width: 30px;
+  min-width: 30px;
+  text-align: center;
+}
+#cf-panel-vendor-monthly td:nth-child(2),
+#cf-panel-state-monthly td:nth-child(2),
+#cf-popup-body td:nth-child(2) {
+  min-width: 120px;
+  max-width: 170px;
+  white-space: normal;
+  word-break: break-word;
+}
+#cf-panel-vendor-monthly .table-wrap,
+#cf-panel-state-monthly .table-wrap {
+  max-height: 68vh !important;
+}
+#cf-popup-body {
+  padding: 8px 10px !important;
+  max-height: 82vh !important;
+}

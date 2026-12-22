@@ -148,8 +148,11 @@ class AuditStore:
         contact_no: str = "",
         email_id: str = "",
         gstin: str = "",
+        concern_person: str = "",
+        concern_mobile: str = "",
+        concern_email: str = "",
     ) -> dict[str, Any]:
-        """Update Contact Person, Contact No., Email ID, and GSTIN for a SafeXpress vendor in master."""
+        """Update Contact Person, Contact No., Email ID, GSTIN, and Related/Concern Person for a SafeXpress vendor in master."""
         key = _norm_key(vendor_name)
         if not key:
             raise ValueError("Vendor Name is required.")
@@ -163,6 +166,9 @@ class AuditStore:
             "contact_no": contact_no.strip(),
             "email_id": email_id.strip(),
             "gstin": gstin.strip().upper(),
+            "concern_person": concern_person.strip() if concern_person != "" else existing.get("concern_person", ""),
+            "concern_mobile": concern_mobile.strip() if concern_mobile != "" else existing.get("concern_mobile", ""),
+            "concern_email": concern_email.strip() if concern_email != "" else existing.get("concern_email", ""),
             "updated_at": ts,
         }
         master[key] = entry

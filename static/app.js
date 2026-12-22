@@ -4760,6 +4760,9 @@
       const defaultPhone = primaryContact.contact_no || "";
       const defaultEmail = primaryContact.email_id || "";
       const defaultGstin = primaryContact.gstin || _activeLookupGstin || "";
+      const defaultCPerson = primaryContact.concern_person || "";
+      const defaultCMobile = primaryContact.concern_mobile || "";
+      const defaultCEmail = primaryContact.concern_email || "";
 
       const contactFormHtml = `
         <div id="gstin-contact-form" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed #93c5fd;">
@@ -4770,6 +4773,14 @@
             <input type="text" id="gstin-c-phone" value="${escapeHtml(defaultPhone)}" placeholder="Contact No." style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;" />
             <input type="email" id="gstin-c-email" value="${escapeHtml(defaultEmail)}" placeholder="Email ID" style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;" />
             <input type="text" id="gstin-c-gstin" value="${escapeHtml(defaultGstin)}" placeholder="GSTIN" style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;text-transform:uppercase;" />
+          </div>
+          <div style="margin-top:8px;padding:7px 8px;background:#fff7ed;border:1px dashed #fdba74;border-radius:6px;">
+            <div style="font-size:11px;font-weight:700;color:#9a3412;margin-bottom:5px;">RELATED / CONCERN PERSON (OPTIONAL)</div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">
+              <input type="text" id="gstin-c-cperson" value="${escapeHtml(defaultCPerson)}" placeholder="Concern Person Name" style="padding:5px 7px;border:1px solid #fdba74;border-radius:6px;font-size:12px;background:#ffffff;" />
+              <input type="text" id="gstin-c-cmobile" value="${escapeHtml(defaultCMobile)}" placeholder="Concern Mobile No." style="padding:5px 7px;border:1px solid #fdba74;border-radius:6px;font-size:12px;background:#ffffff;" />
+              <input type="email" id="gstin-c-cemail" value="${escapeHtml(defaultCEmail)}" placeholder="Concern Email ID" style="padding:5px 7px;border:1px solid #fdba74;border-radius:6px;font-size:12px;background:#ffffff;" />
+            </div>
           </div>
           <div style="display:flex;gap:8px;margin-top:7px;align-items:center;">
             <button type="button" id="gstin-c-save-btn" class="btn btn-primary btn-sm" style="padding:4px 12px;font-size:12px;">Save Contact</button>
@@ -4792,7 +4803,13 @@
                  <span><strong>Contact No:</strong> ${escapeHtml(c.contact_no || "—")}</span>
                  <span><strong>Email:</strong> ${escapeHtml(c.email_id || "—")}</span>
                  <span><strong>Master GSTIN:</strong> ${escapeHtml(c.gstin || "—")}</span>
-               </div>`).join("")}
+               </div>
+               ${(c.concern_person || c.concern_mobile || c.concern_email) ? `
+               <div style="display:flex;flex-wrap:wrap;gap:10px 14px;font-size:12px;color:#9a3412;margin-top:4px;padding:4px 8px;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;">
+                 <span><strong>Concern Person:</strong> ${escapeHtml(c.concern_person || "—")}</span>
+                 <span><strong>Mobile:</strong> ${escapeHtml(c.concern_mobile || "—")}</span>
+                 <span><strong>Email:</strong> ${escapeHtml(c.concern_email || "—")}</span>
+               </div>` : ""}`).join("")}
              ${contactFormHtml}
            </div>`
         : `<div style="grid-column:span 2;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;padding:10px 12px;font-size:12px;color:#64748b;">
@@ -4867,6 +4884,9 @@
           const cPhone = (el("gstin-c-phone")?.value || "").trim();
           const cEmail = (el("gstin-c-email")?.value || "").trim();
           const cGstin = (el("gstin-c-gstin")?.value || "").trim().toUpperCase();
+          const concernPerson = (el("gstin-c-cperson")?.value || "").trim();
+          const concernMobile = (el("gstin-c-cmobile")?.value || "").trim();
+          const concernEmail = (el("gstin-c-cemail")?.value || "").trim();
           const msgEl = el("gstin-c-msg");
           if (!vName) {
             if (msgEl) { msgEl.textContent = "Vendor Name is required."; msgEl.style.color = "#dc2626"; }
@@ -4885,6 +4905,9 @@
                 contact_no: cPhone,
                 email_id: cEmail,
                 gstin: cGstin,
+                concern_person: concernPerson,
+                concern_mobile: concernMobile,
+                concern_email: concernEmail,
               }),
             });
             const out = await r.json();
@@ -4954,8 +4977,8 @@
       if (navigator.clipboard) {
         try { await navigator.clipboard.writeText(text); } catch (_) {}
       }
-      // Normalize Indian phone number from Vendor Master if available
-      const rawPhone = String(primary.contact_no || "").replace(/\D+/g, "");
+      // Normalize Indian phone number from Vendor Master (primary or concern person) if available
+      const rawPhone = String(primary.contact_no || primary.concern_mobile || "").replace(/\D+/g, "");
       let waPhone = "";
       if (rawPhone.length === 10) waPhone = `91${rawPhone}`;
       else if (rawPhone.length === 12 && rawPhone.startsWith("91")) waPhone = rawPhone;

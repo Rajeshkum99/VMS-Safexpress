@@ -1434,11 +1434,14 @@ class VendorContactRequest(BaseModel):
     contact_no: str = ""
     email_id: str = ""
     gstin: str = ""
+    concern_person: str = ""
+    concern_mobile: str = ""
+    concern_email: str = ""
 
 
 @app.post("/api/vendor-master/contact")
 def api_update_vendor_contact(req: VendorContactRequest) -> JSONResponse:
-    """Save editable Contact Person, Contact No., Email ID, and GSTIN for a SafeXpress Vendor Master row."""
+    """Save editable Contact Person, Contact No., Email ID, GSTIN, and Concern Person for a SafeXpress Vendor Master row."""
     try:
         updated = audit_store.update_vendor_contact(
             vendor_name=req.vendor_name,
@@ -1447,6 +1450,9 @@ def api_update_vendor_contact(req: VendorContactRequest) -> JSONResponse:
             contact_no=req.contact_no,
             email_id=req.email_id,
             gstin=req.gstin,
+            concern_person=req.concern_person,
+            concern_mobile=req.concern_mobile,
+            concern_email=req.concern_email,
         )
         return JSONResponse({"ok": True, "vendor": updated})
     except ValueError as exc:
@@ -1582,6 +1588,9 @@ def _build_gstin_lookup_data(gstin: str) -> dict[str, Any]:
                     "contact_no": entry.get("contact_no") or "",
                     "email_id": entry.get("email_id") or "",
                     "gstin": entry.get("gstin") or "",
+                    "concern_person": entry.get("concern_person") or "",
+                    "concern_mobile": entry.get("concern_mobile") or "",
+                    "concern_email": entry.get("concern_email") or "",
                 }
             )
     total_taxable = round(sum(float(r.get("taxable_value") or 0) for r in matching_rows), 2)

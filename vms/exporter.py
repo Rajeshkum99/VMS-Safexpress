@@ -1400,13 +1400,15 @@ def export_gstin_followup_excel(data: dict[str, Any]) -> bytes:
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 20
 
-    # Rows 4-8: Summary & Contact Details Block
+    # Rows 4-9: Summary & Contact Details Block
+    concern_parts = [p for p in [primary.get("concern_person"), primary.get("concern_mobile"), primary.get("concern_email")] if p]
+    concern_summary = " | ".join(concern_parts) if concern_parts else "—"
     meta_rows = [
         ("GSTIN", gstin or "—", "Vendor No.", primary.get("vendor_number") or "—"),
         ("Supplier Name", supplier_name, "Contact Person", primary.get("contact_person") or "—"),
         ("PAN / Entity Type", f"{data.get('pan') or '—'} ({data.get('entity_type') or '—'})", "Contact No.", primary.get("contact_no") or "—"),
         ("Registered State", f"{data.get('state_name') or '—'} ({data.get('state_code') or '—'})", "Email ID", primary.get("email_id") or "—"),
-        ("Return Status (GSTR-2B)", data.get("return_status") or "—", "Pending Invoices", f"{data.get('doc_count', 0)} doc(s)"),
+        ("Return Status (GSTR-2B)", data.get("return_status") or "—", "Concern Person", concern_summary),
     ]
     for idx, (l1, v1, l2, v2) in enumerate(meta_rows, start=4):
         ws.merge_cells(start_row=idx, start_column=1, end_row=idx, end_column=2)

@@ -1234,13 +1234,68 @@
     el("mu-diff").value = diff === null ? "—" : fmtAmount(diff);
   };
 
+  const ensureRemarkOption = (val) => {
+    const sel = el("mu-remarks");
+    const clean = (val || "").trim();
+    if (!sel || !clean) return;
+    const exists = Array.from(sel.options).some((o) => o.value.toLowerCase() === clean.toLowerCase());
+    if (!exists) {
+      const opt = document.createElement("option");
+      opt.value = clean;
+      opt.textContent = clean;
+      sel.appendChild(opt);
+    }
+  };
+
+  const loadCustomRemarks = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("vms_custom_remarks") || "[]");
+      if (Array.isArray(saved)) saved.forEach((r) => ensureRemarkOption(r));
+    } catch (_) {}
+  };
+  loadCustomRemarks();
+
+  const addCustomRemarkFromInput = () => {
+    const inp = el("mu-custom-remark");
+    const sel = el("mu-remarks");
+    if (!inp || !sel) return;
+    const val = inp.value.trim();
+    if (!val) return;
+    ensureRemarkOption(val);
+    sel.value = val;
+    try {
+      const saved = JSON.parse(localStorage.getItem("vms_custom_remarks") || "[]");
+      const list = Array.isArray(saved) ? saved : [];
+      if (!list.some((x) => String(x).toLowerCase() === val.toLowerCase())) {
+        list.push(val);
+        localStorage.setItem("vms_custom_remarks", JSON.stringify(list));
+      }
+    } catch (_) {}
+    inp.value = "";
+  };
+  if (el("mu-add-remark-btn")) {
+    el("mu-add-remark-btn").addEventListener("click", addCustomRemarkFromInput);
+  }
+  if (el("mu-custom-remark")) {
+    el("mu-custom-remark").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        addCustomRemarkFromInput();
+      }
+    });
+  }
+
   const openManualUpdateModal = (row) => {
     _editingRow = row;
     el("mu-vno").value = row.vendor_number || "";
     el("mu-vname").value = row.safexpress_vendor_name || row.assetmax_vendor_name || "";
     el("mu-sfx").value = row.safexpress_amount !== null && row.safexpress_amount !== undefined ? row.safexpress_amount : "";
     el("mu-amwpl").value = row.assetmax_amount !== null && row.assetmax_amount !== undefined ? row.assetmax_amount : "";
-    el("mu-remarks").value = row.remarks || "Disputed";
+    loadCustomRemarks();
+    const targetRemark = row.remarks || "Disputed";
+    ensureRemarkOption(targetRemark);
+    el("mu-remarks").value = targetRemark;
+    if (el("mu-custom-remark")) el("mu-custom-remark").value = "";
     el("mu-remarks1").value = row.remarks1 || "";
     if (el("mu-bill-file")) el("mu-bill-file").value = "";
     if (el("mu-bill-existing")) {

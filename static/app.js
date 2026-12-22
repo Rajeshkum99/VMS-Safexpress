@@ -4706,9 +4706,37 @@
           <td class="right">${fmtAmount(x.gst_amt)}</td>
         </tr>`).join("");
 
+      const primaryContact = (d.vendor_master_contacts || [])[0] || {};
+      const defaultVName = primaryContact.vendor_name || (d.suppliers && d.suppliers[0]) || "";
+      const defaultVNum = primaryContact.vendor_number || "";
+      const defaultPerson = primaryContact.contact_person || "";
+      const defaultPhone = primaryContact.contact_no || "";
+      const defaultEmail = primaryContact.email_id || "";
+      const defaultGstin = primaryContact.gstin || _activeLookupGstin || "";
+
+      const contactFormHtml = `
+        <div id="gstin-contact-form" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed #93c5fd;">
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">
+            <input type="text" id="gstin-c-vname" value="${escapeHtml(defaultVName)}" placeholder="Vendor Name *" style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;" />
+            <input type="text" id="gstin-c-vnum" value="${escapeHtml(defaultVNum)}" placeholder="Vendor No. (optional)" style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;" />
+            <input type="text" id="gstin-c-person" value="${escapeHtml(defaultPerson)}" placeholder="Contact Person" style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;" />
+            <input type="text" id="gstin-c-phone" value="${escapeHtml(defaultPhone)}" placeholder="Contact No." style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;" />
+            <input type="email" id="gstin-c-email" value="${escapeHtml(defaultEmail)}" placeholder="Email ID" style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;" />
+            <input type="text" id="gstin-c-gstin" value="${escapeHtml(defaultGstin)}" placeholder="GSTIN" style="padding:5px 7px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;text-transform:uppercase;" />
+          </div>
+          <div style="display:flex;gap:8px;margin-top:7px;align-items:center;">
+            <button type="button" id="gstin-c-save-btn" class="btn btn-primary btn-sm" style="padding:4px 12px;font-size:12px;">Save Contact</button>
+            <button type="button" id="gstin-c-cancel-btn" class="btn btn-secondary btn-sm" style="padding:4px 10px;font-size:12px;">Cancel</button>
+            <span id="gstin-c-msg" class="hint" style="font-size:11.5px;"></span>
+          </div>
+        </div>`;
+
       const contactCards = (d.vendor_master_contacts || []).length
         ? `<div style="grid-column:span 2;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px;">
-             <div style="font-size:11.5px;font-weight:700;color:#1e40af;margin-bottom:4px;">SAFEXPRESS VENDOR MASTER — CONTACT DETAILS</div>
+             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+               <div style="font-size:11.5px;font-weight:700;color:#1e40af;">SAFEXPRESS VENDOR MASTER — CONTACT DETAILS</div>
+               <button type="button" id="gstin-c-toggle-btn" class="btn btn-secondary btn-sm" style="padding:3px 10px;font-size:11.5px;">Edit Contact Details</button>
+             </div>
              ${d.vendor_master_contacts.map((c) => `
                <div style="display:flex;flex-wrap:wrap;gap:10px 14px;font-size:12px;color:#0f172a;padding:2px 0;">
                  <span><strong>Vendor No:</strong> ${escapeHtml(c.vendor_number || "—")}</span>
@@ -4718,9 +4746,14 @@
                  <span><strong>Email:</strong> ${escapeHtml(c.email_id || "—")}</span>
                  <span><strong>Master GSTIN:</strong> ${escapeHtml(c.gstin || "—")}</span>
                </div>`).join("")}
+             ${contactFormHtml}
            </div>`
-        : `<div style="grid-column:span 2;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;padding:10px 12px;font-size:12px;color:#64748b;display:flex;align-items:center;">
-             No Contact Details saved yet in SafeXpress Vendor Master for this supplier.
+        : `<div style="grid-column:span 2;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;padding:10px 12px;font-size:12px;color:#64748b;">
+             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+               <span>No Contact Details saved yet in SafeXpress Vendor Master for this supplier.</span>
+               <button type="button" id="gstin-c-toggle-btn" class="btn btn-primary btn-sm" style="padding:4px 12px;font-size:11.5px;">+ Add Contact Details</button>
+             </div>
+             ${contactFormHtml}
            </div>`;
 
       body.innerHTML = `
@@ -4764,6 +4797,69 @@
         </div>
         <div class="hint" style="margin-top:8px;">Tip: Click <strong>Copy GSTIN &amp; Open Official GST Portal</strong> below to verify live Filing Table (GSTR-1 / GSTR-3B) directly on <code>services.gst.gov.in</code>.</div>
       `;
+
+      const toggleBtn = el("gstin-c-toggle-btn");
+      const formEl = el("gstin-contact-form");
+      const cancelBtn = el("gstin-c-cancel-btn");
+      const saveBtn = el("gstin-c-save-btn");
+      if (toggleBtn && formEl) {
+        toggleBtn.addEventListener("click", () => {
+          formEl.classList.toggle("hidden");
+        });
+      }
+      if (cancelBtn && formEl) {
+        cancelBtn.addEventListener("click", () => {
+          formEl.classList.add("hidden");
+        });
+      }
+      if (saveBtn) {
+        saveBtn.addEventListener("click", async () => {
+          const vName = (el("gstin-c-vname")?.value || "").trim();
+          const vNum = (el("gstin-c-vnum")?.value || "").trim();
+          const cPerson = (el("gstin-c-person")?.value || "").trim();
+          const cPhone = (el("gstin-c-phone")?.value || "").trim();
+          const cEmail = (el("gstin-c-email")?.value || "").trim();
+          const cGstin = (el("gstin-c-gstin")?.value || "").trim().toUpperCase();
+          const msgEl = el("gstin-c-msg");
+          if (!vName) {
+            if (msgEl) { msgEl.textContent = "Vendor Name is required."; msgEl.style.color = "#dc2626"; }
+            return;
+          }
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving...";
+          try {
+            const r = await fetch("/api/vendor-master/contact", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                vendor_name: vName,
+                vendor_number: vNum,
+                contact_person: cPerson,
+                contact_no: cPhone,
+                email_id: cEmail,
+                gstin: cGstin,
+              }),
+            });
+            const out = await r.json();
+            if (!r.ok) throw new Error(out.detail || "Failed to save contact details.");
+            if (out.vendor) {
+              state.audit = state.audit || {};
+              const list = state.audit.safexpress_vendor_master || [];
+              const norm = (s) => (s || "").trim().replace(/\s+/g, " ").toLowerCase();
+              const idx = list.findIndex((m) => norm(m.vendor_name) === norm(out.vendor.vendor_name));
+              if (idx >= 0) list[idx] = out.vendor;
+              else list.push(out.vendor);
+              state.audit.safexpress_vendor_master = list;
+              renderAudit(state.audit);
+            }
+            openGstinModal(_activeLookupGstin);
+          } catch (err) {
+            if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Save Contact";
+          }
+        });
+      }
     } catch (err) {
       body.innerHTML = `<div class="error-banner">${escapeHtml(err.message)}</div>`;
     }

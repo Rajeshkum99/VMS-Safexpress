@@ -21,6 +21,7 @@ from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_excel,
     export_cashflow_presentation_excel,
+    export_consolidated_presentation_excel,
     export_gstin_followup_excel,
     export_payment_master_excel,
     export_reconciliation_excel,
@@ -1886,6 +1887,50 @@ def api_download_sundry_creditors() -> Response:
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="VMS_Sundry_Creditors_Report.xlsx"'},
+    )
+
+
+@app.get("/api/reports/consolidated-presentation")
+def api_download_consolidated_presentation() -> Response:
+    """Download a modern boardroom-ready Consolidated Executive Presentation Excel workbook."""
+    from vms.gst_mismatch import load_gst_followups, load_gst_mismatch_store
+
+    reconcile_rows: list[dict[str, Any]] = []
+    sx_parsed = _ACTIVE_SESSION.get("safexpress")
+    am_parsed = _ACTIVE_SESSION.get("assetmax")
+    if sx_parsed and am_parsed:
+        res = reconcile_sources(
+            sx_parsed,
+            am_parsed,
+            vendor_master_map=_ACTIVE_SESSION.get("vendor_master_map"),
+            audit_store=audit_store,
+        )
+        reconcile_rows = [r.to_dict() for r in res.rows]
+
+    cf_data = _ACTIVE_SESSION.get("cashflow")
+    if not cf_data and SAVED_CF_FILE.exists():
+        try:
+            cf_data = json.loads(SAVED_CF_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            cf_data = None
+
+    gst_data = load_gst_mismatch_store(GST_MISMATCH_FILE)
+    gst_followups = load_gst_followups(GST_FOLLOWUPS_FILE)
+    vm_list = list((audit_store.data.get("safexpress_vendor_master") or {}).values())
+    stmts_cnt = len(audit_store.list_vendor_statements())
+
+    xlsx_bytes = export_consolidated_presentation_excel(
+        reconcile_rows=reconcile_rows,
+        cashflow_data=cf_data,
+        gst_data=gst_data,
+        gst_followups=gst_followups,
+        vendor_master_list=vm_list,
+        statements_count=stmts_cnt,
+    )
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="VMS_Consolidated_Executive_Presentation.xlsx"'},
     )
 
 

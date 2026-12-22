@@ -1694,3 +1694,375 @@ def export_cashflow_presentation_excel(cf_data: dict[str, Any], tab: str = "vend
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+def export_consolidated_presentation_excel(
+    reconcile_rows: list[dict[str, Any]] | None = None,
+    cashflow_data: dict[str, Any] | None = None,
+    gst_data: dict[str, Any] | None = None,
+    gst_followups: dict[str, Any] | None = None,
+    vendor_master_list: list[dict[str, Any]] | None = None,
+    statements_count: int = 0,
+) -> bytes:
+    """Generate a single modern boardroom-ready Consolidated Executive Presentation Excel workbook."""
+    import re as _re
+    from datetime import datetime
+    from openpyxl.chart import BarChart, Reference
+
+    wb = Workbook()
+    today_str = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+    reconcile_rows = reconcile_rows or []
+    sx_rows = [r for r in reconcile_rows if (r.get("safexpress_vendor_name") or "").strip()]
+    vendor_master_list = vendor_master_list or []
+    gst_rows = (gst_data or {}).get("rows") or []
+    gst_followups = gst_followups or {}
+
+    navy_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    indigo_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    teal_fill = PatternFill(start_color="0F766E", end_color="0F766E", fill_type="solid")
+    sub_fill = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    total_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    kpi_blue = PatternFill(start_color="EFF6FF", end_color="EFF6FF", fill_type="solid")
+    kpi_green = PatternFill(start_color="ECFDF5", end_color="ECFDF5", fill_type="solid")
+    kpi_amber = PatternFill(start_color="FFFBEB", end_color="FFFBEB", fill_type="solid")
+    kpi_red = PatternFill(start_color="FEF2F2", end_color="FEF2F2", fill_type="solid")
+    matched_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    disputed_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+
+    sfx_total = round(sum(float(r.get("safexpress_amount") or 0.0) for r in sx_rows), 2)
+    am_total = round(sum(float(r.get("assetmax_amount") or 0.0) for r in sx_rows), 2)
+    diff_total = round(sfx_total - am_total, 2)
+    matched_cnt = sum(1 for r in sx_rows if (r.get("remarks") or "").strip().lower() == "matched" or abs(float(r.get("difference") or 0.0)) < 0.01)
+    disputed_cnt = len(sx_rows) - matched_cnt
+
+    cf_vouchers = (cashflow_data or {}).get("vouchers") or []
+    cf_total_cr = round(sum(float(v.get("credit") or 0.0) for v in cf_vouchers), 2)
+    gst_total_amt = round(
+        sum(float(r.get("igst_amt") or 0.0) + float(r.get("cgst_amt") or 0.0) + float(r.get("sgst_amt") or 0.0) for r in gst_rows),
+        2,
+    )
+
+    # Sheet 1: Executive Summary Dashboard
+    ws = wb.active
+    ws.title = "Executive Summary"
+    ws.views.sheetView[0].showGridLines = False
+
+    ws.merge_cells("A1:H1")
+    ws["A1"] = "VENDOR MANAGEMENT SYSTEM (VMS) — CONSOLIDATED EXECUTIVE PRESENTATION"
+    ws["A1"].fill = navy_fill
+    ws["A1"].font = Font(name="Calibri", size=16, bold=True, color="FFFFFF")
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 36
+
+    ws.merge_cells("A2:H2")
+    ws["A2"] = f"SafeXpress Oracle vs Assetmax TallyPrime   |   Cashflow & GST Mismatch Overview   |   Generated: {today_str}"
+    ws["A2"].fill = sub_fill
+    ws["A2"].font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 22
+
+    def _kpi_card(r_top: int, c_start: int, c_end: int, label: str, value: Any, sub: str, fill: Any, num_fmt: str | None = None, val_color: str = "0F172A") -> None:
+        ws.merge_cells(start_row=r_top, start_column=c_start, end_row=r_top, end_column=c_end)
+        ws.merge_cells(start_row=r_top + 1, start_column=c_start, end_row=r_top + 1, end_column=c_end)
+        ws.merge_cells(start_row=r_top + 2, start_column=c_start, end_row=r_top + 2, end_column=c_end)
+        cl = ws.cell(row=r_top, column=c_start, value=label.upper())
+        cl.font = Font(name="Calibri", size=9.5, bold=True, color="475569")
+        cl.alignment = Alignment(horizontal="center", vertical="center")
+        cv = ws.cell(row=r_top + 1, column=c_start, value=value)
+        cv.font = Font(name="Calibri", size=15, bold=True, color=val_color)
+        cv.alignment = Alignment(horizontal="center", vertical="center")
+        if num_fmt:
+            cv.number_format = num_fmt
+        cs = ws.cell(row=r_top + 2, column=c_start, value=sub)
+        cs.font = Font(name="Calibri", size=9, italic=True, color="64748B")
+        cs.alignment = Alignment(horizontal="center", vertical="center")
+        for rr in range(r_top, r_top + 3):
+            for cc in range(c_start, c_end + 1):
+                cell = ws.cell(row=rr, column=cc)
+                cell.fill = fill
+                cell.border = THIN_BORDER
+
+    ws.row_dimensions[4].height = 18
+    ws.row_dimensions[5].height = 28
+    ws.row_dimensions[6].height = 16
+    _kpi_card(4, 1, 2, "SafeXpress Outstanding", sfx_total, f"{len(sx_rows)} SafeXpress Vendor(s)", kpi_blue, INDIAN_NUM_FMT, "1E3A8A")
+    _kpi_card(4, 3, 4, "Assetmax Outstanding", am_total, "TallyPrime Closing Balance", kpi_green, INDIAN_NUM_FMT, "065F46")
+    _kpi_card(4, 5, 6, "Net Difference", diff_total, "SFX Balance − AMWPL Balance", kpi_amber, INDIAN_NUM_FMT, "92400E")
+    _kpi_card(4, 7, 8, "Matched / Disputed", f"{matched_cnt} / {disputed_cnt}", "By SafeXpress Vendor Count", kpi_blue, None, "0F172A")
+
+    ws.row_dimensions[8].height = 18
+    ws.row_dimensions[9].height = 28
+    ws.row_dimensions[10].height = 16
+    _kpi_card(8, 1, 2, "Cashflow Total Outflow", cf_total_cr, f"{len(cf_vouchers)} Voucher(s)", kpi_green, INDIAN_NUM_FMT, "065F46")
+    _kpi_card(8, 3, 4, "GST Mismatch (Total GST)", gst_total_amt, f"{len(gst_rows)} Mismatch Doc(s)", kpi_red, INDIAN_NUM_FMT, "991B1B")
+    _kpi_card(8, 5, 6, "Vendor Master Contacts", len(vendor_master_list), "Saved Contacts & GSTINs", kpi_blue, None, "1E3A8A")
+    _kpi_card(8, 7, 8, "Vendor Statements", statements_count, "Uploaded PDF / Excel Files", kpi_amber, None, "92400E")
+
+    ws.merge_cells("A12:D12")
+    ws["A12"] = "RECONCILIATION STATUS BREAKDOWN (SAFEXPRESS SCOPED)"
+    ws["A12"].fill = teal_fill
+    ws["A12"].font = Font(name="Calibri", size=10.5, bold=True, color="FFFFFF")
+    ws["A12"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.row_dimensions[12].height = 24
+
+    for ci, h in enumerate(["Status / Remarks", "Vendors", "SFX Balance (₹)", "AMWPL Balance (₹)"], start=1):
+        c = ws.cell(row=13, column=ci, value=h)
+        c.fill = indigo_fill
+        c.font = HEADER_WHITE_FONT
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = THIN_BORDER
+
+    status_buckets: dict[str, list[float]] = {}
+    for r in sx_rows:
+        st = (r.get("remarks") or r.get("match_status") or "Other").strip() or "Other"
+        b = status_buckets.setdefault(st, [0, 0.0, 0.0])
+        b[0] += 1
+        b[1] += float(r.get("safexpress_amount") or 0.0)
+        b[2] += float(r.get("assetmax_amount") or 0.0)
+
+    rr = 14
+    for st, (cnt, s_amt, a_amt) in sorted(status_buckets.items(), key=lambda x: x[1][1], reverse=True):
+        ws.cell(row=rr, column=1, value=st).alignment = Alignment(horizontal="left", vertical="center")
+        ws.cell(row=rr, column=2, value=cnt).alignment = Alignment(horizontal="center", vertical="center")
+        cs = ws.cell(row=rr, column=3, value=round(s_amt, 2))
+        ca = ws.cell(row=rr, column=4, value=round(a_amt, 2))
+        cs.number_format = INDIAN_NUM_FMT
+        ca.number_format = INDIAN_NUM_FMT
+        cs.alignment = Alignment(horizontal="right", vertical="center")
+        ca.alignment = Alignment(horizontal="right", vertical="center")
+        for ci in range(1, 5):
+            cell = ws.cell(row=rr, column=ci)
+            cell.border = THIN_BORDER
+            cell.font = Font(name="Calibri", size=10, color="0F172A")
+            if rr % 2 == 1:
+                cell.fill = zebra_fill
+        rr += 1
+
+    if status_buckets:
+        ch = BarChart()
+        ch.type = "col"
+        ch.style = 10
+        ch.title = "SafeXpress vs Assetmax by Status (₹)"
+        ch.y_axis.title = "Amount (₹)"
+        ch.height = 10.5
+        ch.width = 18
+        data_ref = Reference(ws, min_col=3, max_col=4, min_row=13, max_row=rr - 1)
+        cats_ref = Reference(ws, min_col=1, min_row=14, max_row=rr - 1)
+        ch.add_data(data_ref, titles_from_data=True)
+        ch.set_categories(cats_ref)
+        ws.add_chart(ch, "E12")
+
+    for i, w in enumerate([26, 12, 19, 19, 16, 16, 16, 16], start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 1
+
+    # Sheet 2: SafeXpress Reconciliation
+    ws_rec = wb.create_sheet("SafeXpress Reconciliation")
+    ws_rec.views.sheetView[0].showGridLines = True
+    ws_rec.merge_cells("A1:G1")
+    ws_rec["A1"] = "SAFEXPRESS ORACLE vs ASSETMAX TALLYPRIME — RECONCILIATION REPORT"
+    ws_rec["A1"].fill = indigo_fill
+    ws_rec["A1"].font = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
+    ws_rec["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws_rec.row_dimensions[1].height = 28
+
+    rec_headers = ["Vendor No.", "Vendor Name", "SFX Balance (₹)", "AMWPL Balance (₹)", "Difference (₹)", "Remarks", "Narration / Remarks1"]
+    for ci, h in enumerate(rec_headers, start=1):
+        c = ws_rec.cell(row=3, column=ci, value=h)
+        c.fill = teal_fill
+        c.font = HEADER_WHITE_FONT
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = THIN_BORDER
+    ws_rec.row_dimensions[3].height = 24
+
+    date_pref = _re.compile(r"^\[\d{8}\]\s*")
+    for i, r in enumerate(sx_rows, start=4):
+        raw_rem1 = str(r.get("remarks1") or "")
+        clean_rem1 = date_pref.sub("", raw_rem1).strip()
+        rem = (r.get("remarks") or r.get("match_status") or "").strip()
+        vals = [
+            r.get("vendor_number") or "",
+            r.get("safexpress_vendor_name") or r.get("assetmax_vendor_name") or "",
+            round(float(r.get("safexpress_amount") or 0.0), 2),
+            round(float(r.get("assetmax_amount") or 0.0), 2),
+            round(float(r.get("difference") or 0.0), 2),
+            rem,
+            clean_rem1,
+        ]
+        for ci, val in enumerate(vals, start=1):
+            c = ws_rec.cell(row=i, column=ci, value=val)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=9.5, color="0F172A")
+            if ci in {3, 4, 5}:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            elif ci == 6:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+                c.fill = matched_fill if rem.lower() == "matched" else disputed_fill
+                c.font = Font(name="Calibri", size=9.5, bold=True, color="065F46" if rem.lower() == "matched" else "92400E")
+            elif ci == 1:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            if ci != 6 and i % 2 == 1:
+                c.fill = zebra_fill
+        ws_rec.row_dimensions[i].height = 20
+
+    if sx_rows:
+        tr = 4 + len(sx_rows)
+        ws_rec.merge_cells(start_row=tr, start_column=1, end_row=tr, end_column=2)
+        ws_rec.cell(row=tr, column=1, value=f"GRAND TOTAL ({len(sx_rows)} Vendors)").alignment = Alignment(horizontal="right", vertical="center")
+        ws_rec.cell(row=tr, column=3, value=f"=SUM(C4:C{tr - 1})").number_format = INDIAN_NUM_FMT
+        ws_rec.cell(row=tr, column=4, value=f"=SUM(D4:D{tr - 1})").number_format = INDIAN_NUM_FMT
+        ws_rec.cell(row=tr, column=5, value=f"=SUM(E4:E{tr - 1})").number_format = INDIAN_NUM_FMT
+        for ci in range(1, 8):
+            cell = ws_rec.cell(row=tr, column=ci)
+            cell.fill = total_fill
+            cell.font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+            cell.border = TOTAL_BORDER
+            if ci in {3, 4, 5}:
+                cell.alignment = Alignment(horizontal="right", vertical="center")
+        ws_rec.row_dimensions[tr].height = 23
+
+    ws_rec.freeze_panes = "A4"
+    ws_rec.auto_filter.ref = f"A3:G{max(3, ws_rec.max_row)}"
+    for i, w in enumerate([12, 36, 18, 18, 18, 16, 40], start=1):
+        ws_rec.column_dimensions[get_column_letter(i)].width = w
+    ws_rec.page_setup.orientation = ws_rec.ORIENTATION_LANDSCAPE
+    ws_rec.sheet_properties.pageSetUpPr.fitToPage = True
+    ws_rec.page_setup.fitToWidth = 1
+    ws_rec.page_setup.fitToHeight = 0
+
+    # Sheet 3: GST Mismatch Summary (if uploaded)
+    if gst_rows:
+        ws_gst = wb.create_sheet("GST Mismatch Summary")
+        ws_gst.views.sheetView[0].showGridLines = True
+        ws_gst.merge_cells("A1:H1")
+        ws_gst["A1"] = "VENDOR-WISE GST MISMATCH SUMMARY & FOLLOW-UP"
+        ws_gst["A1"].fill = indigo_fill
+        ws_gst["A1"].font = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
+        ws_gst["A1"].alignment = Alignment(horizontal="center", vertical="center")
+        ws_gst.row_dimensions[1].height = 28
+
+        g_hdrs = ["Sr.", "Supplier Name", "GSTIN", "Docs", "Taxable (₹)", "Total GST (₹)", "Follow-up Status", "Follow-up Remarks"]
+        for ci, h in enumerate(g_hdrs, start=1):
+            c = ws_gst.cell(row=3, column=ci, value=h)
+            c.fill = teal_fill
+            c.font = HEADER_WHITE_FONT
+            c.alignment = Alignment(horizontal="center", vertical="center")
+            c.border = THIN_BORDER
+
+        grouped: dict[str, dict[str, Any]] = {}
+        for r in gst_rows:
+            sn = (r.get("supplier_name") or "Unknown").strip()
+            gg = (r.get("supplier_gstin") or "").strip().upper()
+            k = f"{sn.lower()}|{gg}"
+            b = grouped.setdefault(k, {"name": sn, "gstin": gg, "cnt": 0, "tax": 0.0, "gst": 0.0})
+            b["cnt"] += 1
+            b["tax"] += float(r.get("taxable_value") or 0.0)
+            b["gst"] += float(r.get("igst_amt") or 0.0) + float(r.get("cgst_amt") or 0.0) + float(r.get("sgst_amt") or 0.0)
+
+        gi = 4
+        for idx, (k, b) in enumerate(sorted(grouped.items(), key=lambda x: x[1]["gst"], reverse=True), start=1):
+            fu = gst_followups.get(k) or {}
+            vals = [idx, b["name"], b["gstin"], b["cnt"], round(b["tax"], 2), round(b["gst"], 2), fu.get("status") or "Pending Follow-up", fu.get("remarks") or ""]
+            for ci, val in enumerate(vals, start=1):
+                c = ws_gst.cell(row=gi, column=ci, value=val)
+                c.border = THIN_BORDER
+                c.font = Font(name="Calibri", size=9.5, color="0F172A")
+                if ci in {5, 6}:
+                    c.number_format = INDIAN_NUM_FMT
+                    c.alignment = Alignment(horizontal="right", vertical="center")
+                elif ci in {1, 4, 7}:
+                    c.alignment = Alignment(horizontal="center", vertical="center")
+                else:
+                    c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+                if gi % 2 == 1:
+                    c.fill = zebra_fill
+            gi += 1
+
+        ws_gst.merge_cells(start_row=gi, start_column=1, end_row=gi, end_column=3)
+        ws_gst.cell(row=gi, column=1, value="GRAND TOTAL").alignment = Alignment(horizontal="right", vertical="center")
+        ws_gst.cell(row=gi, column=4, value=f"=SUM(D4:D{gi - 1})").alignment = Alignment(horizontal="center", vertical="center")
+        ws_gst.cell(row=gi, column=5, value=f"=SUM(E4:E{gi - 1})").number_format = INDIAN_NUM_FMT
+        ws_gst.cell(row=gi, column=6, value=f"=SUM(F4:F{gi - 1})").number_format = INDIAN_NUM_FMT
+        for ci in range(1, 9):
+            c = ws_gst.cell(row=gi, column=ci)
+            c.fill = total_fill
+            c.font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+            c.border = TOTAL_BORDER
+        ws_gst.freeze_panes = "A4"
+        for i, w in enumerate([6, 32, 19, 8, 17, 17, 22, 34], start=1):
+            ws_gst.column_dimensions[get_column_letter(i)].width = w
+        ws_gst.page_setup.orientation = ws_gst.ORIENTATION_LANDSCAPE
+        ws_gst.sheet_properties.pageSetUpPr.fitToPage = True
+        ws_gst.page_setup.fitToWidth = 1
+        ws_gst.page_setup.fitToHeight = 0
+
+    # Sheet 4: Cashflow Monthwise (if fetched)
+    if cf_vouchers:
+        from copy import copy as _copy
+        from openpyxl import load_workbook as _lwb
+        cf_bytes = export_cashflow_presentation_excel(cashflow_data, tab="monthwise")
+        cf_wb = _lwb(io.BytesIO(cf_bytes))
+        src_ws = cf_wb.active
+        ws_cf = wb.create_sheet("Cashflow Monthwise")
+        for r_i, row in enumerate(src_ws.iter_rows(values_only=False), start=1):
+            for c_i, sc in enumerate(row, start=1):
+                dc = ws_cf.cell(row=r_i, column=c_i, value=sc.value)
+                if sc.has_style:
+                    dc.font = _copy(sc.font)
+                    dc.fill = _copy(sc.fill)
+                    dc.border = _copy(sc.border)
+                    dc.alignment = _copy(sc.alignment)
+                    dc.number_format = sc.number_format
+        for col_l, dim in src_ws.column_dimensions.items():
+            ws_cf.column_dimensions[col_l].width = dim.width
+        ws_cf.page_setup.orientation = ws_cf.ORIENTATION_LANDSCAPE
+        ws_cf.sheet_properties.pageSetUpPr.fitToPage = True
+        ws_cf.page_setup.fitToWidth = 1
+        ws_cf.page_setup.fitToHeight = 0
+
+    # Sheet 5: Vendor Master & Contacts
+    if vendor_master_list:
+        ws_vm = wb.create_sheet("Vendor Master & Contacts")
+        ws_vm.views.sheetView[0].showGridLines = True
+        vm_hdrs = ["Sr.", "Vendor No.", "Vendor Name", "Contact Person", "Contact No.", "Email ID", "GSTIN", "Concern Person", "Concern Mobile", "Concern Email"]
+        for ci, h in enumerate(vm_hdrs, start=1):
+            c = ws_vm.cell(row=1, column=ci, value=h)
+            c.fill = teal_fill
+            c.font = HEADER_WHITE_FONT
+            c.alignment = Alignment(horizontal="center", vertical="center")
+            c.border = THIN_BORDER
+        for idx, m in enumerate(vendor_master_list, start=1):
+            vals = [
+                idx,
+                m.get("vendor_number") or "",
+                m.get("vendor_name") or "",
+                m.get("contact_person") or "",
+                m.get("contact_no") or "",
+                m.get("email_id") or "",
+                m.get("gstin") or "",
+                m.get("concern_person") or "",
+                m.get("concern_mobile") or "",
+                m.get("concern_email") or "",
+            ]
+            for ci, val in enumerate(vals, start=1):
+                c = ws_vm.cell(row=idx + 1, column=ci, value=val)
+                c.border = THIN_BORDER
+                c.font = Font(name="Calibri", size=9.5, color="0F172A")
+                if idx % 2 == 0:
+                    c.fill = zebra_fill
+        ws_vm.freeze_panes = "A2"
+        ws_vm.auto_filter.ref = f"A1:J{max(1, ws_vm.max_row)}"
+        for i, w in enumerate([6, 12, 34, 20, 15, 28, 19, 20, 15, 26], start=1):
+            ws_vm.column_dimensions[get_column_letter(i)].width = w
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

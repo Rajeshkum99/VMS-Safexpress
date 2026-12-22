@@ -33,6 +33,7 @@ class AuditStore:
             "bill_attachments": {},  # record_key -> {filename, stored_name, uploaded_at}
             "vendor_ledgers": {},  # norm(vendor_name) -> {filename, uploaded_at, lines: [...], total: float}
             "vendor_statements": {},  # norm(vendor_name) -> statement metadata
+            "gst_evidence": {},  # GSTIN -> list of {filename, stored_filename, note, uploaded_at}
             "audit_log": [],  # list of audit events
         }
         self._load()
@@ -50,6 +51,7 @@ class AuditStore:
                     self.data["bill_attachments"] = loaded.get("bill_attachments", {})
                     self.data["vendor_ledgers"] = loaded.get("vendor_ledgers", {})
                     self.data["vendor_statements"] = loaded.get("vendor_statements", {})
+                    self.data["gst_evidence"] = loaded.get("gst_evidence", {})
                     self.data["audit_log"] = loaded.get("audit_log", [])
             except Exception:
                 pass
@@ -431,6 +433,47 @@ class AuditStore:
         items = list(self.data.get("vendor_statements", {}).values())
         items.sort(key=lambda x: x.get("uploaded_at", ""), reverse=True)
         return items
+
+    def add_gst_evidence(
+        self,
+        gstin: str,
+        filename: str,
+        stored_filename: str,
+        note: str = "",
+    ) -> list[dict[str, Any]]:
+        g = (gstin or "").strip().upper()
+        if not g:
+            raise ValueError("GSTIN is required.")
+        ts = datetime.now(timezone.utc).isoformat()
+        store = self.data.setdefault("gst_evidence", {})
+        items = list(store.get(g) or [])
+        items.insert(
+            0,
+            {
+                "filename": filename,
+                "stored_filename": stored_filename,
+                "note": (note or "").strip(),
+                "uploaded_at": ts,
+            },
+        )
+        store[g] = items
+        self._save()
+        return items
+
+    def list_gst_evidence(self, gstin: str) -> list[dict[str, Any]]:
+        g = (gstin or "").strip().upper()
+        return list((self.data.get("gst_evidence") or {}).get(g) or [])
+
+    def delete_gst_evidence(self, gstin: str, stored_filename: str) -> tuple[bool, list[dict[str, Any]]]:
+        g = (gstin or "").strip().upper()
+        store = self.data.setdefault("gst_evidence", {})
+        items = list(store.get(g) or [])
+        new_items = [x for x in items if x.get("stored_filename") != stored_filename]
+        if len(new_items) == len(items):
+            return False, items
+        store[g] = new_items
+        self._save()
+        return True, new_items
 
     def delete_vendor_statement(self, vendor_key: str) -> bool:
         store = self.data.get("vendor_statements", {})

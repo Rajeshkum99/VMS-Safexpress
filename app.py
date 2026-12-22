@@ -1612,6 +1612,7 @@ def _build_gstin_lookup_data(gstin: str) -> dict[str, Any]:
         "total_taxable": total_taxable,
         "total_gst": total_gst,
         "cancelled_notes": cancelled_msgs[:3],
+        "evidence": audit_store.list_gst_evidence(g),
         "docs": [
             {
                 "doc_type": r.get("doc_type") or "",
@@ -1655,6 +1656,60 @@ def api_gstin_download_excel(gstin: str) -> Response:
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
+
+
+GST_EVIDENCE_DIR = DATA_DIR / "gst_evidence"
+
+
+@app.post("/api/gstin/evidence/upload")
+async def api_upload_gst_evidence(
+    gstin: str = Form(...),
+    note: str = Form(""),
+    file: UploadFile = File(...),
+) -> JSONResponse:
+    """Upload GSTR-1 / GSTR-3B return filing evidence for a supplier GSTIN."""
+    import re as _re
+
+    g = (gstin or "").strip().upper()
+    if not g:
+        raise HTTPException(status_code=400, detail="GSTIN is required.")
+    raw_name = file.filename or "evidence.pdf"
+    safe_name = _re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name).strip("_") or "evidence.pdf"
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    stored_name = f"{ts}_{g}_{safe_name}"
+    GST_EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    (GST_EVIDENCE_DIR / stored_name).write_bytes(content)
+    evidence = audit_store.add_gst_evidence(g, raw_name, stored_name, note=note)
+    return JSONResponse({"ok": True, "evidence": evidence})
+
+
+@app.get("/api/gstin/evidence/file/{stored_filename}")
+def api_get_gst_evidence_file(stored_filename: str) -> Response:
+    """Download/view an uploaded GST return filing evidence file."""
+    safe = Path(stored_filename).name
+    fpath = GST_EVIDENCE_DIR / safe
+    if not fpath.exists():
+        raise HTTPException(status_code=404, detail="Evidence file not found.")
+    return FileResponse(path=str(fpath), filename=safe)
+
+
+@app.delete("/api/gstin/evidence/{gstin}/{stored_filename}")
+def api_delete_gst_evidence(gstin: str, stored_filename: str) -> JSONResponse:
+    """Delete an uploaded GST return filing evidence file."""
+    safe = Path(stored_filename).name
+    ok, evidence = audit_store.delete_gst_evidence(gstin, safe)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Evidence record not found.")
+    fpath = GST_EVIDENCE_DIR / safe
+    if fpath.exists():
+        try:
+            fpath.unlink()
+        except Exception:
+            pass
+    return JSONResponse({"ok": True, "evidence": evidence})
 
 
 class VendorGroupRequest(BaseModel):

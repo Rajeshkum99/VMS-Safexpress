@@ -4934,8 +4934,93 @@
             <tbody>${docRows || `<tr><td colspan="7" class="center">No mismatch invoices for this GSTIN.</td></tr>`}</tbody>
           </table>
         </div>
+        <div style="margin-top:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:9px 12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:12px;font-weight:700;color:#0f172a;">
+              RETURN FILING EVIDENCE ${(d.evidence || []).length ? `<span class="badge badge-matched" style="margin-left:6px;">${(d.evidence || []).length} file(s)</span>` : `<span class="hint" style="font-weight:400;margin-left:4px;">(None uploaded)</span>`}
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:#1e3a8a;">
+              <input type="checkbox" id="gstin-ev-switch" style="width:15px;height:15px;cursor:pointer;" />
+              <span>Upload Return Filing Evidence</span>
+            </label>
+          </div>
+          <div id="gstin-ev-form" class="hidden" style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <input type="file" id="gstin-ev-file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" style="font-size:12px;" />
+              <input type="text" id="gstin-ev-note" placeholder="Note / ARN / Period (optional)" style="flex:1;min-width:160px;padding:5px 8px;border:1px solid #94a3b8;border-radius:6px;font-size:12px;" />
+              <button type="button" id="gstin-ev-upload-btn" class="btn btn-primary btn-sm" style="padding:5px 12px;font-size:12px;">Upload Evidence</button>
+            </div>
+            <div id="gstin-ev-msg" class="hint" style="margin-top:4px;font-size:11.5px;"></div>
+          </div>
+          <div id="gstin-ev-list" style="margin-top:6px;">
+            ${(d.evidence || []).length
+              ? (d.evidence || []).map((ev) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;margin-top:4px;background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;font-size:12px;flex-wrap:wrap;">
+                  <div>
+                    <a href="/api/gstin/evidence/file/${encodeURIComponent(ev.stored_filename)}" target="_blank" rel="noopener" style="font-weight:600;color:#1d4ed8;">${escapeHtml(ev.filename)}</a>
+                    ${ev.note ? `<span style="color:#475569;"> — ${escapeHtml(ev.note)}</span>` : ""}
+                    <span class="hint" style="margin-left:6px;font-size:10.5px;">${ev.uploaded_at ? escapeHtml(new Date(ev.uploaded_at).toLocaleString()) : ""}</span>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <a href="/api/gstin/evidence/file/${encodeURIComponent(ev.stored_filename)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px;text-decoration:none;">View</a>
+                    <button type="button" class="btn btn-danger btn-sm gstin-ev-del-btn" data-sf="${escapeHtml(ev.stored_filename)}" style="padding:2px 8px;font-size:11px;">Delete</button>
+                  </div>
+                </div>`).join("")
+              : ""}
+          </div>
+        </div>
         <div class="hint" style="margin-top:8px;">Tip: Click <strong>Copy GSTIN &amp; Open Official GST Portal</strong> below to verify live Filing Table (GSTR-1 / GSTR-3B) directly on <code>services.gst.gov.in</code>.</div>
       `;
+
+      const evSwitch = el("gstin-ev-switch");
+      const evForm = el("gstin-ev-form");
+      const evUploadBtn = el("gstin-ev-upload-btn");
+      if (evSwitch && evForm) {
+        evSwitch.addEventListener("change", () => {
+          evForm.classList.toggle("hidden", !evSwitch.checked);
+        });
+      }
+      if (evUploadBtn) {
+        evUploadBtn.addEventListener("click", async () => {
+          const fInp = el("gstin-ev-file");
+          const nInp = el("gstin-ev-note");
+          const msgEl = el("gstin-ev-msg");
+          if (!fInp || !fInp.files || !fInp.files.length) {
+            if (msgEl) { msgEl.textContent = "Please choose a file first."; msgEl.style.color = "#dc2626"; }
+            return;
+          }
+          const fd = new FormData();
+          fd.append("gstin", _activeLookupGstin);
+          fd.append("note", (nInp?.value || "").trim());
+          fd.append("file", fInp.files[0]);
+          evUploadBtn.disabled = true;
+          evUploadBtn.textContent = "Uploading...";
+          try {
+            const ur = await fetch("/api/gstin/evidence/upload", { method: "POST", body: fd });
+            const uOut = await ur.json();
+            if (!ur.ok) throw new Error(uOut.detail || "Upload failed.");
+            openGstinLookupModal(_activeLookupGstin);
+          } catch (err) {
+            if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
+            evUploadBtn.disabled = false;
+            evUploadBtn.textContent = "Upload Evidence";
+          }
+        });
+      }
+      body.querySelectorAll(".gstin-ev-del-btn").forEach((delBtn) => {
+        delBtn.addEventListener("click", async () => {
+          const sf = delBtn.dataset.sf || "";
+          if (!sf) return;
+          delBtn.disabled = true;
+          try {
+            const dr = await fetch(`/api/gstin/evidence/${encodeURIComponent(_activeLookupGstin)}/${encodeURIComponent(sf)}`, { method: "DELETE" });
+            if (!dr.ok) throw new Error("Failed to delete evidence.");
+            openGstinLookupModal(_activeLookupGstin);
+          } catch (err) {
+            delBtn.disabled = false;
+          }
+        });
+      });
 
       const toggleBtn = el("gstin-c-toggle-btn");
       const formEl = el("gstin-contact-form");

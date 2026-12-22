@@ -1296,6 +1296,7 @@
     ensureRemarkOption(targetRemark);
     el("mu-remarks").value = targetRemark;
     if (el("mu-custom-remark")) el("mu-custom-remark").value = "";
+    if (el("mu-error")) { el("mu-error").classList.add("hidden"); el("mu-error").textContent = ""; }
     el("mu-remarks1").value = row.remarks1 || "";
     if (el("mu-bill-file")) el("mu-bill-file").value = "";
     if (el("mu-bill-existing")) {
@@ -1367,6 +1368,14 @@
     const billInput = el("mu-bill-file");
     const hasBill = billInput && billInput.files && billInput.files.length > 0;
 
+    const saveBtn = el("mu-save");
+    const errEl = el("mu-error");
+    if (errEl) { errEl.classList.add("hidden"); errEl.textContent = ""; }
+    if (!hasFieldChanges && !hasBill) {
+      closeManualUpdateModal();
+      return;
+    }
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Saving..."; }
     try {
       let latestData = null;
       if (hasFieldChanges) {
@@ -1391,14 +1400,17 @@
         latestData = bData;
       }
 
-      if (!hasFieldChanges && !hasBill) {
-        throw new Error("No changes or bill file selected.");
-      }
-
       closeManualUpdateModal();
       if (latestData && latestData.rows) displayResults(latestData);
     } catch (err) {
-      showError(err.message);
+      if (errEl) {
+        errEl.textContent = err.message;
+        errEl.classList.remove("hidden");
+      } else {
+        showError(err.message);
+      }
+    } finally {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "Save Changes"; }
     }
   });
 

@@ -604,6 +604,20 @@ def fetch_tally_bank_ledger(
         raise
 
     vouchers = v_res.get("vouchers", [])
+    if vouchers:
+        vch_cities = fetch_tally_voucher_cities(
+            tally_url=tally_url,
+            company_name=company_name,
+            from_date=from_date,
+            to_date=to_date,
+        )
+        for v in vouchers:
+            if not (v.get("voucher_no") or "").strip():
+                p_low = (v.get("particulars") or "").strip().lower()
+                iso_ymd = _parse_voucher_iso_date(v.get("date") or "").replace("-", "")
+                vno = vch_cities.get(f"{iso_ymd}|{p_low}") or vch_cities.get(p_low) or ""
+                if vno:
+                    v["voucher_no"] = vno
     total_dr = round(sum(float(v.get("debit") or 0.0) for v in vouchers), 2)
     total_cr = round(sum(float(v.get("credit") or 0.0) for v in vouchers), 2)
     net_flow = round(total_dr - total_cr, 2)

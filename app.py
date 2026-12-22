@@ -1199,6 +1199,13 @@ def api_payment_master_tally_bank(
             to_date=to_date,
         )
         _ACTIVE_SESSION["payment_master"] = bank_data
+        try:
+            _pm_p = dict(bank_data)
+            _pm_p["saved_at"] = datetime.now(timezone.utc).isoformat()
+            SAVED_PM_FILE.parent.mkdir(parents=True, exist_ok=True)
+            SAVED_PM_FILE.write_text(json.dumps(_pm_p, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
         return JSONResponse(bank_data)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1250,6 +1257,13 @@ async def api_payment_master_upload(
         )
         _ACTIVE_SESSION["payment_master"] = bank_data
         save_bank_ledger_cache(bank_data.get("ledger_name") or ledger_name, bank_data)
+        try:
+            _pm_p = dict(bank_data)
+            _pm_p["saved_at"] = datetime.now(timezone.utc).isoformat()
+            SAVED_PM_FILE.parent.mkdir(parents=True, exist_ok=True)
+            SAVED_PM_FILE.write_text(json.dumps(_pm_p, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
         return JSONResponse(bank_data)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1309,6 +1323,13 @@ def api_cashflow_fetch(
             sx_sites=sx_sites,
         )
         _ACTIVE_SESSION["cashflow"] = cf_data
+        try:
+            _cf_p = dict(cf_data)
+            _cf_p["saved_at"] = datetime.now(timezone.utc).isoformat()
+            SAVED_CF_FILE.parent.mkdir(parents=True, exist_ok=True)
+            SAVED_CF_FILE.write_text(json.dumps(_cf_p, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
         return JSONResponse(cf_data)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

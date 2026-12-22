@@ -2801,8 +2801,22 @@
   if (el("vl-close")) el("vl-close").addEventListener("click", () => el("vendor-ledger-modal").classList.add("hidden"));
   if (el("vl-close-btn")) el("vl-close-btn").addEventListener("click", () => el("vendor-ledger-modal").classList.add("hidden"));
 
-  el("results-tbody").addEventListener("change", async (e) => {
-    const inp = e.target.closest(".inline-remarks1");
+  const showAutoSaveToast = (msg = "Auto-saved ✓") => {
+    let toast = document.getElementById("vms-autosave-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "vms-autosave-toast";
+      toast.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:99999;background:#065f46;color:#fff;padding:7px 14px;border-radius:999px;font-size:12px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,0.22);opacity:0;transition:opacity 0.2s ease;pointer-events:none;";
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.opacity = "1";
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => { toast.style.opacity = "0"; }, 1800);
+  };
+
+  const _autoSaveRemarksTimers = new WeakMap();
+  const saveInlineRemarks1 = async (inp) => {
     if (!inp || !state.result) return;
     const key = inp.dataset.key;
     const newVal = inp.value.trim();
@@ -2824,7 +2838,7 @@
           difference: row.difference,
           remarks: row.remarks || row.match_status || "Matched",
           remarks1: newVal,
-          updated_by: "Inline Remarks Edit",
+          updated_by: "Auto-Save",
           old_values: { remarks1: origVal },
         }),
       });
@@ -2835,10 +2849,25 @@
       if (data && data.rows) {
         state.result = data;
       }
+      showAutoSaveToast("Remarks auto-saved ✓");
     } catch (err) {
       inp.style.borderColor = "#dc2626";
       showError(err.message);
     }
+  };
+
+  el("results-tbody").addEventListener("change", (e) => {
+    const inp = e.target.closest(".inline-remarks1");
+    if (!inp) return;
+    clearTimeout(_autoSaveRemarksTimers.get(inp));
+    saveInlineRemarks1(inp);
+  });
+  el("results-tbody").addEventListener("input", (e) => {
+    const inp = e.target.closest(".inline-remarks1");
+    if (!inp) return;
+    inp.style.borderColor = "#f59e0b";
+    clearTimeout(_autoSaveRemarksTimers.get(inp));
+    _autoSaveRemarksTimers.set(inp, setTimeout(() => saveInlineRemarks1(inp), 900));
   });
 
   // Editable Table Headings in Comparison View

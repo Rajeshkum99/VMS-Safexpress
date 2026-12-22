@@ -30,8 +30,8 @@
 
       <form id="login-form" class="login-form">
         <div class="login-field">
-          <label for="login-username">Username</label>
-          <input type="text" id="login-username" placeholder="Enter username" value="admin" required autocomplete="username" />
+          <label for="login-username">User ID</label>
+          <input type="text" id="login-username" placeholder="Enter User ID" required autocomplete="username" />
         </div>
         <div class="login-field">
           <label for="login-password">Password</label>
@@ -44,7 +44,7 @@
       </form>
 
       <div class="login-hint">
-        Default login: <strong>admin</strong> / <strong>vms@2026</strong> (you can change your password after signing in).
+        Sign in with your VMS <strong>User ID</strong> &amp; <strong>Password</strong>. Click your user badge after login to update User ID or Password.
       </div>
     </div>
   </div>
@@ -1732,27 +1732,36 @@
     </div>
   </div>
 
-  <!-- Change Password Modal -->
+  <!-- User ID & Password Modal -->
   <div id="change-pw-modal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width:420px;">
+    <div class="modal-card" style="max-width:440px;">
       <div class="modal-head">
-        <h3>Change Password</h3>
+        <h3>User ID &amp; Password</h3>
         <button id="cpw-close" class="btn btn-secondary" type="button" style="padding:4px 10px;">✕</button>
       </div>
       <div class="modal-body">
         <div id="cpw-msg" class="error-banner hidden" style="margin-bottom:10px;"></div>
+        <div id="cpw-success" class="hidden" style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #86efac;color:#166534;font-size:12.5px;font-weight:600;"></div>
         <div class="login-field" style="margin-bottom:10px;">
-          <label for="cpw-old">Current Password</label>
-          <input type="password" id="cpw-old" placeholder="Enter current password" />
+          <label for="cpw-username">User ID</label>
+          <input type="text" id="cpw-username" placeholder="Enter User ID (min 2 chars)" autocomplete="username" />
+        </div>
+        <div class="login-field" style="margin-bottom:10px;">
+          <label for="cpw-old">Current Password <span style="color:#dc2626;">*</span></label>
+          <input type="password" id="cpw-old" placeholder="Enter current password" autocomplete="current-password" />
+        </div>
+        <div class="login-field" style="margin-bottom:10px;">
+          <label for="cpw-new">New Password (min 4 chars, optional if only changing User ID)</label>
+          <input type="password" id="cpw-new" placeholder="Enter new password" autocomplete="new-password" />
         </div>
         <div class="login-field">
-          <label for="cpw-new">New Password (min 4 chars)</label>
-          <input type="password" id="cpw-new" placeholder="Enter new password" />
+          <label for="cpw-confirm">Confirm New Password</label>
+          <input type="password" id="cpw-confirm" placeholder="Re-enter new password" autocomplete="new-password" />
         </div>
       </div>
       <div class="modal-foot">
         <button id="cpw-cancel" class="btn btn-secondary" type="button">Cancel</button>
-        <button id="cpw-save" class="btn btn-primary" type="button">Update Password</button>
+        <button id="cpw-save" class="btn btn-primary" type="button">Save Credentials</button>
       </div>
     </div>
   </div>

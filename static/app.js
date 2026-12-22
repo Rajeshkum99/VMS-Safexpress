@@ -4032,13 +4032,27 @@
   const showLoginScreen = () => {
     el("login-screen")?.classList.remove("hidden");
     el("erp-shell")?.classList.add("hidden");
+    try {
+      const lastUser = localStorage.getItem("vms_last_user");
+      if (lastUser && el("login-username") && !el("login-username").value) {
+        el("login-username").value = lastUser;
+      }
+    } catch (_) {}
   };
 
   const showAppShell = (user) => {
+    state.currentUser = user || null;
     el("login-screen")?.classList.add("hidden");
     el("erp-shell")?.classList.remove("hidden");
+    if (user && user.username) {
+      try { localStorage.setItem("vms_last_user", user.username); } catch (_) {}
+    }
     if (el("auth-user-pill") && user) {
-      el("auth-user-pill").textContent = user.display_name || user.username || "Admin";
+      const uname = user.username || "";
+      const dname = user.display_name || "";
+      el("auth-user-pill").textContent = dname && dname.toLowerCase() !== uname.toLowerCase()
+        ? `${dname} (${uname})`
+        : (uname || "Admin");
     }
   };
 
@@ -4100,8 +4114,11 @@
   if (el("auth-user-pill")) {
     el("auth-user-pill").addEventListener("click", () => {
       el("cpw-msg")?.classList.add("hidden");
+      el("cpw-success")?.classList.add("hidden");
+      if (el("cpw-username")) el("cpw-username").value = state.currentUser?.username || "";
       if (el("cpw-old")) el("cpw-old").value = "";
       if (el("cpw-new")) el("cpw-new").value = "";
+      if (el("cpw-confirm")) el("cpw-confirm").value = "";
       el("change-pw-modal")?.classList.remove("hidden");
     });
   }
@@ -4110,24 +4127,53 @@
   if (el("cpw-save")) {
     el("cpw-save").addEventListener("click", async () => {
       const msgEl = el("cpw-msg");
+      const okEl = el("cpw-success");
+      const btn = el("cpw-save");
       if (msgEl) msgEl.classList.add("hidden");
+      if (okEl) okEl.classList.add("hidden");
+
+      const newUsername = (el("cpw-username")?.value || "").trim();
+      const oldPassword = el("cpw-old")?.value || "";
+      const newPassword = el("cpw-new")?.value || "";
+      const confirmPassword = el("cpw-confirm")?.value || "";
+
+      if (!oldPassword) {
+        if (msgEl) { msgEl.textContent = "Please enter your current password."; msgEl.classList.remove("hidden"); }
+        return;
+      }
+      if (newPassword && newPassword !== confirmPassword) {
+        if (msgEl) { msgEl.textContent = "New Password and Confirm New Password do not match."; msgEl.classList.remove("hidden"); }
+        return;
+      }
+
+      if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
       try {
         const res = await fetch("/api/auth/change-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            old_password: el("cpw-old")?.value || "",
-            new_password: el("cpw-new")?.value || "",
+            new_username: newUsername,
+            old_password: oldPassword,
+            new_password: newPassword,
           }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Password update failed.");
-        el("change-pw-modal")?.classList.add("hidden");
+        if (!res.ok) throw new Error(data.detail || "Credentials update failed.");
+        if (data.user) showAppShell(data.user);
+        if (okEl) {
+          okEl.textContent = data.message || "User ID & Password updated successfully.";
+          okEl.classList.remove("hidden");
+        }
+        setTimeout(() => {
+          el("change-pw-modal")?.classList.add("hidden");
+        }, 800);
       } catch (err) {
         if (msgEl) {
           msgEl.textContent = err.message;
           msgEl.classList.remove("hidden");
         }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "Save Credentials"; }
       }
     });
   }

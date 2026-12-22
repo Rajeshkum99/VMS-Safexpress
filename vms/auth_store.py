@@ -67,17 +67,52 @@ class AuthStore:
             "role": user.get("role", "User"),
         }
 
+    def update_credentials(
+        self,
+        username: str,
+        old_password: str,
+        new_username: str = "",
+        new_password: str = "",
+    ) -> dict[str, Any] | None:
+        """Verify current password, then update User ID and/or password."""
+        cur_uname = (username or "").strip().lower()
+        if not self.verify_user(cur_uname, old_password):
+            return None
+
+        target_uname = (new_username or "").strip().lower() or cur_uname
+        if len(target_uname) < 2:
+            raise ValueError("User ID must be at least 2 characters.")
+        if ":" in target_uname or " " in target_uname:
+            raise ValueError("User ID cannot contain spaces or colons.")
+        if target_uname != cur_uname and target_uname in self.data.get("users", {}):
+            raise ValueError(f"User ID '{target_uname}' already exists.")
+
+        user_obj = dict(self.data["users"][cur_uname])
+        if new_password:
+            if len(new_password) < 4:
+                raise ValueError("New password must be at least 4 characters.")
+            salt_hex, pw_hash = _hash_password(new_password)
+            user_obj["salt"] = salt_hex
+            user_obj["password_hash"] = pw_hash
+        elif target_uname == cur_uname:
+            raise ValueError("Enter a new User ID or a new Password to update.")
+
+        user_obj["username"] = target_uname
+        if target_uname != cur_uname:
+            del self.data["users"][cur_uname]
+        self.data["users"][target_uname] = user_obj
+        self._save()
+        return {
+            "username": user_obj["username"],
+            "display_name": user_obj.get("display_name", user_obj["username"]),
+            "role": user_obj.get("role", "User"),
+        }
+
     def change_password(self, username: str, old_password: str, new_password: str) -> bool:
         if len(new_password or "") < 4:
             raise ValueError("New password must be at least 4 characters.")
-        if not self.verify_user(username, old_password):
-            return False
-        uname = username.strip().lower()
-        salt_hex, pw_hash = _hash_password(new_password)
-        self.data["users"][uname]["salt"] = salt_hex
-        self.data["users"][uname]["password_hash"] = pw_hash
-        self._save()
-        return True
+        res = self.update_credentials(username, old_password, new_password=new_password)
+        return res is not None
 
     def sign_token(self, username: str) -> str:
         secret = self.data["secret"].encode("utf-8")

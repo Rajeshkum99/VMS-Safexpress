@@ -71,7 +71,8 @@ class LoginPayload(BaseModel):
 
 class ChangePasswordPayload(BaseModel):
     old_password: str
-    new_password: str
+    new_password: str = ""
+    new_username: str = ""
 
 
 @app.get("/api/auth/me")
@@ -115,12 +116,26 @@ def api_auth_change_password(
     if not user:
         raise HTTPException(status_code=401, detail="Please sign in first.")
     try:
-        ok = auth_store.change_password(user["username"], payload.old_password, payload.new_password)
+        updated_user = auth_store.update_credentials(
+            user["username"],
+            payload.old_password,
+            new_username=payload.new_username,
+            new_password=payload.new_password,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if not ok:
+    if not updated_user:
         raise HTTPException(status_code=400, detail="Current password is incorrect.")
-    return JSONResponse({"ok": True, "message": "Password updated successfully."})
+    token = auth_store.sign_token(updated_user["username"])
+    resp = JSONResponse({"ok": True, "message": "User ID / Password updated successfully.", "user": updated_user})
+    resp.set_cookie(
+        key="vms_session",
+        value=token,
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 7,
+    )
+    return resp
 
 # Holds the active session's parsed sources so Approve/Reject/Manual Update/Refresh persist
 _ACTIVE_SESSION: dict[str, Any] = {

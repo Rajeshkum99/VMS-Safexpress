@@ -1890,7 +1890,7 @@ def api_download_sundry_creditors() -> Response:
     )
 
 
-@app.get("/api/reports/consolidated-presentation")
+@app.get("/api/consolidated-presentation/download")
 def api_download_consolidated_presentation() -> Response:
     """Download a modern boardroom-ready Consolidated Executive Presentation Excel workbook."""
     from vms.gst_mismatch import load_gst_followups, load_gst_mismatch_store

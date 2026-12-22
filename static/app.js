@@ -4525,17 +4525,26 @@
           })
           .join("")
       : `<tr><td colspan="19" class="center">No GST mismatch rows match the current filter.</td></tr>`;
-    renderGstVendorSummary(filtered);
+    renderGstVendorSummary();
   };
 
-  const renderGstVendorSummary = (rowsSource) => {
+  const renderGstVendorSummary = () => {
     const tbody = el("gst-summary-tbody");
     const meta = el("gst-summary-meta");
     if (!tbody) return;
-    const rows = rowsSource || getFilteredGstRows();
+    const yrFilter = el("gst-year-filter")?.value || "all";
+    const moFilter = el("gst-month-filter")?.value || "all";
+    const rows = (_gstData && _gstData.rows ? _gstData.rows : []).filter((r) => {
+      if (yrFilter !== "all" || moFilter !== "all") {
+        const ym = _extractGstYearMonth(r);
+        if (yrFilter !== "all" && ym.yr !== yrFilter) return false;
+        if (moFilter !== "all" && ym.mo !== moFilter) return false;
+      }
+      return true;
+    });
     if (!rows.length) {
       if (meta) meta.textContent = "0 supplier(s)";
-      tbody.innerHTML = `<tr><td colspan="12" class="center">Upload GST Mismatch sheet to view vendor-wise follow-up summary.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11" class="center">Upload GST Mismatch sheet to view vendor-wise follow-up summary.</td></tr>`;
       return;
     }
 

@@ -787,3 +787,82 @@ select.btn option {
   color: #0f172a;
   background: #ffffff;
 }
+
+/* Compact GST Mismatch KPI cards & Vendor-wise Summary table */
+.gst-kpi-compact {
+  gap: 8px;
+  margin-bottom: 10px !important;
+}
+.gst-kpi-compact .kpi-card {
+  padding: 7px 11px;
+  border-radius: 9px;
+}
+.gst-kpi-compact .kpi-label {
+  font-size: 9.5px;
+  margin-bottom: 2px;
+}
+.gst-kpi-compact .kpi-value {
+  font-size: 16px;
+  line-height: 1.2;
+}
+.gst-kpi-compact .kpi-sub {
+  font-size: 10px;
+  margin-top: 2px;
+}
+#gst-panel-summary {
+  padding: 12px 14px;
+}
+#gst-panel-summary .section-header {
+  margin-bottom: 6px;
+}
+#gst-panel-summary .section-header h2 {
+  font-size: 15px;
+  margin: 0;
+}
+#gst-panel-summary .toolbar {
+  margin-bottom: 6px !important;
+}
+#gst-panel-summary .table-wrap {
+  max-height: 62vh !important;
+}
+.gst-summary-table th,
+.gst-summary-table td {
+  padding: 5px 6px !important;
+  font-size: 11px !important;
+  line-height: 1.25 !important;
+  vertical-align: middle;
+}
+.gst-summary-table th {
+  font-size: 10.5px !important;
+  white-space: nowrap;
+}
+.gst-summary-table th:nth-child(1),
+.gst-summary-table td:nth-child(1) {
+  width: 44px;
+  min-width: 44px;
+}
+.gst-summary-table td:nth-child(2) {
+  min-width: 140px;
+  max-width: 190px;
+}
+.gst-summary-table td:nth-child(5) {
+  min-width: 150px;
+  max-width: 210px;
+  font-size: 10.5px !important;
+  word-break: break-word;
+}
+.gst-summary-table td:nth-child(11) {
+  min-width: 170px;
+  max-width: 250px;
+  white-space: normal;
+  word-break: break-word;
+}
+.gst-summary-table .badge {
+  font-size: 10px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.gst-summary-table .btn-sm {
+  padding: 3px 8px !important;
+  font-size: 10.5px !important;
+}

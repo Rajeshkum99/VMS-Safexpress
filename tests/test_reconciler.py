@@ -873,7 +873,7 @@ def test_fetch_tally_narrations_into_remarks1(monkeypatch, tmp_path) -> None:
         assert r_narr.status_code == 200
         body = r_narr.json()
         assert body["narrations_updated"] == 1
-        assert "[20260410] NEFT cleared Ref 8821" in body["rows"][0]["remarks1"]
+        assert body["rows"][0]["remarks1"] == "NEFT cleared Ref 8821"
     finally:
         app_mod.audit_store = orig_audit
 
@@ -1150,6 +1150,6 @@ def test_fetch_tally_narrations_into_remarks1(monkeypatch, tmp_path) -> None:
         assert r_narr.status_code == 200
         body = r_narr.json()
         assert body["narrations_updated"] == 1
-        assert "[20260410] NEFT cleared Ref 8821" in body["rows"][0]["remarks1"]
+        assert body["rows"][0]["remarks1"] == "NEFT cleared Ref 8821"
     finally:
         app_mod.audit_store = orig_audit

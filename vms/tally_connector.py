@@ -1138,12 +1138,10 @@ def fetch_tally_vendor_narrations(
                 narr = (vch.findtext("NARRATION") or "").strip()
                 if not narr:
                     continue
-                dt = (vch.findtext("DATE") or "").strip()
-                entry_str = f"[{dt}] {narr}" if dt else narr
                 for ent in vch.findall(".//ALLLEDGERENTRIES.LIST"):
                     lname = (ent.findtext("LEDGERNAME") or "").strip().lower()
                     if lname:
-                        narr_map[lname] = entry_str
+                        narr_map[lname] = narr
     except Exception:
         pass
 

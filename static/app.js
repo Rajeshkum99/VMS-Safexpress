@@ -4909,7 +4909,7 @@
           ${contactCards}
         </div>
         ${d.suppliers && d.suppliers.length ? `<div style="margin-bottom:10px;font-size:12.5px;"><strong>Supplier(s):</strong> ${escapeHtml(d.suppliers.join(", "))}</div>` : ""}
-        <div class="table-wrap" style="max-height:280px;overflow:auto;">
+        <div class="table-wrap" style="max-height:440px;overflow:auto;">
           <table>
             <thead>
               <tr>

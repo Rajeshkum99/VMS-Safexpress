@@ -1526,3 +1526,171 @@ def export_gstin_followup_excel(data: dict[str, Any]) -> bytes:
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+def export_cashflow_presentation_excel(cf_data: dict[str, Any], tab: str = "vendor-monthly") -> bytes:
+    """Export a single Cashflow popup view as a modern executive presentation Excel workbook with chart."""
+    from datetime import datetime
+    from openpyxl import load_workbook
+    from openpyxl.chart import BarChart, Reference
+
+    tab_map = {
+        "pagewise": ("Transactions", "Pagewise Transactions", "Cashflow_Transactions"),
+        "monthwise": ("Monthwise", "Monthwise Cashflow Summary", "Cashflow_Monthwise"),
+        "vendorwise": ("Vendorwise", "Vendorwise Cashflow Summary", "Cashflow_Vendorwise"),
+        "statewise": ("Statewise", "Statewise Cashflow Summary", "Cashflow_Statewise"),
+        "vendor-monthly": ("Vendorwise + Monthly", "Vendorwise + Monthly Pivot", "Cashflow_Vendorwise_Monthly_Pivot"),
+        "state-monthly": ("Statewise + Monthly", "Statewise + Monthly (State → City Pivot)", "Cashflow_Statewise_Monthly_Pivot"),
+    }
+    src_sheet_name, title_label, _ = tab_map.get(tab, tab_map["vendor-monthly"])
+
+    # Build base workbook and read rows from the target sheet
+    base_bytes = export_cashflow_excel(cf_data)
+    base_wb = load_workbook(io.BytesIO(base_bytes))
+    src_ws = base_wb[src_sheet_name] if src_sheet_name in base_wb.sheetnames else base_wb.active
+
+    all_rows = [list(r) for r in src_ws.iter_rows(values_only=True)]
+    headers = all_rows[0] if all_rows else []
+    data_rows = all_rows[1:] if len(all_rows) > 1 else []
+    col_count = max(1, len(headers))
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = src_sheet_name[:31]
+    ws.views.sheetView[0].showGridLines = True
+
+    teal_fill = PatternFill(start_color="0F766E", end_color="0F766E", fill_type="solid")
+    sub_fill = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    subtotal_fill = PatternFill(start_color="475569", end_color="475569", fill_type="solid")
+    total_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+
+    # Row 1: Executive Title Banner
+    last_col_letter = get_column_letter(col_count)
+    ws.merge_cells(f"A1:{last_col_letter}1")
+    ws["A1"] = f"CASHFLOW REPORT — {title_label.upper()}"
+    ws["A1"].fill = SX_TOP_FILL
+    ws["A1"].font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 30
+
+    # Row 2: Subtitle
+    from_dt = cf_data.get("from_date") or "All"
+    to_dt = cf_data.get("to_date") or "All"
+    today_str = datetime.now().strftime("%d-%b-%Y")
+    ws.merge_cells(f"A2:{last_col_letter}2")
+    ws["A2"] = f"Period: {from_dt} to {to_dt}   |   Records: {len(data_rows)}   |   Generated: {today_str}"
+    ws["A2"].fill = sub_fill
+    ws["A2"].font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 20
+
+    # Row 4: Table Headers
+    hdr_row = 4
+    for c_idx, h in enumerate(headers, start=1):
+        c = ws.cell(row=hdr_row, column=c_idx, value=h)
+        c.fill = teal_fill
+        c.font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = THIN_BORDER
+    ws.row_dimensions[hdr_row].height = 26
+
+    # Data rows
+    first_data_row = hdr_row + 1
+    for i, r_vals in enumerate(data_rows):
+        rr = first_data_row + i
+        first_txt = str(r_vals[0] or "")
+        is_subtotal = tab == "state-monthly" and first_txt.endswith(" Total") and first_txt != "Grand Total"
+        is_grand = tab == "state-monthly" and first_txt == "Grand Total"
+        for c_idx, val in enumerate(r_vals, start=1):
+            c = ws.cell(row=rr, column=c_idx, value=val)
+            c.border = TOTAL_BORDER if is_grand else THIN_BORDER
+            if is_grand:
+                c.fill = total_fill
+                c.font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+            elif is_subtotal:
+                c.fill = subtotal_fill
+                c.font = Font(name="Calibri", size=9.5, bold=True, color="FFFFFF")
+            else:
+                if i % 2 == 1:
+                    c.fill = zebra_fill
+                c.font = Font(name="Calibri", size=9.5, color="0F172A")
+
+            if isinstance(val, (int, float)) and c_idx >= (3 if tab in {"vendor-monthly", "state-monthly", "monthwise", "vendorwise", "statewise"} else 6):
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            elif c_idx == 1 and str(headers[0] or "").lower().startswith("sr"):
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            else:
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.row_dimensions[rr].height = 19
+
+    # Grand Total row with SUM formulas for non-state-monthly views
+    last_data_row = first_data_row + len(data_rows) - 1
+    if data_rows and tab != "state-monthly":
+        tot_row = last_data_row + 1
+        numeric_start = 3 if tab in {"monthwise", "vendorwise", "statewise", "vendor-monthly"} else 6
+        if numeric_start > 1:
+            ws.merge_cells(start_row=tot_row, start_column=1, end_row=tot_row, end_column=numeric_start - 1)
+        lbl = ws.cell(row=tot_row, column=1, value="GRAND TOTAL")
+        lbl.font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+        lbl.alignment = Alignment(horizontal="right", vertical="center")
+        for c_idx in range(numeric_start, col_count + 1):
+            col_l = get_column_letter(c_idx)
+            cell = ws.cell(row=tot_row, column=c_idx, value=f"=SUM({col_l}{first_data_row}:{col_l}{last_data_row})")
+            cell.font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+            cell.number_format = INDIAN_NUM_FMT
+            cell.alignment = Alignment(horizontal="right", vertical="center")
+        for c_idx in range(1, col_count + 1):
+            c = ws.cell(row=tot_row, column=c_idx)
+            c.fill = total_fill
+            c.border = TOTAL_BORDER
+        ws.row_dimensions[tot_row].height = 22
+        chart_anchor_row = tot_row + 2
+    else:
+        chart_anchor_row = last_data_row + 2
+
+    # Modern Bar Chart for Executive Presentation
+    if data_rows and tab in {"monthwise", "vendorwise", "statewise", "vendor-monthly"}:
+        chart = BarChart()
+        chart.type = "col"
+        chart.style = 10
+        chart.title = f"{title_label} (Top {min(12, len(data_rows))})"
+        chart.y_axis.title = "Amount (₹)"
+        chart.height = 10.5
+        chart.width = 24
+        chart.legend = None
+        chart_end_row = first_data_row + min(12, len(data_rows)) - 1
+        val_col = col_count if tab == "vendor-monthly" else (7 if tab in {"monthwise", "vendorwise", "statewise"} else col_count)
+        if tab == "monthwise":
+            val_col = 7  # Total Credit
+        elif tab in {"vendorwise", "statewise"}:
+            val_col = 7  # Total Credit
+        data_ref = Reference(ws, min_col=val_col, min_row=hdr_row, max_row=chart_end_row)
+        cats_ref = Reference(ws, min_col=2, min_row=first_data_row, max_row=chart_end_row)
+        chart.add_data(data_ref, titles_from_data=True)
+        chart.set_categories(cats_ref)
+        ws.add_chart(chart, f"A{chart_anchor_row}")
+
+    # Auto-fit column widths
+    for c_idx in range(1, col_count + 1):
+        h_text = str(headers[c_idx - 1] or "")
+        if c_idx == 1 and h_text.lower().startswith("sr"):
+            ws.column_dimensions[get_column_letter(c_idx)].width = 7
+        elif c_idx == 2 and tab in {"vendorwise", "vendor-monthly"}:
+            ws.column_dimensions[get_column_letter(c_idx)].width = 34
+        elif tab == "state-monthly" and c_idx in {1, 2}:
+            ws.column_dimensions[get_column_letter(c_idx)].width = 22
+        else:
+            ws.column_dimensions[get_column_letter(c_idx)].width = max(13, min(20, len(h_text) + 4))
+
+    ws.freeze_panes = f"C{first_data_row}" if col_count >= 3 else f"A{first_data_row}"
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

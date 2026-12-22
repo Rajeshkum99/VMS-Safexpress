@@ -20,6 +20,7 @@ from vms.auth_store import AuthStore
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_excel,
+    export_cashflow_presentation_excel,
     export_gstin_followup_excel,
     export_payment_master_excel,
     export_reconciliation_excel,
@@ -1326,6 +1327,29 @@ def api_cashflow_download() -> Response:
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="VMS_Cashflow_Report.xlsx"'},
+    )
+
+
+@app.get("/api/cashflow/download-view")
+def api_cashflow_download_view(tab: str = "vendor-monthly") -> Response:
+    """Download a single Cashflow popup view in modern executive presentation Excel format with chart."""
+    cf_data = _ACTIVE_SESSION.get("cashflow")
+    if not cf_data:
+        raise HTTPException(status_code=404, detail="No Cashflow Report fetched yet.")
+    xlsx_bytes = export_cashflow_presentation_excel(cf_data, tab=tab)
+    safe_names = {
+        "pagewise": "Cashflow_Transactions_Presentation.xlsx",
+        "monthwise": "Cashflow_Monthwise_Presentation.xlsx",
+        "vendorwise": "Cashflow_Vendorwise_Presentation.xlsx",
+        "statewise": "Cashflow_Statewise_Presentation.xlsx",
+        "vendor-monthly": "Cashflow_Vendorwise_Monthly_Pivot.xlsx",
+        "state-monthly": "Cashflow_Statewise_Monthly_Pivot.xlsx",
+    }
+    fname = safe_names.get(tab, "Cashflow_Presentation.xlsx")
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
 
 

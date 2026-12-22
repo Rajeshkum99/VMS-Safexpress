@@ -3700,7 +3700,9 @@
     }
   };
 
+  let _cfPopupTab = "vendor-monthly";
   const openCashflowPopup = (tabKey) => {
+    _cfPopupTab = tabKey || "vendor-monthly";
     const panel = el(`cf-panel-${tabKey}`);
     const modal = el("cf-popup-modal");
     const body = el("cf-popup-body");
@@ -3760,6 +3762,11 @@
       });
     }
   });
+  if (el("cf-popup-download")) {
+    el("cf-popup-download").addEventListener("click", () => {
+      window.open(`/api/cashflow/download-view?tab=${encodeURIComponent(_cfPopupTab)}`, "_blank", "noopener");
+    });
+  }
   if (el("cf-popup-print")) {
     el("cf-popup-print").addEventListener("click", () => window.print());
   }

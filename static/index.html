@@ -1789,8 +1789,12 @@
       </div>
       <div class="modal-body" id="gstin-modal-body" style="max-height:70vh;overflow-y:auto;"></div>
       <div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-        <button id="gstin-open-portal-btn" class="btn btn-success" type="button">Copy GSTIN &amp; Open Official GST Portal ↗</button>
-        <button id="gstin-modal-ok" class="btn btn-primary" type="button">Close</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button id="gstin-download-excel-btn" class="btn btn-primary" type="button">Download Excel (.xlsx)</button>
+          <button id="gstin-whatsapp-btn" class="btn btn-success" type="button" style="background:#16a34a;border-color:#15803d;">Share on WhatsApp ↗</button>
+          <button id="gstin-open-portal-btn" class="btn btn-secondary" type="button">Copy GSTIN &amp; Open Official GST Portal ↗</button>
+        </div>
+        <button id="gstin-modal-ok" class="btn btn-secondary" type="button">Close</button>
       </div>
     </div>
   </div>

@@ -1359,3 +1359,166 @@ def export_vendor_statements_excel(statements: list[dict[str, Any]]) -> bytes:
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+def export_gstin_followup_excel(data: dict[str, Any]) -> bytes:
+    """Generate a presentation-ready GSTIN mismatch / return filing follow-up workbook (.xlsx)."""
+    from datetime import datetime
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "GST Follow-Up Notice"
+    ws.views.sheetView[0].showGridLines = True
+
+    gstin = (data.get("gstin") or "").strip().upper()
+    suppliers = data.get("suppliers") or []
+    supplier_name = ", ".join(suppliers) if suppliers else "Supplier"
+    contacts = data.get("vendor_master_contacts") or []
+    primary = contacts[0] if contacts else {}
+    today_str = datetime.now().strftime("%d-%b-%Y")
+
+    teal_fill = PatternFill(start_color="065F46", end_color="065F46", fill_type="solid")
+    sub_fill = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    total_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    note_fill = PatternFill(start_color="FEF9C3", end_color="FEF9C3", fill_type="solid")
+    label_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+
+    # Row 1: Title Banner
+    ws.merge_cells("A1:G1")
+    ws["A1"] = "GST RETURN FILING & GSTR-2B MISMATCH FOLLOW-UP NOTICE"
+    ws["A1"].fill = SX_TOP_FILL
+    ws["A1"].font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
+    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 30
+
+    # Row 2: Subtitle
+    ws.merge_cells("A2:G2")
+    ws["A2"] = f"Supplier: {supplier_name}   |   GSTIN: {gstin or '—'}   |   Report Date: {today_str}"
+    ws["A2"].fill = sub_fill
+    ws["A2"].font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[2].height = 20
+
+    # Rows 4-8: Summary & Contact Details Block
+    meta_rows = [
+        ("GSTIN", gstin or "—", "Vendor No.", primary.get("vendor_number") or "—"),
+        ("Supplier Name", supplier_name, "Contact Person", primary.get("contact_person") or "—"),
+        ("PAN / Entity Type", f"{data.get('pan') or '—'} ({data.get('entity_type') or '—'})", "Contact No.", primary.get("contact_no") or "—"),
+        ("Registered State", f"{data.get('state_name') or '—'} ({data.get('state_code') or '—'})", "Email ID", primary.get("email_id") or "—"),
+        ("Return Status (GSTR-2B)", data.get("return_status") or "—", "Pending Invoices", f"{data.get('doc_count', 0)} doc(s)"),
+    ]
+    for idx, (l1, v1, l2, v2) in enumerate(meta_rows, start=4):
+        ws.merge_cells(start_row=idx, start_column=1, end_row=idx, end_column=2)
+        ws.merge_cells(start_row=idx, start_column=3, end_row=idx, end_column=4)
+        ws.merge_cells(start_row=idx, start_column=6, end_row=idx, end_column=7)
+        c_l1 = ws.cell(row=idx, column=1, value=l1)
+        c_v1 = ws.cell(row=idx, column=3, value=v1)
+        c_l2 = ws.cell(row=idx, column=5, value=l2)
+        c_v2 = ws.cell(row=idx, column=6, value=v2)
+        for lc in (c_l1, c_l2):
+            lc.fill = label_fill
+            lc.font = Font(name="Calibri", size=10, bold=True, color="334155")
+            lc.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        for vc in (c_v1, c_v2):
+            vc.font = Font(name="Calibri", size=10, bold=(idx == 8 and vc == c_v1), color="B91C1C" if (idx == 8 and vc == c_v1 and (data.get("not_filed_count", 0) > 0)) else "0F172A")
+            vc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+        for col_i in range(1, 8):
+            ws.cell(row=idx, column=col_i).border = THIN_BORDER
+        ws.row_dimensions[idx].height = 20
+
+    # Row 10: Invoice Table Header
+    hdr_row = 10
+    headers = ["Sr.", "Invoice No.", "Date", "GSTR-2B Category", "Error / Filing Note", "Taxable (₹)", "GST (₹)"]
+    for c_idx, h in enumerate(headers, start=1):
+        c = ws.cell(row=hdr_row, column=c_idx, value=h)
+        c.fill = teal_fill
+        c.font = HEADER_WHITE_FONT
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = THIN_BORDER
+    ws.row_dimensions[hdr_row].height = 26
+
+    docs = data.get("docs") or []
+    start_row = hdr_row + 1
+    for i, doc in enumerate(docs, start=1):
+        rr = hdr_row + i
+        fill = zebra_fill if i % 2 == 0 else None
+        vals = [
+            i,
+            doc.get("invoice_no") or "—",
+            doc.get("invoice_date") or "—",
+            doc.get("sub_category") or doc.get("category") or "—",
+            doc.get("error_message") or "—",
+            float(doc.get("taxable_value") or 0.0),
+            float(doc.get("gst_amt") or 0.0),
+        ]
+        for c_idx, val in enumerate(vals, start=1):
+            c = ws.cell(row=rr, column=c_idx, value=val)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if fill:
+                c.fill = fill
+            if c_idx == 1:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif c_idx in {2, 3}:
+                c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            elif c_idx in {4, 5}:
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            else:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+        ws.row_dimensions[rr].height = 22
+
+    # Total Row
+    tot_row = start_row + len(docs)
+    if not docs:
+        ws.merge_cells(start_row=tot_row, start_column=1, end_row=tot_row, end_column=7)
+        c = ws.cell(row=tot_row, column=1, value="No mismatch / pending invoices found for this GSTIN.")
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.font = Font(name="Calibri", size=10, italic=True, color="64748B")
+        for c_idx in range(1, 8):
+            ws.cell(row=tot_row, column=c_idx).border = THIN_BORDER
+    else:
+        ws.merge_cells(start_row=tot_row, start_column=1, end_row=tot_row, end_column=5)
+        lbl = ws.cell(row=tot_row, column=1, value=f"TOTAL ({len(docs)} Invoice(s))")
+        lbl.font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+        lbl.alignment = Alignment(horizontal="right", vertical="center")
+        c_tax = ws.cell(row=tot_row, column=6, value=f"=SUM(F{start_row}:F{tot_row - 1})")
+        c_gst = ws.cell(row=tot_row, column=7, value=f"=SUM(G{start_row}:G{tot_row - 1})")
+        for cc in (c_tax, c_gst):
+            cc.font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+            cc.number_format = INDIAN_NUM_FMT
+            cc.alignment = Alignment(horizontal="right", vertical="center")
+        for c_idx in range(1, 8):
+            cell = ws.cell(row=tot_row, column=c_idx)
+            cell.fill = total_fill
+            cell.border = TOTAL_BORDER
+        ws.row_dimensions[tot_row].height = 24
+
+    # Follow-up Action Note
+    note_row = tot_row + 2
+    ws.merge_cells(start_row=note_row, start_column=1, end_row=note_row, end_column=7)
+    nc = ws.cell(
+        row=note_row,
+        column=1,
+        value="Action Requested: Kindly file / rectify the above invoice(s) in your GSTR-1 return at the earliest so that the Input Tax Credit (ITC) reflects in our GSTR-2B, and share the filing confirmation.",
+    )
+    nc.fill = note_fill
+    nc.font = Font(name="Calibri", size=10, bold=False, color="713F12")
+    nc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+    for c_idx in range(1, 8):
+        ws.cell(row=note_row, column=c_idx).border = THIN_BORDER
+    ws.row_dimensions[note_row].height = 34
+
+    for i, w in enumerate([7, 20, 14, 30, 26, 17, 17], start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

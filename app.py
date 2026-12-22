@@ -20,6 +20,7 @@ from vms.auth_store import AuthStore
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_excel,
+    export_gstin_followup_excel,
     export_payment_master_excel,
     export_reconciliation_excel,
     export_safexpress_sfx_excel,
@@ -1529,9 +1530,8 @@ def api_download_gst_mismatch() -> Response:
     )
 
 
-@app.get("/api/gstin/lookup/{gstin}")
-def api_gstin_lookup(gstin: str) -> JSONResponse:
-    """Validate GSTIN, summarize GSTR-2B return-filing/mismatch status, and link to GST Portal."""
+def _build_gstin_lookup_data(gstin: str) -> dict[str, Any]:
+    """Build GSTIN validation, GSTR-2B mismatch summary, and Vendor Master contact data."""
     from vms.gst_mismatch import load_gst_mismatch_store, parse_gstin_info
 
     info = parse_gstin_info(gstin)
@@ -1592,35 +1592,59 @@ def api_gstin_lookup(gstin: str) -> JSONResponse:
         ),
         2,
     )
-    return JSONResponse(
-        {
-            **info,
-            "return_status": return_status,
-            "not_filed_count": not_filed_count,
-            "mismatch_count": mismatch_count,
-            "doc_count": len(matching_rows),
-            "suppliers": suppliers,
-            "vendor_master_contacts": vm_matches,
-            "total_taxable": total_taxable,
-            "total_gst": total_gst,
-            "cancelled_notes": cancelled_msgs[:3],
-            "docs": [
-                {
-                    "doc_type": r.get("doc_type") or "",
-                    "invoice_no": r.get("invoice_no") or "",
-                    "invoice_date": r.get("invoice_date") or "",
-                    "category": r.get("category") or "",
-                    "sub_category": r.get("sub_category") or "",
-                    "error_message": r.get("error_message") or "",
-                    "taxable_value": r.get("taxable_value") or 0.0,
-                    "gst_amt": round(
-                        float(r.get("igst_amt") or 0) + float(r.get("cgst_amt") or 0) + float(r.get("sgst_amt") or 0),
-                        2,
-                    ),
-                }
-                for r in matching_rows[:50]
-            ],
-        }
+    return {
+        **info,
+        "return_status": return_status,
+        "not_filed_count": not_filed_count,
+        "mismatch_count": mismatch_count,
+        "doc_count": len(matching_rows),
+        "suppliers": suppliers,
+        "vendor_master_contacts": vm_matches,
+        "total_taxable": total_taxable,
+        "total_gst": total_gst,
+        "cancelled_notes": cancelled_msgs[:3],
+        "docs": [
+            {
+                "doc_type": r.get("doc_type") or "",
+                "invoice_no": r.get("invoice_no") or "",
+                "invoice_date": r.get("invoice_date") or "",
+                "category": r.get("category") or "",
+                "sub_category": r.get("sub_category") or "",
+                "error_message": r.get("error_message") or "",
+                "taxable_value": r.get("taxable_value") or 0.0,
+                "gst_amt": round(
+                    float(r.get("igst_amt") or 0) + float(r.get("cgst_amt") or 0) + float(r.get("sgst_amt") or 0),
+                    2,
+                ),
+            }
+            for r in matching_rows
+        ],
+    }
+
+
+@app.get("/api/gstin/lookup/{gstin}")
+def api_gstin_lookup(gstin: str) -> JSONResponse:
+    """Validate GSTIN, summarize GSTR-2B return-filing/mismatch status, and link to GST Portal."""
+    data = _build_gstin_lookup_data(gstin)
+    data["docs"] = data["docs"][:50]
+    return JSONResponse(data)
+
+
+@app.get("/api/gstin/download/{gstin}")
+def api_gstin_download_excel(gstin: str) -> Response:
+    """Download a professional Excel follow-up notice for a specific supplier GSTIN."""
+    import re as _re
+
+    data = _build_gstin_lookup_data(gstin)
+    xlsx_bytes = export_gstin_followup_excel(data)
+    raw_sup = (data.get("suppliers") or ["Supplier"])[0]
+    safe_sup = _re.sub(r"[^A-Za-z0-9]+", "_", raw_sup).strip("_")[:35] or "Supplier"
+    safe_gstin = _re.sub(r"[^A-Za-z0-9]+", "", data.get("gstin") or "GSTIN")
+    fname = f"GST_Followup_{safe_sup}_{safe_gstin}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
 
 

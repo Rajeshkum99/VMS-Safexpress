@@ -4734,6 +4734,7 @@
       const res = await fetch(`/api/gstin/lookup/${encodeURIComponent(_activeLookupGstin)}`);
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || "GSTIN lookup failed.");
+      window._activeLookupData = d;
       const validBadge = d.valid_format && d.checksum_ok
         ? `<span class="badge badge-matched">Valid GSTIN (Checksum OK)</span>`
         : d.valid_format
@@ -4911,6 +4912,62 @@
     }
   }
 
+  if (el("gstin-download-excel-btn")) {
+    el("gstin-download-excel-btn").addEventListener("click", () => {
+      if (!_activeLookupGstin) return;
+      window.open(`/api/gstin/download/${encodeURIComponent(_activeLookupGstin)}`, "_blank", "noopener");
+    });
+  }
+  if (el("gstin-whatsapp-btn")) {
+    el("gstin-whatsapp-btn").addEventListener("click", async () => {
+      const d = window._activeLookupData || {};
+      const gstin = (_activeLookupGstin || d.gstin || "").trim();
+      if (!gstin) return;
+      const contacts = d.vendor_master_contacts || [];
+      const primary = contacts[0] || {};
+      const supplierName = (d.suppliers && d.suppliers[0]) || primary.vendor_name || "Sir/Madam";
+      const greetingName = primary.contact_person ? `${primary.contact_person} (${supplierName})` : supplierName;
+      const docs = d.docs || [];
+      const docLines = docs.slice(0, 15).map((x, idx) =>
+        `${idx + 1}. Inv: ${x.invoice_no || "-"} | Dt: ${x.invoice_date || "-"} | Taxable: Rs.${fmtAmount(x.taxable_value)} | GST: Rs.${fmtAmount(x.gst_amt)} (${x.sub_category || x.category || "Mismatch"})`
+      );
+      if (docs.length > 15) {
+        docLines.push(`...and ${docs.length - 15} more invoice(s).`);
+      }
+      const msgLines = [
+        `Dear ${greetingName},`,
+        "",
+        "Gentle reminder regarding pending GST Return Filing / GSTR-2B Mismatch:",
+        `GSTIN: ${gstin}`,
+        `Status: ${d.return_status || "Pending in GSTR-2B"}`,
+        `Pending Invoices: ${d.doc_count || docs.length}`,
+        `Total Taxable: Rs.${fmtAmount(d.total_taxable || 0)}`,
+        `Total GST: Rs.${fmtAmount(d.total_gst || 0)}`,
+        "",
+        ...(docLines.length ? ["Invoice Details:", ...docLines, ""] : []),
+        "Kindly file/rectify these invoices in your GSTR-1 return at the earliest so ITC reflects in our GSTR-2B, and confirm once done.",
+        "",
+        "Regards,",
+        "Accounts & Finance Team",
+      ];
+      const text = msgLines.join("\n");
+      if (navigator.clipboard) {
+        try { await navigator.clipboard.writeText(text); } catch (_) {}
+      }
+      // Normalize Indian phone number from Vendor Master if available
+      const rawPhone = String(primary.contact_no || "").replace(/\D+/g, "");
+      let waPhone = "";
+      if (rawPhone.length === 10) waPhone = `91${rawPhone}`;
+      else if (rawPhone.length === 12 && rawPhone.startsWith("91")) waPhone = rawPhone;
+      else if (rawPhone.length === 11 && rawPhone.startsWith("0")) waPhone = `91${rawPhone.slice(1)}`;
+      else if (rawPhone.length >= 10) waPhone = rawPhone.slice(-12);
+
+      const url = waPhone
+        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(url, "_blank", "noopener");
+    });
+  }
   if (el("gstin-open-portal-btn")) {
     el("gstin-open-portal-btn").addEventListener("click", async () => {
       if (_activeLookupGstin && navigator.clipboard) {

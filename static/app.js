@@ -4388,7 +4388,101 @@
       if (el("cpw-old")) el("cpw-old").value = "";
       if (el("cpw-new")) el("cpw-new").value = "";
       if (el("cpw-confirm")) el("cpw-confirm").value = "";
+      if (el("cpw-recovery-key")) el("cpw-recovery-key").textContent = state.currentUser?.recovery_key || "—";
       el("change-pw-modal")?.classList.remove("hidden");
+    });
+  }
+  if (el("cpw-copy-recovery")) {
+    el("cpw-copy-recovery").addEventListener("click", async () => {
+      const k = el("cpw-recovery-key")?.textContent?.trim() || "";
+      if (k && k !== "—" && navigator.clipboard) {
+        try { await navigator.clipboard.writeText(k); } catch (_) {}
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast("Recovery Key copied ✓");
+      }
+    });
+  }
+  if (el("cpw-regen-recovery")) {
+    el("cpw-regen-recovery").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/auth/regenerate-recovery-key", { method: "POST" });
+        const data = await res.json();
+        if (res.ok && data.recovery_key) {
+          if (state.currentUser) state.currentUser.recovery_key = data.recovery_key;
+          if (el("cpw-recovery-key")) el("cpw-recovery-key").textContent = data.recovery_key;
+          if (typeof showAutoSaveToast === "function") showAutoSaveToast("New Recovery Key generated ✓");
+        }
+      } catch (_) {}
+    });
+  }
+
+  // Forgot Password / Reset Password flow on Login Screen
+  if (el("login-forgot-btn")) {
+    el("login-forgot-btn").addEventListener("click", () => {
+      el("login-error")?.classList.add("hidden");
+      el("reset-msg")?.classList.add("hidden");
+      el("reset-success")?.classList.add("hidden");
+      if (el("reset-username")) el("reset-username").value = el("login-username")?.value || "";
+      if (el("reset-recovery-key")) el("reset-recovery-key").value = "";
+      if (el("reset-new-password")) el("reset-new-password").value = "";
+      if (el("reset-confirm-password")) el("reset-confirm-password").value = "";
+      el("login-form")?.classList.add("hidden");
+      el("login-reset-panel")?.classList.remove("hidden");
+    });
+  }
+  if (el("reset-back-btn")) {
+    el("reset-back-btn").addEventListener("click", () => {
+      el("login-reset-panel")?.classList.add("hidden");
+      el("login-form")?.classList.remove("hidden");
+    });
+  }
+  if (el("reset-submit-btn")) {
+    el("reset-submit-btn").addEventListener("click", async () => {
+      const msgEl = el("reset-msg");
+      const okEl = el("reset-success");
+      const btn = el("reset-submit-btn");
+      if (msgEl) msgEl.classList.add("hidden");
+      if (okEl) okEl.classList.add("hidden");
+      const username = (el("reset-username")?.value || "").trim();
+      const recoveryKey = (el("reset-recovery-key")?.value || "").trim().toUpperCase();
+      const newPassword = el("reset-new-password")?.value || "";
+      const confirmPassword = el("reset-confirm-password")?.value || "";
+      if (!recoveryKey) {
+        if (msgEl) { msgEl.textContent = "Please enter your Recovery Key."; msgEl.classList.remove("hidden"); }
+        return;
+      }
+      if (newPassword.length < 4) {
+        if (msgEl) { msgEl.textContent = "New password must be at least 4 characters."; msgEl.classList.remove("hidden"); }
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        if (msgEl) { msgEl.textContent = "New Password and Confirm New Password do not match."; msgEl.classList.remove("hidden"); }
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Resetting...";
+      try {
+        const res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, recovery_key: recoveryKey, new_password: newPassword }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Password reset failed.");
+        if (okEl) {
+          okEl.textContent = data.message || "Password reset successfully! Please sign in.";
+          okEl.classList.remove("hidden");
+        }
+        if (el("login-username") && data.username) el("login-username").value = data.username;
+        setTimeout(() => {
+          el("login-reset-panel")?.classList.add("hidden");
+          el("login-form")?.classList.remove("hidden");
+        }, 1200);
+      } catch (err) {
+        if (msgEl) { msgEl.textContent = err.message; msgEl.classList.remove("hidden"); }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Reset Password";
+      }
     });
   }
   if (el("cpw-close")) el("cpw-close").addEventListener("click", () => el("change-pw-modal")?.classList.add("hidden"));

@@ -78,12 +78,18 @@ class ChangePasswordPayload(BaseModel):
     new_username: str = ""
 
 
+class ResetPasswordPayload(BaseModel):
+    username: str = ""
+    recovery_key: str
+    new_password: str
+
+
 @app.get("/api/auth/me")
 def api_auth_me(vms_session: str | None = Cookie(default=None)) -> JSONResponse:
     user = auth_store.verify_token(vms_session)
     if not user:
         return JSONResponse({"authenticated": False})
-    return JSONResponse({"authenticated": True, **user})
+    return JSONResponse({"authenticated": True, **user, "recovery_key": auth_store.get_recovery_key()})
 
 
 @app.post("/api/auth/login")
@@ -92,7 +98,7 @@ def api_auth_login(payload: LoginPayload) -> JSONResponse:
     if not user:
         raise HTTPException(status_code=401, detail="Invalid username or password.")
     token = auth_store.sign_token(user["username"])
-    resp = JSONResponse({"authenticated": True, **user})
+    resp = JSONResponse({"authenticated": True, **user, "recovery_key": auth_store.get_recovery_key()})
     resp.set_cookie(
         key="vms_session",
         value=token,
@@ -130,7 +136,7 @@ def api_auth_change_password(
     if not updated_user:
         raise HTTPException(status_code=400, detail="Current password is incorrect.")
     token = auth_store.sign_token(updated_user["username"])
-    resp = JSONResponse({"ok": True, "message": "User ID / Password updated successfully.", "user": updated_user})
+    resp = JSONResponse({"ok": True, "message": "User ID / Password updated successfully.", "user": updated_user, "recovery_key": auth_store.get_recovery_key()})
     resp.set_cookie(
         key="vms_session",
         value=token,
@@ -139,6 +145,32 @@ def api_auth_change_password(
         max_age=60 * 60 * 24 * 7,
     )
     return resp
+
+
+@app.post("/api/auth/reset-password")
+def api_auth_reset_password(payload: ResetPasswordPayload) -> JSONResponse:
+    """Reset forgotten password using the local VMS Recovery Key."""
+    try:
+        user = auth_store.reset_password_with_recovery(
+            username=payload.username,
+            recovery_key=payload.recovery_key,
+            new_password=payload.new_password,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse({
+        "ok": True,
+        "message": f"Password reset successfully for User ID '{user['username']}'. Please sign in with your new password.",
+        "username": user["username"],
+    })
+
+
+@app.post("/api/auth/regenerate-recovery-key")
+def api_auth_regen_recovery(vms_session: str | None = Cookie(default=None)) -> JSONResponse:
+    user = auth_store.verify_token(vms_session)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in first.")
+    return JSONResponse({"ok": True, "recovery_key": auth_store.regenerate_recovery_key()})
 
 # Holds the active session's parsed sources so Approve/Reject/Manual Update/Refresh persist
 _ACTIVE_SESSION: dict[str, Any] = {

@@ -30,12 +30,16 @@ class AuthStore:
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 if isinstance(raw, dict) and "users" in raw and "secret" in raw:
+                    if not raw.get("recovery_key"):
+                        raw["recovery_key"] = self._generate_recovery_key()
+                        self._save(raw)
                     return raw
             except Exception:
                 pass
         salt_hex, pw_hash = _hash_password("vms@2026")
         initial = {
             "secret": secrets.token_hex(32),
+            "recovery_key": self._generate_recovery_key(),
             "users": {
                 "admin": {
                     "username": "admin",
@@ -106,6 +110,52 @@ class AuthStore:
             "username": user_obj["username"],
             "display_name": user_obj.get("display_name", user_obj["username"]),
             "role": user_obj.get("role", "User"),
+        }
+
+    @staticmethod
+    def _generate_recovery_key() -> str:
+        part1 = secrets.token_hex(2).upper()
+        part2 = secrets.token_hex(2).upper()
+        return f"VMS-{part1}-{part2}"
+
+    def get_recovery_key(self) -> str:
+        if not self.data.get("recovery_key"):
+            self.data["recovery_key"] = self._generate_recovery_key()
+            self._save()
+        return str(self.data["recovery_key"])
+
+    def regenerate_recovery_key(self) -> str:
+        self.data["recovery_key"] = self._generate_recovery_key()
+        self._save()
+        return str(self.data["recovery_key"])
+
+    def reset_password_with_recovery(self, username: str, recovery_key: str, new_password: str) -> dict[str, Any]:
+        """Reset a user's password using the local VMS Recovery Key."""
+        expected_key = self.get_recovery_key().strip().upper()
+        provided_key = (recovery_key or "").strip().upper()
+        if not provided_key or not hmac.compare_digest(provided_key, expected_key):
+            raise ValueError("Invalid Recovery Key.")
+        if len(new_password or "") < 4:
+            raise ValueError("New password must be at least 4 characters.")
+
+        uname = (username or "").strip().lower()
+        users = self.data.get("users", {})
+        if uname not in users:
+            # Convenience: if only 1 user exists and username left blank, target it
+            if not uname and len(users) == 1:
+                uname = next(iter(users.keys()))
+            else:
+                raise ValueError(f"User ID '{username}' not found.")
+
+        salt_hex, pw_hash = _hash_password(new_password)
+        users[uname]["salt"] = salt_hex
+        users[uname]["password_hash"] = pw_hash
+        self._save()
+        u = users[uname]
+        return {
+            "username": u["username"],
+            "display_name": u.get("display_name", u["username"]),
+            "role": u.get("role", "User"),
         }
 
     def change_password(self, username: str, old_password: str, new_password: str) -> bool:

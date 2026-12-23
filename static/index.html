@@ -41,7 +41,37 @@
           </div>
         </div>
         <button type="submit" id="login-submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Sign In to VMS</button>
+        <div style="text-align:right;margin-top:8px;">
+          <button type="button" id="login-forgot-btn" style="background:none;border:none;color:#1d4ed8;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:underline;padding:0;">Forgot Password?</button>
+        </div>
       </form>
+
+      <div id="login-reset-panel" class="hidden" style="margin-top:8px;padding-top:12px;border-top:1px solid #e2e8f0;">
+        <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:8px;">Reset Forgotten Password</div>
+        <div id="reset-msg" class="error-banner hidden" style="margin-bottom:8px;"></div>
+        <div id="reset-success" class="hidden" style="margin-bottom:8px;padding:8px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #86efac;color:#166534;font-size:12px;font-weight:600;"></div>
+        <div class="login-field" style="margin-bottom:8px;">
+          <label for="reset-username">User ID</label>
+          <input type="text" id="reset-username" placeholder="Enter your User ID" autocomplete="username" />
+        </div>
+        <div class="login-field" style="margin-bottom:8px;">
+          <label for="reset-recovery-key">Recovery Key</label>
+          <input type="text" id="reset-recovery-key" placeholder="e.g. VMS-XXXX-XXXX" style="text-transform:uppercase;" />
+          <div class="hint" style="margin-top:3px;">Check <code>D:\Backup\VMS\data\users.json</code> (field <code>recovery_key</code>) on this PC.</div>
+        </div>
+        <div class="login-field" style="margin-bottom:8px;">
+          <label for="reset-new-password">New Password (min 4 chars)</label>
+          <input type="password" id="reset-new-password" placeholder="Enter new password" autocomplete="new-password" />
+        </div>
+        <div class="login-field" style="margin-bottom:10px;">
+          <label for="reset-confirm-password">Confirm New Password</label>
+          <input type="password" id="reset-confirm-password" placeholder="Re-enter new password" autocomplete="new-password" />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="reset-submit-btn" class="btn btn-success" style="flex:1;">Reset Password</button>
+          <button type="button" id="reset-back-btn" class="btn btn-secondary">Back</button>
+        </div>
+      </div>
 
       <div class="login-hint">
         Sign in with your VMS <strong>User ID</strong> &amp; <strong>Password</strong>. Click your user badge after login to update User ID or Password.
@@ -1831,6 +1861,14 @@
         <div class="login-field">
           <label for="cpw-confirm">Confirm New Password</label>
           <input type="password" id="cpw-confirm" placeholder="Re-enter new password" autocomplete="new-password" />
+        </div>
+        <div style="margin-top:12px;padding:9px 10px;background:#f8fafc;border:1px dashed #94a3b8;border-radius:8px;">
+          <div style="font-size:11px;font-weight:700;color:#334155;margin-bottom:4px;">PASSWORD RECOVERY KEY (Save this for Forgot Password)</div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <code id="cpw-recovery-key" style="flex:1;padding:4px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:5px;font-size:12.5px;font-weight:700;color:#1e3a8a;">—</code>
+            <button type="button" id="cpw-copy-recovery" class="btn btn-secondary btn-sm" style="padding:4px 8px;font-size:11px;">Copy</button>
+            <button type="button" id="cpw-regen-recovery" class="btn btn-secondary btn-sm" style="padding:4px 8px;font-size:11px;">New Key</button>
+          </div>
         </div>
       </div>
       <div class="modal-foot">

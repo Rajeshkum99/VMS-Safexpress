@@ -164,6 +164,65 @@ class AuthStore:
         res = self.update_credentials(username, old_password, new_password=new_password)
         return res is not None
 
+    def list_users(self) -> list[dict[str, Any]]:
+        """Return safe list of all users (no password hashes or salts)."""
+        out: list[dict[str, Any]] = []
+        for u in self.data.get("users", {}).values():
+            if not isinstance(u, dict):
+                continue
+            out.append({
+                "username": u.get("username", ""),
+                "display_name": u.get("display_name", u.get("username", "")),
+                "role": u.get("role", "User"),
+            })
+        out.sort(key=lambda x: (0 if x["role"] == "Administrator" else 1, x["username"].lower()))
+        return out
+
+    def add_user(
+        self,
+        username: str,
+        password: str,
+        display_name: str = "",
+        role: str = "User",
+    ) -> dict[str, Any]:
+        """Create a new local VMS user account."""
+        uname = (username or "").strip().lower()
+        if len(uname) < 2:
+            raise ValueError("User ID must be at least 2 characters.")
+        if ":" in uname or " " in uname:
+            raise ValueError("User ID cannot contain spaces or colons.")
+        if uname in self.data.get("users", {}):
+            raise ValueError(f"User ID '{uname}' already exists.")
+        if len(password or "") < 4:
+            raise ValueError("Password must be at least 4 characters.")
+
+        clean_role = "Administrator" if (role or "").strip().lower().startswith("admin") else "User"
+        clean_display = (display_name or "").strip() or uname
+        salt_hex, pw_hash = _hash_password(password)
+        self.data.setdefault("users", {})[uname] = {
+            "username": uname,
+            "display_name": clean_display,
+            "role": clean_role,
+            "salt": salt_hex,
+            "password_hash": pw_hash,
+        }
+        self._save()
+        return {"username": uname, "display_name": clean_display, "role": clean_role}
+
+    def remove_user(self, username: str, acting_username: str = "") -> bool:
+        """Delete a user account (prevents removing the active user or the last user)."""
+        uname = (username or "").strip().lower()
+        users = self.data.get("users", {})
+        if uname not in users:
+            return False
+        if acting_username and uname == acting_username.strip().lower():
+            raise ValueError("You cannot remove your own currently logged-in account.")
+        if len(users) <= 1:
+            raise ValueError("Cannot remove the last remaining user.")
+        del users[uname]
+        self._save()
+        return True
+
     def sign_token(self, username: str) -> str:
         secret = self.data["secret"].encode("utf-8")
         nonce = secrets.token_hex(8)

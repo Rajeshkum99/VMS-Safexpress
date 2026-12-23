@@ -4380,16 +4380,91 @@
     });
   }
 
+  const renderAuthUsers = (users) => {
+    const tbody = el("cpw-users-tbody");
+    if (!tbody) return;
+    const me = (state.currentUser?.username || "").toLowerCase();
+    tbody.innerHTML = (users || []).map((u) => {
+      const isMe = (u.username || "").toLowerCase() === me;
+      return `<tr>
+        <td style="padding:4px 7px;border-top:1px solid #e2e8f0;font-weight:600;">${escapeHtml(u.username)}</td>
+        <td style="padding:4px 7px;border-top:1px solid #e2e8f0;">${escapeHtml(u.display_name || "—")}</td>
+        <td style="padding:4px 7px;border-top:1px solid #e2e8f0;">${escapeHtml(u.role || "User")}</td>
+        <td style="padding:4px 7px;border-top:1px solid #e2e8f0;text-align:center;">
+          ${isMe ? `<span class="hint" style="font-size:10.5px;">Current</span>` : `<button type="button" class="btn btn-danger btn-sm cpw-del-user-btn" data-uid="${escapeHtml(u.username)}" style="padding:2px 8px;font-size:10.5px;">Remove</button>`}
+        </td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="4" style="padding:6px;text-align:center;">No users found.</td></tr>`;
+  };
+  const loadAuthUsers = async () => {
+    try {
+      const res = await fetch("/api/auth/users");
+      const data = await res.json();
+      if (res.ok && data.users) renderAuthUsers(data.users);
+    } catch (_) {}
+  };
+  if (el("cpw-add-user-btn")) {
+    el("cpw-add-user-btn").addEventListener("click", async () => {
+      const msgEl = el("cpw-users-msg");
+      const uid = (el("cpw-new-uid")?.value || "").trim();
+      const dname = (el("cpw-new-dname")?.value || "").trim();
+      const upass = el("cpw-new-upass")?.value || "";
+      const urole = el("cpw-new-urole")?.value || "User";
+      if (!uid || upass.length < 4) {
+        if (msgEl) { msgEl.textContent = "Enter User ID and Password (min 4 chars)."; msgEl.style.color = "#dc2626"; }
+        return;
+      }
+      try {
+        const res = await fetch("/api/auth/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: uid, display_name: dname, password: upass, role: urole }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to add user.");
+        if (el("cpw-new-uid")) el("cpw-new-uid").value = "";
+        if (el("cpw-new-dname")) el("cpw-new-dname").value = "";
+        if (el("cpw-new-upass")) el("cpw-new-upass").value = "";
+        renderAuthUsers(data.users || []);
+        if (msgEl) { msgEl.textContent = `User '${data.user.username}' added!`; msgEl.style.color = "#065f46"; }
+      } catch (err) {
+        if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
+      }
+    });
+  }
+  if (el("cpw-users-tbody")) {
+    el("cpw-users-tbody").addEventListener("click", async (ev) => {
+      const delBtn = ev.target.closest(".cpw-del-user-btn");
+      if (!delBtn) return;
+      const uid = delBtn.dataset.uid || "";
+      const msgEl = el("cpw-users-msg");
+      if (!uid) return;
+      delBtn.disabled = true;
+      try {
+        const res = await fetch(`/api/auth/users/${encodeURIComponent(uid)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to remove user.");
+        renderAuthUsers(data.users || []);
+        if (msgEl) { msgEl.textContent = `User '${uid}' removed.`; msgEl.style.color = "#065f46"; }
+      } catch (err) {
+        if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
+        delBtn.disabled = false;
+      }
+    });
+  }
+
   if (el("auth-user-pill")) {
     el("auth-user-pill").addEventListener("click", () => {
       el("cpw-msg")?.classList.add("hidden");
       el("cpw-success")?.classList.add("hidden");
+      if (el("cpw-users-msg")) el("cpw-users-msg").textContent = "";
       if (el("cpw-username")) el("cpw-username").value = state.currentUser?.username || "";
       if (el("cpw-old")) el("cpw-old").value = "";
       if (el("cpw-new")) el("cpw-new").value = "";
       if (el("cpw-confirm")) el("cpw-confirm").value = "";
       if (el("cpw-recovery-key")) el("cpw-recovery-key").textContent = state.currentUser?.recovery_key || "—";
       el("change-pw-modal")?.classList.remove("hidden");
+      loadAuthUsers();
     });
   }
   if (el("cpw-copy-recovery")) {

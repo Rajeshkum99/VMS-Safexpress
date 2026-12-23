@@ -1838,7 +1838,7 @@
 
   <!-- User ID & Password Modal -->
   <div id="change-pw-modal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width:440px;">
+    <div class="modal-card" style="max-width:560px;width:95%;">
       <div class="modal-head">
         <h3>User ID &amp; Password</h3>
         <button id="cpw-close" class="btn btn-secondary" type="button" style="padding:4px 10px;">✕</button>
@@ -1868,6 +1868,33 @@
             <code id="cpw-recovery-key" style="flex:1;padding:4px 8px;background:#fff;border:1px solid #cbd5e1;border-radius:5px;font-size:12.5px;font-weight:700;color:#1e3a8a;">—</code>
             <button type="button" id="cpw-copy-recovery" class="btn btn-secondary btn-sm" style="padding:4px 8px;font-size:11px;">Copy</button>
             <button type="button" id="cpw-regen-recovery" class="btn btn-secondary btn-sm" style="padding:4px 8px;font-size:11px;">New Key</button>
+          </div>
+        </div>
+        <div style="margin-top:12px;padding:10px;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;">
+          <div style="font-size:11.5px;font-weight:700;color:#065f46;margin-bottom:6px;">MANAGE USERS (ADD / REMOVE)</div>
+          <div id="cpw-users-msg" class="hint" style="margin-bottom:6px;font-weight:600;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;margin-bottom:8px;">
+            <input type="text" id="cpw-new-uid" placeholder="User ID *" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;" />
+            <input type="text" id="cpw-new-dname" placeholder="Display Name" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;" />
+            <input type="password" id="cpw-new-upass" placeholder="Password *" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;" />
+            <select id="cpw-new-urole" style="padding:5px 6px;border:1px solid #cbd5e1;border-radius:5px;font-size:11.5px;">
+              <option value="User">User</option>
+              <option value="Administrator">Admin</option>
+            </select>
+          </div>
+          <button type="button" id="cpw-add-user-btn" class="btn btn-success btn-sm" style="padding:4px 12px;font-size:11.5px;margin-bottom:8px;">+ Add User</button>
+          <div style="max-height:150px;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:6px;">
+            <table style="width:100%;border-collapse:collapse;font-size:11.5px;">
+              <thead>
+                <tr style="background:#f1f5f9;">
+                  <th style="padding:4px 7px;text-align:left;">User ID</th>
+                  <th style="padding:4px 7px;text-align:left;">Name</th>
+                  <th style="padding:4px 7px;text-align:left;">Role</th>
+                  <th style="padding:4px 7px;text-align:center;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="cpw-users-tbody"></tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -1929,6 +1956,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=84"></script>
+  <script src="/static/app.js?v=85"></script>
 </body>
 </html>

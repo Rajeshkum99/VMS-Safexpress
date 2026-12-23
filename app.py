@@ -172,6 +172,58 @@ def api_auth_regen_recovery(vms_session: str | None = Cookie(default=None)) -> J
         raise HTTPException(status_code=401, detail="Please sign in first.")
     return JSONResponse({"ok": True, "recovery_key": auth_store.regenerate_recovery_key()})
 
+
+class AddUserPayload(BaseModel):
+    username: str
+    password: str
+    display_name: str = ""
+    role: str = "User"
+
+
+@app.get("/api/auth/users")
+def api_auth_list_users(vms_session: str | None = Cookie(default=None)) -> JSONResponse:
+    user = auth_store.verify_token(vms_session)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in first.")
+    return JSONResponse({"ok": True, "users": auth_store.list_users()})
+
+
+@app.post("/api/auth/users")
+def api_auth_add_user(
+    payload: AddUserPayload,
+    vms_session: str | None = Cookie(default=None),
+) -> JSONResponse:
+    user = auth_store.verify_token(vms_session)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in first.")
+    try:
+        created = auth_store.add_user(
+            username=payload.username,
+            password=payload.password,
+            display_name=payload.display_name,
+            role=payload.role,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse({"ok": True, "user": created, "users": auth_store.list_users()})
+
+
+@app.delete("/api/auth/users/{username}")
+def api_auth_remove_user(
+    username: str,
+    vms_session: str | None = Cookie(default=None),
+) -> JSONResponse:
+    user = auth_store.verify_token(vms_session)
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in first.")
+    try:
+        ok = auth_store.remove_user(username, acting_username=user["username"])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not ok:
+        raise HTTPException(status_code=404, detail="User not found.")
+    return JSONResponse({"ok": True, "users": auth_store.list_users()})
+
 # Holds the active session's parsed sources so Approve/Reject/Manual Update/Refresh persist
 _ACTIVE_SESSION: dict[str, Any] = {
     "safexpress": None,

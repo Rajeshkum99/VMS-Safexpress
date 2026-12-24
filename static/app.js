@@ -5340,6 +5340,19 @@
               : ""}
           </div>
         </div>
+        <div id="gstin-sfx-mail-box" class="hidden" style="margin-top:10px;background:#eef2ff;border:1px solid #a5b4fc;border-radius:8px;padding:10px 12px;">
+          <div style="font-size:12px;font-weight:700;color:#312e81;margin-bottom:6px;">Send GST Return Evidence Mail to SafeXpress (Attaches uploaded evidence in Outlook)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <input type="email" id="gstin-sfx-to" placeholder="SafeXpress Email ID (To)..." style="flex:1;min-width:210px;padding:5px 8px;border:1px solid #818cf8;border-radius:6px;font-size:12px;" />
+            <input type="email" id="gstin-sfx-cc" placeholder="CC Email (optional)" style="flex:1;min-width:170px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#1e293b;cursor:pointer;">
+              <input type="checkbox" id="gstin-sfx-resolve" checked />
+              <span>Mark Resolved / Cleared</span>
+            </label>
+            <button type="button" id="gstin-sfx-send-btn" class="btn btn-primary btn-sm" style="background:#4f46e5;border-color:#4338ca;padding:5px 12px;font-size:12px;">Open Mail Draft with Evidence</button>
+          </div>
+          <div id="gstin-sfx-mail-msg" class="hint" style="margin-top:5px;font-size:11.5px;font-weight:600;"></div>
+        </div>
         <div class="hint" style="margin-top:8px;">Tip: Click <strong>Copy GSTIN &amp; Open Official GST Portal</strong> below to verify live Filing Table (GSTR-1 / GSTR-3B) directly on <code>services.gst.gov.in</code>.</div>
       `;
 
@@ -5375,6 +5388,68 @@
             if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
             evUploadBtn.disabled = false;
             evUploadBtn.textContent = "Upload Evidence";
+          }
+        });
+      }
+      const sfxSendBtn = el("gstin-sfx-send-btn");
+      if (el("gstin-sfx-to")) {
+        try { el("gstin-sfx-to").value = localStorage.getItem("vms_sfx_mail_to") || ""; } catch (_) {}
+      }
+      if (el("gstin-sfx-cc")) {
+        try { el("gstin-sfx-cc").value = localStorage.getItem("vms_sfx_mail_cc") || ""; } catch (_) {}
+      }
+      if (sfxSendBtn) {
+        sfxSendBtn.addEventListener("click", async () => {
+          const toEmail = (el("gstin-sfx-to")?.value || "").trim();
+          const ccEmail = (el("gstin-sfx-cc")?.value || "").trim();
+          const markResolved = !!el("gstin-sfx-resolve")?.checked;
+          const msgEl = el("gstin-sfx-mail-msg");
+          try {
+            if (toEmail) localStorage.setItem("vms_sfx_mail_to", toEmail);
+            if (ccEmail) localStorage.setItem("vms_sfx_mail_cc", ccEmail);
+          } catch (_) {}
+          sfxSendBtn.disabled = true;
+          sfxSendBtn.textContent = "Opening Draft...";
+          if (msgEl) { msgEl.textContent = "Creating email draft with attached evidence..."; msgEl.style.color = "#312e81"; }
+          try {
+            const mr = await fetch("/api/gstin/draft-safexpress-email", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                gstin: _activeLookupGstin,
+                to_email: toEmail,
+                cc_email: ccEmail,
+                mark_resolved: markResolved,
+              }),
+            });
+            const out = await mr.json();
+            if (!mr.ok) throw new Error(out.detail || "Failed to prepare SafeXpress email.");
+            if (out.followups) {
+              _gstFollowups = out.followups;
+              if (typeof renderGstVendorSummary === "function") renderGstVendorSummary();
+            }
+            if (navigator.clipboard && out.body) {
+              try { await navigator.clipboard.writeText(out.body); } catch (_) {}
+            }
+            if (out.mode === "outlook") {
+              if (msgEl) {
+                msgEl.textContent = `Outlook draft opened with ${out.attached_count || 0} evidence file(s) attached! Review & click Send in Outlook.`;
+                msgEl.style.color = "#065f46";
+              }
+              if (typeof showAutoSaveToast === "function") showAutoSaveToast("Outlook draft ready with evidence ✓");
+            } else {
+              const mailtoUrl = `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(out.subject || "")}&body=${encodeURIComponent(out.body || "")}`;
+              window.open(mailtoUrl, "_blank", "noopener");
+              if (msgEl) {
+                msgEl.textContent = "Opened email client (please attach the downloaded evidence file manually). Mail body also copied to clipboard.";
+                msgEl.style.color = "#92400e";
+              }
+            }
+          } catch (err) {
+            if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
+          } finally {
+            sfxSendBtn.disabled = false;
+            sfxSendBtn.textContent = "Open Mail Draft with Evidence";
           }
         });
       }
@@ -5520,6 +5595,18 @@
         ? `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`
         : `https://wa.me/?text=${encodeURIComponent(text)}`;
       window.open(url, "_blank", "noopener");
+    });
+  }
+  if (el("gstin-email-sfx-btn")) {
+    el("gstin-email-sfx-btn").addEventListener("click", () => {
+      const box = el("gstin-sfx-mail-box");
+      if (box) {
+        box.classList.toggle("hidden");
+        if (!box.classList.contains("hidden")) {
+          box.scrollIntoView({ behavior: "smooth", block: "center" });
+          el("gstin-sfx-to")?.focus();
+        }
+      }
     });
   }
   if (el("gstin-open-portal-btn")) {

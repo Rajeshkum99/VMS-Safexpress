@@ -1931,6 +1931,132 @@ def api_delete_gst_evidence(gstin: str, stored_filename: str) -> JSONResponse:
     return JSONResponse({"ok": True, "evidence": evidence})
 
 
+class SafeXpressEmailRequest(BaseModel):
+    gstin: str
+    to_email: str = ""
+    cc_email: str = ""
+    mark_resolved: bool = True
+
+
+@app.post("/api/gstin/draft-safexpress-email")
+def api_draft_safexpress_email(req: SafeXpressEmailRequest) -> JSONResponse:
+    """Draft an Outlook email to SafeXpress with GST return evidence attached, requesting removal from GST Mismatch."""
+    from vms.gst_mismatch import save_gst_followup
+
+    data = _build_gstin_lookup_data(req.gstin)
+    g = (data.get("gstin") or req.gstin or "").strip().upper()
+    suppliers = data.get("suppliers") or []
+    supplier_name = suppliers[0] if suppliers else "Vendor"
+    contacts = data.get("vendor_master_contacts") or []
+    primary = contacts[0] if contacts else {}
+    v_no = primary.get("vendor_number") or "—"
+    docs = data.get("docs") or []
+    evidence = data.get("evidence") or []
+
+    subject = f"Request to Clear GST Mismatch — {supplier_name} ({g}) | GST Return Evidence Attached"
+
+    doc_lines = []
+    for idx, d in enumerate(docs, start=1):
+        doc_lines.append(
+            f"  {idx}. Invoice No: {d.get('invoice_no') or '—'} | Date: {d.get('invoice_date') or '—'} | "
+            f"Category: {d.get('sub_category') or d.get('category') or '—'} | "
+            f"Taxable: Rs. {float(d.get('taxable_value') or 0):,.2f} | GST: Rs. {float(d.get('gst_amt') or 0):,.2f}"
+        )
+
+    ev_names = [str(ev.get("filename") or ev.get("stored_filename") or "Evidence") for ev in evidence]
+    ev_block = (
+        "Attached Evidence File(s):\n" + "\n".join(f"  - {n}" for n in ev_names)
+        if ev_names
+        else "Attached Evidence: Please find the GST return filing evidence attached for your reference."
+    )
+
+    body_lines = [
+        "Dear SafeXpress Team,",
+        "",
+        "We have received the GST Return filing evidence from the vendor below and are attaching the same for your reference:",
+        "",
+        f"  Vendor Name    : {supplier_name}",
+        f"  Vendor Number  : {v_no}",
+        f"  GSTIN          : {g}",
+        f"  Registered St. : {data.get('state_name') or '—'} ({data.get('state_code') or '—'})",
+        f"  Return Status  : {data.get('return_status') or '—'}",
+        f"  Total Taxable  : Rs. {float(data.get('total_taxable') or 0):,.2f}",
+        f"  Total GST      : Rs. {float(data.get('total_gst') or 0):,.2f}",
+        "",
+        "Invoice Details:",
+        *(doc_lines or ["  - See attached evidence"]),
+        "",
+        ev_block,
+        "",
+        "Kindly remove this vendor from the GST Mismatch report and clear this account at the earliest.",
+        "",
+        "Regards,",
+        "Accounts & Finance Team",
+    ]
+    body_text = "\n".join(body_lines)
+
+    # Optionally mark vendor follow-up as Resolved / Corrected
+    followups = None
+    if req.mark_resolved:
+        skey = f"{supplier_name.strip().lower()}|{g}"
+        ev_label = ", ".join(ev_names) if ev_names else "GST Return evidence"
+        followups = save_gst_followup(
+            GST_FOLLOWUPS_FILE,
+            supplier_key=skey,
+            supplier_name=supplier_name,
+            gstin=g,
+            status="Resolved / Corrected",
+            remarks=f"Mailed SafeXpress with evidence ({ev_label}) to remove from GST Mismatch & clear account.",
+        )
+
+    attached_files: list[str] = []
+    mode = "mailto"
+    outlook_error = ""
+    try:
+        import pythoncom
+        import win32com.client
+
+        pythoncom.CoInitialize()
+        try:
+            outlook = win32com.client.Dispatch("Outlook.Application")
+            mail = outlook.CreateItem(0)  # olMailItem
+            if req.to_email.strip():
+                mail.To = req.to_email.strip()
+            if req.cc_email.strip():
+                mail.CC = req.cc_email.strip()
+            mail.Subject = subject
+            mail.Body = body_text
+            for ev in evidence:
+                sf = Path(str(ev.get("stored_filename") or "")).name
+                if sf:
+                    fpath = (GST_EVIDENCE_DIR / sf).resolve()
+                    if fpath.exists():
+                        mail.Attachments.Add(str(fpath))
+                        attached_files.append(str(ev.get("filename") or sf))
+            mail.Display(False)
+            mode = "outlook"
+        finally:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
+    except Exception as exc:
+        outlook_error = str(exc)
+
+    return JSONResponse({
+        "ok": True,
+        "mode": mode,
+        "to_email": req.to_email.strip(),
+        "cc_email": req.cc_email.strip(),
+        "subject": subject,
+        "body": body_text,
+        "attached_count": len(attached_files),
+        "attached_files": attached_files,
+        "outlook_error": outlook_error,
+        "followups": followups,
+    })
+
+
 class VendorGroupRequest(BaseModel):
     sx_name: str
     group_name: str = ""

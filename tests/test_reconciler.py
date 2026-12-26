@@ -785,9 +785,13 @@ def test_vendor_statements_multi_format_and_list(tmp_path) -> None:
     from fastapi.testclient import TestClient
     import app as app_mod
 
+    from vms.audit_store import AuditStore
+
     orig_st = app_mod.STATEMENTS_DIR
+    orig_audit = app_mod.audit_store
     app_mod.STATEMENTS_DIR = tmp_path / "statements"
     app_mod.STATEMENTS_DIR.mkdir(parents=True, exist_ok=True)
+    app_mod.audit_store = AuditStore(path=tmp_path / "st_audit.json")
     try:
         client = TestClient(app_mod.app)
         csv_bytes = (
@@ -818,6 +822,7 @@ def test_vendor_statements_multi_format_and_list(tmp_path) -> None:
         assert "PDF Statement Vendor" in names
     finally:
         app_mod.STATEMENTS_DIR = orig_st
+        app_mod.audit_store = orig_audit
 
 
 def test_fetch_tally_narrations_into_remarks1(monkeypatch, tmp_path) -> None:
@@ -1062,9 +1067,13 @@ def test_vendor_statements_multi_format_and_list(tmp_path) -> None:
     from fastapi.testclient import TestClient
     import app as app_mod
 
+    from vms.audit_store import AuditStore
+
     orig_st = app_mod.STATEMENTS_DIR
+    orig_audit = app_mod.audit_store
     app_mod.STATEMENTS_DIR = tmp_path / "statements"
     app_mod.STATEMENTS_DIR.mkdir(parents=True, exist_ok=True)
+    app_mod.audit_store = AuditStore(path=tmp_path / "st_audit.json")
     try:
         client = TestClient(app_mod.app)
         csv_bytes = (
@@ -1095,6 +1104,7 @@ def test_vendor_statements_multi_format_and_list(tmp_path) -> None:
         assert "PDF Statement Vendor" in names
     finally:
         app_mod.STATEMENTS_DIR = orig_st
+        app_mod.audit_store = orig_audit
 
 
 def test_fetch_tally_narrations_into_remarks1(monkeypatch, tmp_path) -> None:

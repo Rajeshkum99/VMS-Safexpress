@@ -966,7 +966,7 @@ def api_session() -> JSONResponse:
         if not _ACTIVE_SESSION.get("_explicitly_cleared"):
             latest_reports = report_store.list_reports()
             if latest_reports:
-                snap = report_store.load_report(latest_reports[0]["report_id"])
+                snap = report_store.get_report(latest_reports[0]["report_id"])
                 if isinstance(snap, dict) and snap.get("rows"):
                     snap["has_session"] = True
                     snap["audit"] = audit_store.get_state()

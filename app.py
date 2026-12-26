@@ -251,8 +251,11 @@ def _save_reconciled_cache(payload: dict[str, Any]) -> None:
     _ACTIVE_SESSION["reconciled_payload"] = cached
     _ACTIVE_SESSION["reconciled_audit_sig"] = sig
     try:
+        import os
+
         SESSION_RESULT_FILE.parent.mkdir(parents=True, exist_ok=True)
-        SESSION_RESULT_FILE.write_text(
+        tmp_f = SESSION_RESULT_FILE.with_suffix(".json.tmp")
+        tmp_f.write_text(
             json.dumps(
                 {
                     "uploaded_at": _ACTIVE_SESSION.get("uploaded_at"),
@@ -262,6 +265,7 @@ def _save_reconciled_cache(payload: dict[str, Any]) -> None:
             ),
             encoding="utf-8",
         )
+        os.replace(tmp_f, SESSION_RESULT_FILE)
     except Exception:
         pass
 
@@ -340,6 +344,8 @@ def _persist_session() -> None:
     am = _ACTIVE_SESSION.get("assetmax")
     if sx is None or am is None:
         return
+    import os
+
     SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "safexpress": _serialize_parsed_source(sx),
@@ -347,7 +353,10 @@ def _persist_session() -> None:
         "vendor_master_map": _ACTIVE_SESSION.get("vendor_master_map"),
         "uploaded_at": _ACTIVE_SESSION.get("uploaded_at"),
     }
-    SESSION_FILE.write_text(json.dumps(data), encoding="utf-8")
+    tmp_s = SESSION_FILE.with_suffix(".json.tmp")
+    tmp_s.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp_s, SESSION_FILE)
+    _ACTIVE_SESSION["_explicitly_cleared"] = False
 
 
 def _restore_session_if_needed() -> None:
@@ -954,6 +963,14 @@ def api_session() -> JSONResponse:
     sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
     am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
     if sx_parsed is None or am_parsed is None:
+        if not _ACTIVE_SESSION.get("_explicitly_cleared"):
+            latest_reports = report_store.list_reports()
+            if latest_reports:
+                snap = report_store.load_report(latest_reports[0]["report_id"])
+                if isinstance(snap, dict) and snap.get("rows"):
+                    snap["has_session"] = True
+                    snap["audit"] = audit_store.get_state()
+                    return JSONResponse(snap)
         return JSONResponse({"has_session": False, "audit": audit_store.get_state()})
 
     cached = _load_reconciled_cache()
@@ -986,6 +1003,7 @@ def api_clear_session() -> JSONResponse:
     _ACTIVE_SESSION["uploaded_at"] = None
     _ACTIVE_SESSION["reconciled_payload"] = None
     _ACTIVE_SESSION["reconciled_audit_sig"] = None
+    _ACTIVE_SESSION["_explicitly_cleared"] = True
     if SESSION_FILE.exists():
         SESSION_FILE.unlink()
     if SESSION_RESULT_FILE.exists():

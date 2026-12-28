@@ -1698,24 +1698,35 @@ def api_save_extracted_contacts(req: SaveExtractedContactsRequest) -> JSONRespon
 
 GST_MISMATCH_FILE = DATA_DIR / "gst_mismatch.json"
 GST_FOLLOWUPS_FILE = DATA_DIR / "gst_followups.json"
+GST_MISMATCH_HIST_DIR = DATA_DIR / "gst_mismatch_history"
 
 
 @app.get("/api/gst-mismatch")
 def api_get_gst_mismatch() -> JSONResponse:
-    """Return the last uploaded Oracle GST Mismatch report and vendor follow-ups."""
-    from vms.gst_mismatch import load_gst_followups, load_gst_mismatch_store
+    """Return the last uploaded Oracle GST Mismatch report, follow-ups, and saved date-wise snapshots."""
+    from vms.gst_mismatch import list_gst_snapshots, load_gst_followups, load_gst_mismatch_store
 
     data = load_gst_mismatch_store(GST_MISMATCH_FILE)
     followups = load_gst_followups(GST_FOLLOWUPS_FILE)
+    snapshots = list_gst_snapshots(GST_MISMATCH_HIST_DIR, GST_MISMATCH_FILE, GST_FOLLOWUPS_FILE)
     if not data:
-        return JSONResponse({"has_data": False, "rows": [], "followups": followups})
-    return JSONResponse({"has_data": True, **data, "followups": followups})
+        return JSONResponse({"has_data": False, "rows": [], "followups": followups, "snapshots": snapshots})
+    return JSONResponse({"has_data": True, **data, "followups": followups, "snapshots": snapshots})
 
 
 @app.post("/api/gst-mismatch/upload")
-async def api_upload_gst_mismatch(file: UploadFile = File(...)) -> JSONResponse:
-    """Upload and parse an Oracle GST Mismatch Excel/CSV sheet."""
-    from vms.gst_mismatch import load_gst_followups, parse_oracle_gst_mismatch, save_gst_mismatch_store
+async def api_upload_gst_mismatch(
+    file: UploadFile = File(...),
+    report_date: str = Form(""),
+) -> JSONResponse:
+    """Upload and parse an Oracle GST Mismatch Excel/CSV sheet and archive it as a dated snapshot."""
+    from vms.gst_mismatch import (
+        list_gst_snapshots,
+        load_gst_followups,
+        parse_oracle_gst_mismatch,
+        save_gst_mismatch_store,
+        save_gst_snapshot,
+    )
 
     try:
         content = await file.read()
@@ -1723,11 +1734,57 @@ async def api_upload_gst_mismatch(file: UploadFile = File(...)) -> JSONResponse:
         parsed = parse_oracle_gst_mismatch(content, fname)
         save_gst_mismatch_store(GST_MISMATCH_FILE, parsed)
         followups = load_gst_followups(GST_FOLLOWUPS_FILE)
-        return JSONResponse({"has_data": True, **parsed, "followups": followups})
+        snap_meta = save_gst_snapshot(GST_MISMATCH_HIST_DIR, parsed, followups=followups, report_date=report_date)
+        snapshots = list_gst_snapshots(GST_MISMATCH_HIST_DIR)
+        return JSONResponse({"has_data": True, **parsed, "followups": followups, "snapshot_meta": snap_meta, "snapshots": snapshots})
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"GST Mismatch upload failed: {exc}") from exc
+
+
+@app.get("/api/gst-mismatch/snapshots")
+def api_list_gst_snapshots() -> JSONResponse:
+    from vms.gst_mismatch import list_gst_snapshots
+
+    return JSONResponse({"snapshots": list_gst_snapshots(GST_MISMATCH_HIST_DIR, GST_MISMATCH_FILE, GST_FOLLOWUPS_FILE)})
+
+
+@app.get("/api/gst-mismatch/snapshots/{snapshot_id}")
+def api_get_gst_snapshot(snapshot_id: str) -> JSONResponse:
+    from vms.gst_mismatch import list_gst_snapshots, load_gst_followups, load_gst_snapshot
+
+    snap = load_gst_snapshot(GST_MISMATCH_HIST_DIR, snapshot_id)
+    if not snap:
+        raise HTTPException(status_code=404, detail="GST Mismatch snapshot not found.")
+    live_followups = load_gst_followups(GST_FOLLOWUPS_FILE)
+    snapshots = list_gst_snapshots(GST_MISMATCH_HIST_DIR)
+    # Merge follow-up snapshot as fallback, preferring live latest follow-ups
+    merged_fu = dict(snap.get("followups_snapshot") or {})
+    merged_fu.update(live_followups)
+    return JSONResponse({"has_data": True, **snap, "followups": merged_fu, "snapshots": snapshots})
+
+
+@app.post("/api/gst-mismatch/snapshots/save")
+def api_save_current_gst_snapshot(report_date: str = "") -> JSONResponse:
+    from vms.gst_mismatch import list_gst_snapshots, load_gst_followups, load_gst_mismatch_store, save_gst_snapshot
+
+    cur = load_gst_mismatch_store(GST_MISMATCH_FILE)
+    if not cur or not cur.get("rows"):
+        raise HTTPException(status_code=400, detail="No GST Mismatch sheet uploaded yet.")
+    followups = load_gst_followups(GST_FOLLOWUPS_FILE)
+    meta = save_gst_snapshot(GST_MISMATCH_HIST_DIR, cur, followups=followups, report_date=report_date)
+    return JSONResponse({"ok": True, "snapshot": meta, "snapshots": list_gst_snapshots(GST_MISMATCH_HIST_DIR)})
+
+
+@app.delete("/api/gst-mismatch/snapshots/{snapshot_id}")
+def api_delete_gst_snapshot(snapshot_id: str) -> JSONResponse:
+    from vms.gst_mismatch import delete_gst_snapshot, list_gst_snapshots
+
+    ok = delete_gst_snapshot(GST_MISMATCH_HIST_DIR, snapshot_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Snapshot not found.")
+    return JSONResponse({"ok": True, "snapshots": list_gst_snapshots(GST_MISMATCH_HIST_DIR)})
 
 
 class GstFollowupRequest(BaseModel):

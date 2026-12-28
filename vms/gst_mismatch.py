@@ -400,6 +400,15 @@ def load_gst_followups(path: Path) -> dict[str, Any]:
         return {}
 
 
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    import os
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def save_gst_followup(
     path: Path,
     supplier_key: str,
@@ -409,22 +418,37 @@ def save_gst_followup(
     remarks: str,
 ) -> dict[str, Any]:
     store = load_gst_followups(path)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    today_ymd = datetime.now().strftime("%Y-%m-%d")
+    prev = store.get(supplier_key) if isinstance(store.get(supplier_key), dict) else {}
+    history = list(prev.get("history") or [])
+    clean_status = status.strip() or "Pending Follow-up"
+    clean_remarks = remarks.strip()
+    history.insert(
+        0,
+        {
+            "date": today_ymd,
+            "status": clean_status,
+            "remarks": clean_remarks,
+            "updated_at": now_iso,
+        },
+    )
     store[supplier_key] = {
         "supplier_key": supplier_key,
         "supplier_name": supplier_name.strip(),
         "gstin": gstin.strip().upper(),
-        "status": status.strip() or "Pending Follow-up",
-        "remarks": remarks.strip(),
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "status": clean_status,
+        "remarks": clean_remarks,
+        "updated_at": now_iso,
+        "updated_date": today_ymd,
+        "history": history[:50],
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(store, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_json(path, store)
     return store
 
 
 def save_gst_mismatch_store(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_json(path, data)
 
 
 def load_gst_mismatch_store(path: Path) -> dict[str, Any] | None:
@@ -435,6 +459,112 @@ def load_gst_mismatch_store(path: Path) -> dict[str, Any] | None:
         return data if isinstance(data, dict) else None
     except Exception:
         return None
+
+
+def _gst_hist_index_path(hist_dir: Path) -> Path:
+    return hist_dir / "index.json"
+
+
+def _load_gst_hist_index(hist_dir: Path) -> list[dict[str, Any]]:
+    idx_path = _gst_hist_index_path(hist_dir)
+    if not idx_path.exists():
+        return []
+    try:
+        raw = json.loads(idx_path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, list) else []
+    except Exception:
+        return []
+
+
+def save_gst_snapshot(
+    hist_dir: Path,
+    data: dict[str, Any],
+    followups: dict[str, Any] | None = None,
+    report_date: str = "",
+) -> dict[str, Any]:
+    """Archive a GST Mismatch sheet + follow-ups as a dated monthly snapshot."""
+    import uuid
+
+    clean_date = (report_date or "").strip()
+    if len(clean_date) != 10:
+        ts_raw = str(data.get("uploaded_at") or "")
+        clean_date = ts_raw[:10] if len(ts_raw) >= 10 else datetime.now().strftime("%Y-%m-%d")
+    report_month = clean_date[:7]
+    snap_id = f"{clean_date}_{uuid.uuid4().hex[:8]}"
+    rows = data.get("rows") or []
+    total_tax = round(sum(_to_float(r.get("taxable_value")) for r in rows), 2)
+    total_gst = round(
+        sum(_to_float(r.get("igst_amt")) + _to_float(r.get("cgst_amt")) + _to_float(r.get("sgst_amt")) for r in rows),
+        2,
+    )
+    total_inv = round(sum(_to_float(r.get("invoice_value")) for r in rows), 2)
+    saved_at = datetime.now(timezone.utc).isoformat()
+    meta = {
+        "snapshot_id": snap_id,
+        "report_date": clean_date,
+        "report_month": report_month,
+        "filename": data.get("filename") or f"GST_Mismatch_{clean_date}.xlsx",
+        "record_count": len(rows),
+        "total_taxable": total_tax,
+        "total_gst": total_gst,
+        "total_inv": total_inv,
+        "saved_at": saved_at,
+    }
+    snap_payload = {
+        **data,
+        "snapshot_meta": meta,
+        "followups_snapshot": followups or {},
+    }
+    hist_dir.mkdir(parents=True, exist_ok=True)
+    _atomic_write_json(hist_dir / f"{snap_id}.json", snap_payload)
+    items = _load_gst_hist_index(hist_dir)
+    items.insert(0, meta)
+    items.sort(key=lambda x: (x.get("report_date", ""), x.get("saved_at", "")), reverse=True)
+    _atomic_write_json(_gst_hist_index_path(hist_dir), items)
+    return meta
+
+
+def list_gst_snapshots(
+    hist_dir: Path,
+    current_store_path: Path | None = None,
+    followups_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    items = _load_gst_hist_index(hist_dir)
+    if not items and current_store_path and current_store_path.exists():
+        cur = load_gst_mismatch_store(current_store_path)
+        if cur and cur.get("rows"):
+            fus = load_gst_followups(followups_path) if followups_path else {}
+            save_gst_snapshot(hist_dir, cur, followups=fus)
+            items = _load_gst_hist_index(hist_dir)
+    return items
+
+
+def load_gst_snapshot(hist_dir: Path, snapshot_id: str) -> dict[str, Any] | None:
+    safe = Path(snapshot_id).name
+    fpath = hist_dir / f"{safe}.json"
+    if not fpath.exists():
+        return None
+    try:
+        raw = json.loads(fpath.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else None
+    except Exception:
+        return None
+
+
+def delete_gst_snapshot(hist_dir: Path, snapshot_id: str) -> bool:
+    safe = Path(snapshot_id).name
+    items = _load_gst_hist_index(hist_dir)
+    new_items = [x for x in items if x.get("snapshot_id") != safe]
+    if len(new_items) == len(items):
+        return False
+    _atomic_write_json(_gst_hist_index_path(hist_dir), new_items)
+    fpath = hist_dir / f"{safe}.json"
+    if fpath.exists():
+        try:
+            fpath.unlink()
+        except Exception:
+            pass
+    return True
 
 
 _GST_STATE_CODES = {

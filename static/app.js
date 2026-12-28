@@ -5010,13 +5010,30 @@
       : `<tr><td colspan="11" class="center">No suppliers match the current follow-up filter.</td></tr>`;
   };
 
+  const renderGstSnapshots = (snapshots, activeId = "") => {
+    const sel = el("gst-snapshot-select");
+    if (!sel) return;
+    const list = Array.isArray(snapshots) ? snapshots : [];
+    sel.innerHTML = `<option value="">Latest Active Sheet</option>` + list.map((s) => {
+      const label = `${s.report_date} | ${s.filename} (${s.record_count} rows | GST ₹${fmtAmount(s.total_gst || 0)})`;
+      return `<option value="${escapeHtml(s.snapshot_id)}" ${s.snapshot_id === activeId ? "selected" : ""}>${escapeHtml(label)}</option>`;
+    }).join("");
+  };
+
   const applyGstPayload = (data) => {
     _gstData = data;
     _gstFollowups = data.followups || _gstFollowups || {};
     _gstPage = 1;
+    if (el("gst-upload-date") && !el("gst-upload-date").value) {
+      el("gst-upload-date").value = new Date().toISOString().slice(0, 10);
+    }
+    if (data.snapshots) {
+      renderGstSnapshots(data.snapshots, data.snapshot_meta?.snapshot_id || "");
+    }
     if (el("gst-file-meta") && data.filename) {
       const ts = data.uploaded_at ? new Date(data.uploaded_at).toLocaleString() : "";
-      el("gst-file-meta").textContent = `Loaded: ${data.filename} (${data.record_count || 0} rows${ts ? ` | ${ts}` : ""})`;
+      const snapDate = data.snapshot_meta?.report_date ? `Snapshot: ${data.snapshot_meta.report_date} | ` : "";
+      el("gst-file-meta").textContent = `${snapDate}Loaded: ${data.filename} (${data.record_count || 0} rows${ts ? ` | ${ts}` : ""})`;
     }
     if (el("gst-download-btn")) el("gst-download-btn").classList.remove("hidden");
 
@@ -5082,6 +5099,7 @@
       try {
         const fd = new FormData();
         fd.append("file", fInp.files[0]);
+        if (el("gst-upload-date")?.value) fd.append("report_date", el("gst-upload-date").value);
         const res = await fetch("/api/gst-mismatch/upload", { method: "POST", body: fd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "GST Mismatch upload failed.");
@@ -5104,6 +5122,49 @@
       });
     }
   });
+  if (el("gst-snapshot-load-btn")) {
+    el("gst-snapshot-load-btn").addEventListener("click", async () => {
+      const sid = el("gst-snapshot-select")?.value || "";
+      try {
+        const url = sid ? `/api/gst-mismatch/snapshots/${encodeURIComponent(sid)}` : "/api/gst-mismatch";
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to load snapshot.");
+        if (data.has_data) applyGstPayload(data);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+  if (el("gst-snapshot-save-btn")) {
+    el("gst-snapshot-save-btn").addEventListener("click", async () => {
+      const dt = el("gst-upload-date")?.value || new Date().toISOString().slice(0, 10);
+      try {
+        const res = await fetch(`/api/gst-mismatch/snapshots/save?report_date=${encodeURIComponent(dt)}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to save snapshot.");
+        if (data.snapshots) renderGstSnapshots(data.snapshots, data.snapshot?.snapshot_id || "");
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast(`GST snapshot saved (${dt}) ✓`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+  if (el("gst-snapshot-del-btn")) {
+    el("gst-snapshot-del-btn").addEventListener("click", async () => {
+      const sid = el("gst-snapshot-select")?.value || "";
+      if (!sid) return;
+      try {
+        const res = await fetch(`/api/gst-mismatch/snapshots/${encodeURIComponent(sid)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to delete snapshot.");
+        renderGstSnapshots(data.snapshots || [], "");
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+
   if (el("gst-search")) {
     el("gst-search").addEventListener("input", () => {
       _gstPage = 1;
@@ -5651,7 +5712,50 @@
       }
       const vJump = ev.target.closest(".gst-sum-filter-vendor");
       if (vJump && vJump.dataset.vendor) {
-        if (el("gst-search")) {
+        if (el("gst-snapshot-load-btn")) {
+    el("gst-snapshot-load-btn").addEventListener("click", async () => {
+      const sid = el("gst-snapshot-select")?.value || "";
+      try {
+        const url = sid ? `/api/gst-mismatch/snapshots/${encodeURIComponent(sid)}` : "/api/gst-mismatch";
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to load snapshot.");
+        if (data.has_data) applyGstPayload(data);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+  if (el("gst-snapshot-save-btn")) {
+    el("gst-snapshot-save-btn").addEventListener("click", async () => {
+      const dt = el("gst-upload-date")?.value || new Date().toISOString().slice(0, 10);
+      try {
+        const res = await fetch(`/api/gst-mismatch/snapshots/save?report_date=${encodeURIComponent(dt)}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to save snapshot.");
+        if (data.snapshots) renderGstSnapshots(data.snapshots, data.snapshot?.snapshot_id || "");
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast(`GST snapshot saved (${dt}) ✓`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+  if (el("gst-snapshot-del-btn")) {
+    el("gst-snapshot-del-btn").addEventListener("click", async () => {
+      const sid = el("gst-snapshot-select")?.value || "";
+      if (!sid) return;
+      try {
+        const res = await fetch(`/api/gst-mismatch/snapshots/${encodeURIComponent(sid)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to delete snapshot.");
+        renderGstSnapshots(data.snapshots || [], "");
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+
+  if (el("gst-search")) {
           el("gst-search").value = vJump.dataset.vendor;
           _gstPage = 1;
           renderGstMismatchView();

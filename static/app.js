@@ -3962,6 +3962,77 @@
       window.open(`/api/cashflow/download-view?tab=${encodeURIComponent(_cfPopupTab)}`, "_blank", "noopener");
     });
   }
+  const renderCfSnapshots = (snapshots, activeId = "") => {
+    const sel = el("cf-snapshot-select");
+    if (!sel) return;
+    const list = Array.isArray(snapshots) ? snapshots : [];
+    sel.innerHTML = `<option value="">Latest Saved Cashflow</option>` + list.map((s) => {
+      const label = `${s.report_date} | ${s.from_date || ""} to ${s.to_date || ""} (${s.voucher_count} vch | ₹${fmtAmount(s.total_credit || 0)})`;
+      return `<option value="${escapeHtml(s.snapshot_id)}" ${s.snapshot_id === activeId ? "selected" : ""}>${escapeHtml(label)}</option>`;
+    }).join("");
+  };
+  const loadCfSnapshots = async (activeId = "") => {
+    try {
+      const res = await fetch("/api/cashflow/snapshots");
+      const data = await res.json();
+      if (res.ok && data.snapshots) renderCfSnapshots(data.snapshots, activeId);
+    } catch (_) {}
+  };
+  if (el("cf-snap-date") && !el("cf-snap-date").value) {
+    el("cf-snap-date").value = new Date().toISOString().slice(0, 10);
+  }
+  loadCfSnapshots();
+
+  if (el("cf-snapshot-load-btn")) {
+    el("cf-snapshot-load-btn").addEventListener("click", async () => {
+      const sid = el("cf-snapshot-select")?.value || "";
+      try {
+        const url = sid ? `/api/cashflow/snapshots/${encodeURIComponent(sid)}` : "/api/cashflow/saved";
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to load Cashflow snapshot.");
+        if (data.vouchers) {
+          _cfData = data;
+          if (el("cf-download-btn")) el("cf-download-btn").classList.remove("hidden");
+          if (el("cf-save-btn")) el("cf-save-btn").classList.remove("hidden");
+          renderCashflowView();
+          if (data.snapshots) renderCfSnapshots(data.snapshots, sid);
+          if (typeof showAutoSaveToast === "function") showAutoSaveToast("Cashflow snapshot loaded ✓");
+        }
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+  if (el("cf-snapshot-save-btn")) {
+    el("cf-snapshot-save-btn").addEventListener("click", async () => {
+      const dt = el("cf-snap-date")?.value || new Date().toISOString().slice(0, 10);
+      try {
+        const res = await fetch(`/api/cashflow/snapshots/save?report_date=${encodeURIComponent(dt)}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to save Cashflow snapshot.");
+        if (data.snapshots) renderCfSnapshots(data.snapshots, data.snapshot?.snapshot_id || "");
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast(`Cashflow snapshot saved (${dt}) ✓`);
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+  if (el("cf-snapshot-del-btn")) {
+    el("cf-snapshot-del-btn").addEventListener("click", async () => {
+      const sid = el("cf-snapshot-select")?.value || "";
+      if (!sid) return;
+      try {
+        const res = await fetch(`/api/cashflow/snapshots/${encodeURIComponent(sid)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to delete Cashflow snapshot.");
+        renderCfSnapshots(data.snapshots || [], "");
+      } catch (err) {
+        showError(err.message);
+      }
+    });
+  }
+
   if (el("cf-popup-print")) {
     el("cf-popup-print").addEventListener("click", () => window.print());
   }

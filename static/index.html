@@ -1122,11 +1122,21 @@
               <div>
                 <h2>Cashflow Report — Bank + TDS Combined</h2>
                 <span class="hint">Axis Bank Ltd ( Corporate Office ) + TDS on Contractor + TDS U/s 194Q@0.10% + Tds Professional — Pagewise, Monthwise, Vendorwise &amp; Statewise</span>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;">
+                  <span style="font-size:11px;font-weight:700;color:#1e3a8a;">Saved Cashflow by Date:</span>
+                  <input type="date" id="cf-snap-date" title="Snapshot Date" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;" />
+                  <select id="cf-snapshot-select" style="padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;min-width:240px;">
+                    <option value="">Latest Saved Cashflow</option>
+                  </select>
+                  <button type="button" id="cf-snapshot-load-btn" class="btn btn-secondary btn-sm" style="padding:3px 9px;font-size:11px;">Load</button>
+                  <button type="button" id="cf-snapshot-save-btn" class="btn btn-primary btn-sm" style="padding:3px 9px;font-size:11px;">Save Date Snapshot</button>
+                  <button type="button" id="cf-snapshot-del-btn" class="btn btn-danger btn-sm" style="padding:3px 8px;font-size:11px;">Delete</button>
+                </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <button id="cf-fetch-btn" class="btn btn-primary" type="button">Fetch Cashflow from TallyPrime</button>
                 <button id="cf-save-btn" class="btn btn-success hidden" type="button">Save Data</button>
-                <a id="cf-download-btn" class="btn btn-secondary hidden" href="/api/cashflow/download" target="_blank" style="text-decoration:none;">Download Excel (.xlsx)</a>
+                <a id="cf-download-btn" class="btn btn-secondary hidden" href="/api/cashflow/download" target="_blank" style="text-decoration:none;">Download Combined Presentation (.xlsx)</a>
               </div>
             </div>
 
@@ -1967,6 +1977,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=88"></script>
+  <script src="/static/app.js?v=89"></script>
 </body>
 </html>

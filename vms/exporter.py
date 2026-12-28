@@ -2066,3 +2066,285 @@ def export_consolidated_presentation_excel(
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+def export_cashflow_combined_presentation_excel(cf_data: dict[str, Any]) -> bytes:
+    """Export ONE combined modern FY 2026-27 Cashflow Presentation Excel workbook with:
+    - Executive Dashboard (KPI cards + Monthwise & Top Vendors charts)
+    - Pagewise Transactions, Monthwise, Vendorwise, Statewise
+    - Vendorwise + Monthly & Statewise + Monthly (single-sheet State -> City pivot)
+    - Separate Monthly Vendor sheets for each active month in FY 2026-27
+    """
+    from copy import copy as _copy
+    from datetime import datetime
+    from openpyxl import load_workbook
+    from openpyxl.chart import BarChart, Reference
+
+    vouchers = cf_data.get("vouchers") or []
+    wb = Workbook()
+    today_str = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+    from_dt = cf_data.get("from_date") or "2026-04-01"
+    to_dt = cf_data.get("to_date") or "2027-03-31"
+
+    navy_fill = PatternFill(start_color="0F172A", end_color="0F172A", fill_type="solid")
+    indigo_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    teal_fill = PatternFill(start_color="0F766E", end_color="0F766E", fill_type="solid")
+    sub_fill = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    total_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    kpi_blue = PatternFill(start_color="EFF6FF", end_color="EFF6FF", fill_type="solid")
+    kpi_green = PatternFill(start_color="ECFDF5", end_color="ECFDF5", fill_type="solid")
+    kpi_amber = PatternFill(start_color="FFFBEB", end_color="FFFBEB", fill_type="solid")
+    kpi_red = PatternFill(start_color="FEF2F2", end_color="FEF2F2", fill_type="solid")
+
+    # Compute KPI totals
+    axis_net = 0.0
+    tds_c = 0.0
+    tds_q = 0.0
+    tds_p = 0.0
+    tot_dr = 0.0
+    tot_cr = 0.0
+    vendors_set: set[str] = set()
+    states_set: set[str] = set()
+    monthly_vendors: dict[str, dict[str, dict[str, float]]] = {}
+
+    for v in vouchers:
+        src = (v.get("source_ledger") or "").lower()
+        dr = float(v.get("debit") or 0.0)
+        cr = float(v.get("credit") or 0.0)
+        tot_dr += dr
+        tot_cr += cr
+        vn = (v.get("particulars") or "Unspecified").strip() or "Unspecified"
+        st = (v.get("state") or "Unspecified").strip() or "Unspecified"
+        vendors_set.add(vn)
+        states_set.add(st)
+        mk = _cf_month_key(v.get("date") or "")
+        bucket = monthly_vendors.setdefault(mk, {}).setdefault(
+            vn, {"bank": 0.0, "tds_c": 0.0, "tds_q": 0.0, "tds_p": 0.0, "dr": 0.0, "cr": 0.0}
+        )
+        bucket["dr"] += dr
+        bucket["cr"] += cr
+        if "194q" in src:
+            tds_q += cr - dr
+            bucket["tds_q"] += cr - dr
+        elif "professional" in src:
+            tds_p += cr - dr
+            bucket["tds_p"] += cr - dr
+        elif "contractor" in src or "tds" in src:
+            tds_c += cr - dr
+            bucket["tds_c"] += cr - dr
+        else:
+            axis_net += cr - dr
+            bucket["bank"] += cr - dr
+
+    # 1. Executive Dashboard Sheet
+    ws_dash = wb.active
+    ws_dash.title = "Dashboard"
+    ws_dash.views.sheetView[0].showGridLines = False
+
+    ws_dash.merge_cells("A1:H1")
+    ws_dash["A1"] = "CASHFLOW REPORT — FY 2026-27 EXECUTIVE PRESENTATION DASHBOARD"
+    ws_dash["A1"].fill = navy_fill
+    ws_dash["A1"].font = Font(name="Calibri", size=16, bold=True, color="FFFFFF")
+    ws_dash["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws_dash.row_dimensions[1].height = 36
+
+    ws_dash.merge_cells("A2:H2")
+    ws_dash["A2"] = f"Period: {from_dt} to {to_dt}   |   Total Vouchers: {len(vouchers)}   |   Vendors: {len(vendors_set)}   |   States: {len(states_set)}   |   Generated: {today_str}"
+    ws_dash["A2"].fill = sub_fill
+    ws_dash["A2"].font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+    ws_dash["A2"].alignment = Alignment(horizontal="center", vertical="center")
+    ws_dash.row_dimensions[2].height = 22
+
+    def _dash_card(r_top: int, c_s: int, c_e: int, label: str, val: Any, sub: str, fill: Any, fmt: str | None = None, vcol: str = "0F172A") -> None:
+        ws_dash.merge_cells(start_row=r_top, start_column=c_s, end_row=r_top, end_column=c_e)
+        ws_dash.merge_cells(start_row=r_top + 1, start_column=c_s, end_row=r_top + 1, end_column=c_e)
+        ws_dash.merge_cells(start_row=r_top + 2, start_column=c_s, end_row=r_top + 2, end_column=c_e)
+        cl = ws_dash.cell(row=r_top, column=c_s, value=label.upper())
+        cl.font = Font(name="Calibri", size=9, bold=True, color="475569")
+        cl.alignment = Alignment(horizontal="center", vertical="center")
+        cv = ws_dash.cell(row=r_top + 1, column=c_s, value=val)
+        cv.font = Font(name="Calibri", size=14.5, bold=True, color=vcol)
+        cv.alignment = Alignment(horizontal="center", vertical="center")
+        if fmt:
+            cv.number_format = fmt
+        cs = ws_dash.cell(row=r_top + 2, column=c_s, value=sub)
+        cs.font = Font(name="Calibri", size=8.5, italic=True, color="64748B")
+        cs.alignment = Alignment(horizontal="center", vertical="center")
+        for rr in range(r_top, r_top + 3):
+            for cc in range(c_s, c_e + 1):
+                cell = ws_dash.cell(row=rr, column=cc)
+                cell.fill = fill
+                cell.border = THIN_BORDER
+
+    ws_dash.row_dimensions[4].height = 17
+    ws_dash.row_dimensions[5].height = 27
+    ws_dash.row_dimensions[6].height = 15
+    _dash_card(4, 1, 2, "Axis Bank Net", round(axis_net, 2), "Bank Outflow (Net)", kpi_blue, INDIAN_NUM_FMT, "1E3A8A")
+    _dash_card(4, 3, 4, "TDS on Contractor", round(tds_c, 2), "TDS Deducted", kpi_amber, INDIAN_NUM_FMT, "92400E")
+    _dash_card(4, 5, 6, "TDS U/s 194Q@0.10%", round(tds_q, 2), "Purchase TDS", kpi_green, INDIAN_NUM_FMT, "065F46")
+    _dash_card(4, 7, 8, "TDS Professional", round(tds_p, 2), "Professional TDS", kpi_amber, INDIAN_NUM_FMT, "92400E")
+
+    ws_dash.row_dimensions[8].height = 17
+    ws_dash.row_dimensions[9].height = 27
+    ws_dash.row_dimensions[10].height = 15
+    _dash_card(8, 1, 2, "Combined Outflow (Cr)", round(tot_cr, 2), f"{len(vouchers)} Total Voucher(s)", kpi_red, INDIAN_NUM_FMT, "991B1B")
+    _dash_card(8, 3, 4, "Combined Inflow (Dr)", round(tot_dr, 2), "Total Receipts / Refunds", kpi_green, INDIAN_NUM_FMT, "065F46")
+    _dash_card(8, 5, 6, "Total Vendors", len(vendors_set), "Active Payees in FY", kpi_blue, None, "1E3A8A")
+    _dash_card(8, 7, 8, "Total States", len(states_set), "States Covered in FY", kpi_green, None, "065F46")
+
+    # Copy all 6 base sheets from export_cashflow_excel()
+    base_wb = load_workbook(io.BytesIO(export_cashflow_excel(cf_data)))
+    for s_name in base_wb.sheetnames:
+        src_ws = base_wb[s_name]
+        dst_ws = wb.create_sheet(title=s_name[:31])
+        dst_ws.views.sheetView[0].showGridLines = True
+        for r_i, row in enumerate(src_ws.iter_rows(values_only=False), start=1):
+            for c_i, sc in enumerate(row, start=1):
+                dc = dst_ws.cell(row=r_i, column=c_i, value=sc.value)
+                if sc.has_style:
+                    dc.font = _copy(sc.font)
+                    dc.fill = _copy(sc.fill)
+                    dc.border = _copy(sc.border)
+                    dc.alignment = _copy(sc.alignment)
+                    dc.number_format = sc.number_format
+        for col_l, dim in src_ws.column_dimensions.items():
+            dst_ws.column_dimensions[col_l].width = dim.width
+        dst_ws.freeze_panes = "A2"
+        if src_ws.max_row >= 1 and src_ws.max_column >= 1:
+            dst_ws.auto_filter.ref = f"A1:{get_column_letter(src_ws.max_column)}{src_ws.max_row}"
+        dst_ws.page_setup.orientation = dst_ws.ORIENTATION_LANDSCAPE
+        dst_ws.page_setup.paperSize = dst_ws.PAPERSIZE_A4
+        dst_ws.sheet_properties.pageSetUpPr.fitToPage = True
+        dst_ws.page_setup.fitToWidth = 1
+        dst_ws.page_setup.fitToHeight = 0
+
+    # Add embedded charts on Dashboard referencing Monthwise & Vendorwise sheets
+    if "Monthwise" in wb.sheetnames and wb["Monthwise"].max_row >= 2:
+        ws_m = wb["Monthwise"]
+        ch_m = BarChart()
+        ch_m.type = "col"
+        ch_m.style = 10
+        ch_m.title = "Monthwise Outflow (FY 2026-27)"
+        ch_m.y_axis.title = "Amount (₹)"
+        ch_m.legend = None
+        ch_m.height = 10.5
+        ch_m.width = 16.5
+        d_ref = Reference(ws_m, min_col=7, min_row=1, max_row=ws_m.max_row)
+        c_ref = Reference(ws_m, min_col=2, min_row=2, max_row=ws_m.max_row)
+        ch_m.add_data(d_ref, titles_from_data=True)
+        ch_m.set_categories(c_ref)
+        ws_dash.add_chart(ch_m, "A12")
+
+    if "Vendorwise" in wb.sheetnames and wb["Vendorwise"].max_row >= 2:
+        ws_v = wb["Vendorwise"]
+        ch_v = BarChart()
+        ch_v.type = "col"
+        ch_v.style = 11
+        ch_v.title = "Top 10 Vendors by Outflow (₹)"
+        ch_v.y_axis.title = "Amount (₹)"
+        ch_v.legend = None
+        ch_v.height = 10.5
+        ch_v.width = 16.5
+        top_end = min(ws_v.max_row, 11)
+        d_ref2 = Reference(ws_v, min_col=7, min_row=1, max_row=top_end)
+        c_ref2 = Reference(ws_v, min_col=2, min_row=2, max_row=top_end)
+        ch_v.add_data(d_ref2, titles_from_data=True)
+        ch_v.set_categories(c_ref2)
+        ws_dash.add_chart(ch_v, "E12")
+
+    for i, w in enumerate([19, 19, 19, 19, 19, 19, 19, 19], start=1):
+        ws_dash.column_dimensions[get_column_letter(i)].width = w
+    ws_dash.page_setup.orientation = ws_dash.ORIENTATION_LANDSCAPE
+    ws_dash.page_setup.paperSize = ws_dash.PAPERSIZE_A4
+    ws_dash.sheet_properties.pageSetUpPr.fitToPage = True
+    ws_dash.page_setup.fitToWidth = 1
+    ws_dash.page_setup.fitToHeight = 1
+
+    # Separate Monthly Vendor sheets by FY 2026-27
+    def _month_sort_key(label: str) -> tuple[int, int]:
+        try:
+            dt = datetime.strptime(label, "%b-%Y")
+            return (dt.year, dt.month)
+        except Exception:
+            return (9999, 99)
+
+    for mk in sorted(monthly_vendors.keys(), key=_month_sort_key):
+        if not mk or mk == "Unspecified":
+            continue
+        sheet_title = mk[:31]
+        if sheet_title in wb.sheetnames:
+            continue
+        ws_mo = wb.create_sheet(title=sheet_title)
+        ws_mo.views.sheetView[0].showGridLines = True
+        ws_mo.merge_cells("A1:I1")
+        ws_mo["A1"] = f"MONTHLY VENDORWISE CASHFLOW — {mk.upper()} (FY 2026-27)"
+        ws_mo["A1"].fill = indigo_fill
+        ws_mo["A1"].font = Font(name="Calibri", size=12.5, bold=True, color="FFFFFF")
+        ws_mo["A1"].alignment = Alignment(horizontal="center", vertical="center")
+        ws_mo.row_dimensions[1].height = 26
+
+        m_hdrs = [
+            "Sr.", "Vendor / Particulars", "Axis Bank Net (₹)", "TDS Contractor (₹)",
+            "TDS 194Q (₹)", "TDS Professional (₹)", "Total Debit (₹)", "Total Credit (₹)", "Net Cashflow (₹)",
+        ]
+        for ci, h in enumerate(m_hdrs, start=1):
+            c = ws_mo.cell(row=3, column=ci, value=h)
+            c.fill = teal_fill
+            c.font = HEADER_WHITE_FONT
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.border = THIN_BORDER
+        ws_mo.row_dimensions[3].height = 24
+
+        v_items = sorted(monthly_vendors[mk].items(), key=lambda x: x[1]["cr"], reverse=True)
+        for idx, (vn, b) in enumerate(v_items, start=1):
+            rr = 3 + idx
+            vals = [
+                idx, vn, round(b["bank"], 2), round(b["tds_c"], 2),
+                round(b["tds_q"], 2), round(b["tds_p"], 2),
+                round(b["dr"], 2), round(b["cr"], 2), round(b["dr"] - b["cr"], 2),
+            ]
+            for ci, val in enumerate(vals, start=1):
+                c = ws_mo.cell(row=rr, column=ci, value=val)
+                c.border = THIN_BORDER
+                c.font = Font(name="Calibri", size=9.5, color="0F172A")
+                if ci >= 3:
+                    c.number_format = INDIAN_NUM_FMT
+                    c.alignment = Alignment(horizontal="right", vertical="center")
+                elif ci == 1:
+                    c.alignment = Alignment(horizontal="center", vertical="center")
+                else:
+                    c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+                if idx % 2 == 0:
+                    c.fill = zebra_fill
+            ws_mo.row_dimensions[rr].height = 19
+
+        if v_items:
+            tr = 4 + len(v_items)
+            ws_mo.merge_cells(start_row=tr, start_column=1, end_row=tr, end_column=2)
+            ws_mo.cell(row=tr, column=1, value=f"GRAND TOTAL ({mk})").alignment = Alignment(horizontal="right", vertical="center")
+            for ci in range(3, 10):
+                cl = get_column_letter(ci)
+                c = ws_mo.cell(row=tr, column=ci, value=f"=SUM({cl}4:{cl}{tr - 1})")
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            for ci in range(1, 10):
+                c = ws_mo.cell(row=tr, column=ci)
+                c.fill = total_fill
+                c.font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+                c.border = TOTAL_BORDER
+            ws_mo.row_dimensions[tr].height = 22
+
+        ws_mo.freeze_panes = "A4"
+        ws_mo.auto_filter.ref = f"A3:I{max(3, ws_mo.max_row)}"
+        for i, w in enumerate([6, 36, 17, 17, 15, 16, 16, 17, 17], start=1):
+            ws_mo.column_dimensions[get_column_letter(i)].width = w
+        ws_mo.page_setup.orientation = ws_mo.ORIENTATION_LANDSCAPE
+        ws_mo.page_setup.paperSize = ws_mo.PAPERSIZE_A4
+        ws_mo.sheet_properties.pageSetUpPr.fitToPage = True
+        ws_mo.page_setup.fitToWidth = 1
+        ws_mo.page_setup.fitToHeight = 0
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

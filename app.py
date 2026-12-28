@@ -19,6 +19,7 @@ from vms.audit_store import AuditStore
 from vms.auth_store import AuthStore
 from vms.exporter import (
     export_assetmax_amwpl_excel,
+    export_cashflow_combined_presentation_excel,
     export_cashflow_excel,
     export_cashflow_presentation_excel,
     export_consolidated_presentation_excel,
@@ -1429,8 +1430,8 @@ def api_cashflow_fetch(
         try:
             _cf_p = dict(cf_data)
             _cf_p["saved_at"] = datetime.now(timezone.utc).isoformat()
-            SAVED_CF_FILE.parent.mkdir(parents=True, exist_ok=True)
-            SAVED_CF_FILE.write_text(json.dumps(_cf_p, ensure_ascii=False), encoding="utf-8")
+            _atomic_write_cf_json(SAVED_CF_FILE, _cf_p)
+            _save_cf_snapshot(_cf_p)
         except Exception:
             pass
         return JSONResponse(cf_data)
@@ -1440,17 +1441,135 @@ def api_cashflow_fetch(
         raise HTTPException(status_code=500, detail=f"Cashflow fetch failed: {exc}") from exc
 
 
+CASHFLOW_HIST_DIR = DATA_DIR / "cashflow_history"
+
+
+def _cf_hist_index_path() -> Path:
+    return CASHFLOW_HIST_DIR / "index.json"
+
+
+def _load_cf_hist_index() -> list[dict[str, Any]]:
+    p = _cf_hist_index_path()
+    if not p.exists():
+        return []
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, list) else []
+    except Exception:
+        return []
+
+
+def _atomic_write_cf_json(path: Path, payload: Any) -> None:
+    import os
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _save_cf_snapshot(cf_data: dict[str, Any], report_date: str = "") -> dict[str, Any]:
+    import uuid
+
+    clean_date = (report_date or "").strip()
+    if len(clean_date) != 10:
+        ts_raw = str(cf_data.get("saved_at") or "")
+        clean_date = ts_raw[:10] if len(ts_raw) >= 10 else datetime.now().strftime("%Y-%m-%d")
+    snap_id = f"{clean_date}_{uuid.uuid4().hex[:8]}"
+    vouchers = cf_data.get("vouchers") or []
+    total_cr = round(sum(float(v.get("credit") or 0.0) for v in vouchers), 2)
+    meta = {
+        "snapshot_id": snap_id,
+        "report_date": clean_date,
+        "from_date": cf_data.get("from_date") or "",
+        "to_date": cf_data.get("to_date") or "",
+        "voucher_count": len(vouchers),
+        "total_credit": total_cr,
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+    }
+    snap_payload = {**cf_data, "snapshot_meta": meta}
+    _atomic_write_cf_json(CASHFLOW_HIST_DIR / f"{snap_id}.json", snap_payload)
+    items = _load_cf_hist_index()
+    items.insert(0, meta)
+    items.sort(key=lambda x: (x.get("report_date", ""), x.get("saved_at", "")), reverse=True)
+    _atomic_write_cf_json(_cf_hist_index_path(), items)
+    return meta
+
+
+def _list_cf_snapshots() -> list[dict[str, Any]]:
+    items = _load_cf_hist_index()
+    if not items and SAVED_CF_FILE.exists():
+        try:
+            cur = json.loads(SAVED_CF_FILE.read_text(encoding="utf-8"))
+            if cur and cur.get("vouchers"):
+                _save_cf_snapshot(cur)
+                items = _load_cf_hist_index()
+        except Exception:
+            pass
+    return items
+
+
+@app.get("/api/cashflow/snapshots")
+def api_cf_list_snapshots() -> JSONResponse:
+    return JSONResponse({"snapshots": _list_cf_snapshots()})
+
+
+@app.get("/api/cashflow/snapshots/{snapshot_id}")
+def api_cf_get_snapshot(snapshot_id: str) -> JSONResponse:
+    safe = Path(snapshot_id).name
+    fpath = CASHFLOW_HIST_DIR / f"{safe}.json"
+    if not fpath.exists():
+        raise HTTPException(status_code=404, detail="Cashflow snapshot not found.")
+    data = json.loads(fpath.read_text(encoding="utf-8"))
+    _ACTIVE_SESSION["cashflow"] = data
+    return JSONResponse({"has_data": True, **data, "snapshots": _list_cf_snapshots()})
+
+
+@app.post("/api/cashflow/snapshots/save")
+def api_cf_save_snapshot(report_date: str = "") -> JSONResponse:
+    cf_data = _ACTIVE_SESSION.get("cashflow")
+    if not cf_data and SAVED_CF_FILE.exists():
+        cf_data = json.loads(SAVED_CF_FILE.read_text(encoding="utf-8"))
+    if not cf_data or not cf_data.get("vouchers"):
+        raise HTTPException(status_code=400, detail="Fetch Cashflow data first.")
+    meta = _save_cf_snapshot(cf_data, report_date=report_date)
+    return JSONResponse({"ok": True, "snapshot": meta, "snapshots": _list_cf_snapshots()})
+
+
+@app.delete("/api/cashflow/snapshots/{snapshot_id}")
+def api_cf_delete_snapshot(snapshot_id: str) -> JSONResponse:
+    safe = Path(snapshot_id).name
+    items = _load_cf_hist_index()
+    new_items = [x for x in items if x.get("snapshot_id") != safe]
+    if len(new_items) == len(items):
+        raise HTTPException(status_code=404, detail="Snapshot not found.")
+    _atomic_write_cf_json(_cf_hist_index_path(), new_items)
+    fpath = CASHFLOW_HIST_DIR / f"{safe}.json"
+    if fpath.exists():
+        try:
+            fpath.unlink()
+        except Exception:
+            pass
+    return JSONResponse({"ok": True, "snapshots": new_items})
+
+
 @app.get("/api/cashflow/download")
 def api_cashflow_download() -> Response:
-    """Download the Cashflow Report (Transactions, Monthwise, Vendorwise, Statewise) as Excel."""
+    """Download the Combined FY 2026-27 Cashflow Presentation Excel (Dashboard + all 6 views + separate monthly vendor sheets)."""
     cf_data = _ACTIVE_SESSION.get("cashflow")
+    if not cf_data and SAVED_CF_FILE.exists():
+        try:
+            cf_data = json.loads(SAVED_CF_FILE.read_text(encoding="utf-8"))
+            _ACTIVE_SESSION["cashflow"] = cf_data
+        except Exception:
+            cf_data = None
     if not cf_data:
         raise HTTPException(status_code=404, detail="No Cashflow Report fetched yet.")
-    xlsx_bytes = export_cashflow_excel(cf_data)
+    xlsx_bytes = export_cashflow_combined_presentation_excel(cf_data)
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="VMS_Cashflow_Report.xlsx"'},
+        headers={"Content-Disposition": 'attachment; filename="VMS_Cashflow_FY2026-27_Combined_Presentation.xlsx"'},
     )
 
 

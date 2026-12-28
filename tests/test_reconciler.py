@@ -883,11 +883,15 @@ def test_fetch_tally_narrations_into_remarks1(monkeypatch, tmp_path) -> None:
         app_mod.audit_store = orig_audit
 
 
-def test_cashflow_report_and_excel(monkeypatch) -> None:
+def test_cashflow_report_and_excel(monkeypatch, tmp_path) -> None:
     import httpx
     from openpyxl import load_workbook
     from fastapi.testclient import TestClient
+    import app as app_mod
     from app import app
+
+    monkeypatch.setattr(app_mod, "SAVED_CF_FILE", tmp_path / "saved_cf.json")
+    monkeypatch.setattr(app_mod, "CASHFLOW_HIST_DIR", tmp_path / "cf_hist")
 
     class _MockResp:
         def __init__(self, text: str) -> None:
@@ -940,7 +944,7 @@ def test_cashflow_report_and_excel(monkeypatch) -> None:
     dl = client.get("/api/cashflow/download")
     assert dl.status_code == 200
     wb = load_workbook(io.BytesIO(dl.content))
-    assert wb.sheetnames == ["Transactions", "Monthwise", "Vendorwise", "Statewise", "Vendorwise + Monthly", "Statewise + Monthly"]
+    assert wb.sheetnames == ["Dashboard", "Transactions", "Monthwise", "Vendorwise", "Statewise", "Vendorwise + Monthly", "Statewise + Monthly", "Apr-2025", "May-2025"]
 
 
 def test_payment_master_upload_excel() -> None:

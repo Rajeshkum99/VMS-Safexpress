@@ -1394,28 +1394,15 @@ def export_gstin_followup_excel(data: dict[str, Any]) -> bytes:
     ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[1].height = 30
 
-    # Row 2: Subtitle
-    ws.merge_cells("A2:F2")
-    ws["A2"] = f"Supplier: {supplier_name}   |   GSTIN: {gstin or '—'}   |   Report Date: {today_str}"
-    ws["A2"].fill = sub_fill
-    ws["A2"].font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
-    ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
-    ws.row_dimensions[2].height = 20
-
-    # Rows 4-8: Summary & Contact Details Block
-    concern_parts = [p for p in [primary.get("concern_person"), primary.get("concern_mobile"), primary.get("concern_email")] if p]
-    concern_summary = " | ".join(concern_parts) if concern_parts else "—"
+    # Rows 3-5: Single Clean Vendor Details Block (no duplicates, no contact details)
     clean_return_status = _re.sub(r"\s*\(\d+\s*doc\(s\)\)", "", (data.get("return_status") or "—")).strip()
     meta_rows = [
-        ("GSTIN", gstin or "—", "Vendor No.", primary.get("vendor_number") or "—"),
-        ("Supplier Name", supplier_name, "Contact Person", primary.get("contact_person") or "—"),
-        ("PAN / Entity Type", f"{data.get('pan') or '—'} ({data.get('entity_type') or '—'})", "Contact No.", primary.get("contact_no") or "—"),
-        ("Registered State", f"{data.get('state_name') or '—'} ({data.get('state_code') or '—'})", "Email ID", primary.get("email_id") or "—"),
-        ("Return Status (GSTR-2B)", clean_return_status, "Concern Person", concern_summary),
+        ("Supplier Name", supplier_name, "Report Date", today_str),
+        ("GSTIN", gstin or "—", "Registered State", f"{data.get('state_name') or '—'} ({data.get('state_code') or '—'})"),
+        ("PAN / Entity Type", f"{data.get('pan') or '—'} ({data.get('entity_type') or '—'})", "Return Status (GSTR-2B)", clean_return_status),
     ]
-    for idx, (l1, v1, l2, v2) in enumerate(meta_rows, start=4):
+    for idx, (l1, v1, l2, v2) in enumerate(meta_rows, start=3):
         ws.merge_cells(start_row=idx, start_column=1, end_row=idx, end_column=2)
-        ws.merge_cells(start_row=idx, start_column=3, end_row=idx, end_column=3)
         ws.merge_cells(start_row=idx, start_column=5, end_row=idx, end_column=6)
         c_l1 = ws.cell(row=idx, column=1, value=l1)
         c_v1 = ws.cell(row=idx, column=3, value=v1)
@@ -1425,15 +1412,17 @@ def export_gstin_followup_excel(data: dict[str, Any]) -> bytes:
             lc.fill = label_fill
             lc.font = Font(name="Calibri", size=10, bold=True, color="334155")
             lc.alignment = Alignment(horizontal="left", vertical="center", indent=1)
-        for vc in (c_v1, c_v2):
-            vc.font = Font(name="Calibri", size=10, bold=(idx == 8 and vc == c_v1), color="B91C1C" if (idx == 8 and vc == c_v1 and (data.get("not_filed_count", 0) > 0)) else "0F172A")
-            vc.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+        c_v1.font = Font(name="Calibri", size=10, bold=(idx == 3), color="0F172A")
+        c_v1.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
+        is_status_alert = idx == 5 and (data.get("not_filed_count", 0) > 0)
+        c_v2.font = Font(name="Calibri", size=10, bold=(idx == 5), color="B91C1C" if is_status_alert else "0F172A")
+        c_v2.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True, indent=1)
         for col_i in range(1, 7):
             ws.cell(row=idx, column=col_i).border = THIN_BORDER
-        ws.row_dimensions[idx].height = 20
+        ws.row_dimensions[idx].height = 24
 
-    # Row 10: Invoice Table Header
-    hdr_row = 10
+    # Row 7: Invoice Table Header
+    hdr_row = 7
     headers = ["Sr.", "Invoice No.", "Date", "GSTR-2B Category", "Taxable (₹)", "GST (₹)"]
     for c_idx, h in enumerate(headers, start=1):
         c = ws.cell(row=hdr_row, column=c_idx, value=h)

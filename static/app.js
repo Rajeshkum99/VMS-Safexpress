@@ -5255,7 +5255,6 @@
           <td>${escapeHtml(x.invoice_no || "—")}</td>
           <td>${escapeHtml(x.invoice_date)}</td>
           <td>${escapeHtml(x.sub_category || x.category)}</td>
-          <td style="font-size:11.5px;">${escapeHtml(x.error_message || "—")}</td>
           <td class="right">${fmtAmount(x.taxable_value)}</td>
           <td class="right">${fmtAmount(x.gst_amt)}</td>
         </tr>`).join("");
@@ -5358,12 +5357,11 @@
                 <th>Invoice No.</th>
                 <th>Date</th>
                 <th>GSTR-2B Category</th>
-                <th>Error / Filing Note</th>
                 <th class="right">Taxable (₹)</th>
                 <th class="right">GST (₹)</th>
               </tr>
             </thead>
-            <tbody>${docRows || `<tr><td colspan="7" class="center">No mismatch invoices for this GSTIN.</td></tr>`}</tbody>
+            <tbody>${docRows || `<tr><td colspan="6" class="center">No mismatch invoices for this GSTIN.</td></tr>`}</tbody>
           </table>
         </div>
         <div style="margin-top:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:9px 12px;">

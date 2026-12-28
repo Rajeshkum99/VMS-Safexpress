@@ -2219,6 +2219,122 @@ def export_cashflow_combined_presentation_excel(cf_data: dict[str, Any]) -> byte
         dst_ws.page_setup.fitToWidth = 1
         dst_ws.page_setup.fitToHeight = 0
 
+    # --- LIVE FORMULA LINKING: Link ALL summary sheets directly to Transactions ---
+    tx_last = max(2, len(vouchers) + 1)
+    # Add City / Site helper column (J) on Transactions so Statewise + Monthly links via exact SUMIFS
+    if "Transactions" in wb.sheetnames:
+        ws_tx = wb["Transactions"]
+        ch = ws_tx.cell(row=1, column=10, value="City / Site")
+        ch.fill = HEADER_DARK_FILL
+        ch.font = HEADER_WHITE_FONT
+        ch.border = THIN_BORDER
+        ch.alignment = Alignment(horizontal="center", vertical="center")
+        for idx_v, v in enumerate(vouchers, start=2):
+            ct = (v.get("city") or v.get("voucher_no") or "General").strip() or "General"
+            cc = ws_tx.cell(row=idx_v, column=10, value=ct)
+            cc.border = THIN_BORDER
+            cc.font = Font(name="Calibri", size=10, color="0F172A")
+        ws_tx.column_dimensions["J"].width = 20
+        ws_tx.auto_filter.ref = f"A1:J{tx_last}"
+
+    tx_mo = f"Transactions!$C$2:$C${tx_last}"
+    tx_src = f"Transactions!$D$2:$D${tx_last}"
+    tx_vn = f"Transactions!$F$2:$F${tx_last}"
+    tx_st = f"Transactions!$G$2:$G${tx_last}"
+    tx_dr = f"Transactions!$H$2:$H${tx_last}"
+    tx_cr = f"Transactions!$I$2:$I${tx_last}"
+    tx_ct = f"Transactions!$J$2:$J${tx_last}"
+
+    # Link Monthwise formulas
+    if "Monthwise" in wb.sheetnames:
+        ws_m = wb["Monthwise"]
+        for r in range(2, ws_m.max_row + 1):
+            ws_m.cell(row=r, column=3, value=f'=COUNTIF({tx_mo},B{r})')
+            ws_m.cell(row=r, column=4, value=f'=SUMIFS({tx_cr},{tx_mo},B{r},{tx_src},"*Axis*")-SUMIFS({tx_dr},{tx_mo},B{r},{tx_src},"*Axis*")')
+            ws_m.cell(row=r, column=5, value=f'=SUMIFS({tx_cr},{tx_mo},B{r},{tx_src},"*Contractor*")-SUMIFS({tx_dr},{tx_mo},B{r},{tx_src},"*Contractor*")')
+            ws_m.cell(row=r, column=6, value=f'=SUMIFS({tx_cr},{tx_mo},B{r},{tx_src},"*194Q*")-SUMIFS({tx_dr},{tx_mo},B{r},{tx_src},"*194Q*")')
+            ws_m.cell(row=r, column=7, value=f'=SUMIF({tx_mo},B{r},{tx_dr})')
+            ws_m.cell(row=r, column=8, value=f'=SUMIF({tx_mo},B{r},{tx_cr})')
+            ws_m.cell(row=r, column=9, value=f'=G{r}-H{r}')
+
+    # Link Vendorwise formulas
+    if "Vendorwise" in wb.sheetnames:
+        ws_v = wb["Vendorwise"]
+        for r in range(2, ws_v.max_row + 1):
+            ws_v.cell(row=r, column=3, value=f'=SUMIFS({tx_cr},{tx_vn},B{r},{tx_src},"*Axis*")-SUMIFS({tx_dr},{tx_vn},B{r},{tx_src},"*Axis*")')
+            ws_v.cell(row=r, column=4, value=f'=SUMIFS({tx_cr},{tx_vn},B{r},{tx_src},"*Contractor*")-SUMIFS({tx_dr},{tx_vn},B{r},{tx_src},"*Contractor*")')
+            ws_v.cell(row=r, column=5, value=f'=SUMIFS({tx_cr},{tx_vn},B{r},{tx_src},"*194Q*")-SUMIFS({tx_dr},{tx_vn},B{r},{tx_src},"*194Q*")')
+            ws_v.cell(row=r, column=6, value=f'=SUMIF({tx_vn},B{r},{tx_dr})')
+            ws_v.cell(row=r, column=7, value=f'=SUMIF({tx_vn},B{r},{tx_cr})')
+
+    # Link Statewise formulas
+    if "Statewise" in wb.sheetnames:
+        ws_s = wb["Statewise"]
+        for r in range(2, ws_s.max_row + 1):
+            ws_s.cell(row=r, column=3, value=f'=SUMIFS({tx_cr},{tx_st},B{r},{tx_src},"*Axis*")-SUMIFS({tx_dr},{tx_st},B{r},{tx_src},"*Axis*")')
+            ws_s.cell(row=r, column=4, value=f'=SUMIFS({tx_cr},{tx_st},B{r},{tx_src},"*Contractor*")-SUMIFS({tx_dr},{tx_st},B{r},{tx_src},"*Contractor*")')
+            ws_s.cell(row=r, column=5, value=f'=SUMIFS({tx_cr},{tx_st},B{r},{tx_src},"*194Q*")-SUMIFS({tx_dr},{tx_st},B{r},{tx_src},"*194Q*")')
+            ws_s.cell(row=r, column=6, value=f'=SUMIF({tx_st},B{r},{tx_dr})')
+            ws_s.cell(row=r, column=7, value=f'=SUMIF({tx_st},B{r},{tx_cr})')
+            ws_s.cell(row=r, column=8, value=f'=F{r}-G{r}')
+
+    # Link Vendorwise + Monthly Pivot formulas
+    if "Vendorwise + Monthly" in wb.sheetnames:
+        ws_vm = wb["Vendorwise + Monthly"]
+        last_col_vm = ws_vm.max_column
+        last_m_letter = get_column_letter(last_col_vm - 1) if last_col_vm >= 4 else "C"
+        for r in range(2, ws_vm.max_row + 1):
+            for c_i in range(3, last_col_vm):
+                cl = get_column_letter(c_i)
+                ws_vm.cell(row=r, column=c_i, value=f'=SUMIFS({tx_cr},{tx_vn},$B{r},{tx_mo},{cl}$1)')
+            ws_vm.cell(row=r, column=last_col_vm, value=f'=SUM(C{r}:{last_m_letter}{r})')
+
+    # Link Statewise + Monthly (State -> City Pivot) formulas
+    if "Statewise + Monthly" in wb.sheetnames:
+        ws_sm = wb["Statewise + Monthly"]
+        last_col_sm = ws_sm.max_column
+        last_m_letter = get_column_letter(last_col_sm - 1) if last_col_sm >= 4 else "C"
+        cur_state = ""
+        block_start = 2
+        subtotal_rows: list[int] = []
+        for r in range(2, ws_sm.max_row + 1):
+            a_val = str(ws_sm.cell(row=r, column=1).value or "").strip()
+            b_val = str(ws_sm.cell(row=r, column=2).value or "").strip()
+            if a_val == "Grand Total":
+                for c_i in range(3, last_col_sm):
+                    cl = get_column_letter(c_i)
+                    if subtotal_rows:
+                        refs = ",".join(f"{cl}{sr}" for sr in subtotal_rows)
+                        ws_sm.cell(row=r, column=c_i, value=f"=SUM({refs})")
+                ws_sm.cell(row=r, column=last_col_sm, value=f"=SUM(C{r}:{last_m_letter}{r})")
+            elif a_val.endswith(" Total"):
+                for c_i in range(3, last_col_sm):
+                    cl = get_column_letter(c_i)
+                    ws_sm.cell(row=r, column=c_i, value=f"=SUM({cl}{block_start}:{cl}{r - 1})")
+                ws_sm.cell(row=r, column=last_col_sm, value=f"=SUM(C{r}:{last_m_letter}{r})")
+                subtotal_rows.append(r)
+                block_start = r + 1
+            else:
+                if a_val:
+                    cur_state = a_val
+                safe_st = cur_state.replace('"', '""')
+                for c_i in range(3, last_col_sm):
+                    cl = get_column_letter(c_i)
+                    ws_sm.cell(row=r, column=c_i, value=f'=SUMIFS({tx_cr},{tx_st},"{safe_st}",{tx_ct},$B{r},{tx_mo},{cl}$1)')
+                ws_sm.cell(row=r, column=last_col_sm, value=f"=SUM(C{r}:{last_m_letter}{r})")
+
+    # Link Dashboard KPI cells directly to Transactions / Vendorwise / Statewise!
+    ws_dash.cell(row=5, column=1, value=f'=SUMIFS({tx_cr},{tx_src},"*Axis*")-SUMIFS({tx_dr},{tx_src},"*Axis*")')
+    ws_dash.cell(row=5, column=3, value=f'=SUMIFS({tx_cr},{tx_src},"*Contractor*")-SUMIFS({tx_dr},{tx_src},"*Contractor*")')
+    ws_dash.cell(row=5, column=5, value=f'=SUMIFS({tx_cr},{tx_src},"*194Q*")-SUMIFS({tx_dr},{tx_src},"*194Q*")')
+    ws_dash.cell(row=5, column=7, value=f'=SUMIFS({tx_cr},{tx_src},"*Professional*")-SUMIFS({tx_dr},{tx_src},"*Professional*")')
+    ws_dash.cell(row=9, column=1, value=f'=SUM({tx_cr})')
+    ws_dash.cell(row=9, column=3, value=f'=SUM({tx_dr})')
+    if "Vendorwise" in wb.sheetnames and wb["Vendorwise"].max_row >= 2:
+        ws_dash.cell(row=9, column=5, value=f'=COUNTA(Vendorwise!$B$2:$B${wb["Vendorwise"].max_row})')
+    if "Statewise" in wb.sheetnames and wb["Statewise"].max_row >= 2:
+        ws_dash.cell(row=9, column=7, value=f'=COUNTA(Statewise!$B$2:$B${wb["Statewise"].max_row})')
+
     # Add embedded charts on Dashboard referencing Monthwise & Vendorwise sheets
     if "Monthwise" in wb.sheetnames and wb["Monthwise"].max_row >= 2:
         ws_m = wb["Monthwise"]
@@ -2297,12 +2413,19 @@ def export_cashflow_combined_presentation_excel(cf_data: dict[str, Any]) -> byte
         ws_mo.row_dimensions[3].height = 24
 
         v_items = sorted(monthly_vendors[mk].items(), key=lambda x: x[1]["cr"], reverse=True)
+        safe_mk = mk.replace('"', '""')
         for idx, (vn, b) in enumerate(v_items, start=1):
             rr = 3 + idx
             vals = [
-                idx, vn, round(b["bank"], 2), round(b["tds_c"], 2),
-                round(b["tds_q"], 2), round(b["tds_p"], 2),
-                round(b["dr"], 2), round(b["cr"], 2), round(b["dr"] - b["cr"], 2),
+                idx,
+                vn,
+                f'=SUMIFS({tx_cr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr},{tx_src},"*Axis*")-SUMIFS({tx_dr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr},{tx_src},"*Axis*")',
+                f'=SUMIFS({tx_cr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr},{tx_src},"*Contractor*")-SUMIFS({tx_dr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr},{tx_src},"*Contractor*")',
+                f'=SUMIFS({tx_cr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr},{tx_src},"*194Q*")-SUMIFS({tx_dr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr},{tx_src},"*194Q*")',
+                f'=SUMIFS({tx_cr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr},{tx_src},"*Professional*")-SUMIFS({tx_dr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr},{tx_src},"*Professional*")',
+                f'=SUMIFS({tx_dr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr})',
+                f'=SUMIFS({tx_cr},{tx_mo},"{safe_mk}",{tx_vn},$B{rr})',
+                f'=G{rr}-H{rr}',
             ]
             for ci, val in enumerate(vals, start=1):
                 c = ws_mo.cell(row=rr, column=ci, value=val)

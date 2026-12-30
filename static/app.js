@@ -6195,9 +6195,6 @@
             <td style="padding:4px 5px;white-space:nowrap;">
               <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:#1d4ed8;font-weight:600;text-decoration:none;">${escapeHtml(x.fd_number || "—")}</a>
             </td>
-            <td class="center" style="padding:4px 4px;white-space:nowrap;">
-              <span style="display:inline-block;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;">${escapeHtml(fyTxt)}</span>
-            </td>
             <td class="right" style="padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;font-size:11px;">${fmtAmount(x.principal_amount)}</td>
             <td class="center" style="padding:4px 4px;line-height:1.15;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Eff. FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
               <strong style="color:#1e3a8a;font-size:11px;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
@@ -6221,12 +6218,12 @@
             </td>
           </tr>`;
         }).join("")
-      : `<tr><td colspan="10" class="center" style="padding:20px;color:#64748b;">No Fixed Deposits found. Click <strong>+ Add Fixed Deposit</strong>, <strong>Upload FD Excel</strong>, or <strong>Scan FD Copy (AI)</strong>.</td></tr>`;
+      : `<tr><td colspan="9" class="center" style="padding:20px;color:#64748b;">No Fixed Deposits found. Click <strong>+ Add Fixed Deposit</strong>, <strong>Upload FD Excel</strong>, or <strong>Scan FD Copy (AI)</strong>.</td></tr>`;
 
     if (tfoot) {
       tfoot.innerHTML = rows.length
         ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;font-size:10.5px;">
-            <td colspan="4" class="right" style="padding:6px 6px;color:#0f172a;">TOTAL (${rows.length})</td>
+            <td colspan="3" class="right" style="padding:6px 6px;color:#0f172a;">TOTAL (${rows.length})</td>
             <td class="right" style="padding:6px 6px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowP)}</td>
             <td class="center" style="padding:6px 4px;color:#1e3a8a;white-space:nowrap;">${sumRowP > 0 ? ((sumRowI / sumRowP) * 100).toFixed(2) + "%" : "—"}</td>
             <td class="right" style="padding:6px 6px;color:#047857;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowI)}<div style="font-size:9px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(sumRowT)}</div></td>

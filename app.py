@@ -2629,18 +2629,68 @@ def api_delete_fd(fd_id: str) -> JSONResponse:
 
 
 @app.post("/api/fds/upload")
-async def api_upload_fds_excel(file: UploadFile = File(...)) -> JSONResponse:
-    """Upload yearly multi-company Fixed Deposit Excel workbook (.xlsx) and auto-calculate interest rates."""
-    if not file.filename or not file.filename.lower().endswith((".xlsx", ".xlsm")):
-        raise HTTPException(status_code=400, detail="Please upload an Excel (.xlsx) Fixed Deposit workbook.")
-    content = await file.read()
-    try:
-        result = fd_store.import_from_excel(content, filename=file.filename)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to parse Excel file: {exc}") from exc
-    return JSONResponse({"ok": True, **result})
+async def api_upload_fds_excel(
+    file: UploadFile | None = File(None),
+    files: list[UploadFile] | None = File(None),
+) -> JSONResponse:
+    """Upload one or multiple yearly Fixed Deposit workbooks (.xlsx, .xlsm, .xls, .csv) and auto-calculate interest rates."""
+    upload_list: list[UploadFile] = []
+    if file is not None:
+        upload_list.append(file)
+    if files:
+        upload_list.extend(files)
+    if not upload_list:
+        raise HTTPException(status_code=400, detail="Please select at least one FD Excel/CSV file.")
+
+    allowed_exts = (".xlsx", ".xlsm", ".xls", ".csv")
+    agg_imported: list[str] = []
+    agg_skipped: list[str] = []
+    agg_created_cos: list[str] = []
+    total_added = 0
+    total_updated = 0
+    total_processed = 0
+    total_rates = 0
+    file_names: list[str] = []
+    last_result: dict[str, Any] = {}
+
+    for uf in upload_list:
+        fname = uf.filename or ""
+        if not fname.lower().endswith(allowed_exts):
+            raise HTTPException(
+                status_code=400,
+                detail=f'"{fname}" is not supported. Allowed formats: .xlsx, .xlsm, .xls, .csv',
+            )
+        content = await uf.read()
+        try:
+            res = fd_store.import_from_excel(content, filename=fname)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"{fname}: {exc}") from exc
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Failed to parse {fname}: {exc}") from exc
+        sm = res.get("import_summary") or {}
+        file_names.append(fname)
+        agg_imported.extend(sm.get("sheets_imported") or [])
+        agg_skipped.extend(sm.get("sheets_skipped") or [])
+        agg_created_cos.extend(sm.get("companies_created") or [])
+        total_added += int(sm.get("added") or 0)
+        total_updated += int(sm.get("updated") or 0)
+        total_processed += int(sm.get("total_processed") or 0)
+        total_rates += int(sm.get("rates_calculated") or 0)
+        last_result = res
+
+    last_result["import_summary"] = {
+        "filename": ", ".join(file_names),
+        "files_count": len(file_names),
+        "sheets_imported": agg_imported,
+        "sheets_skipped": agg_skipped,
+        "added": total_added,
+        "updated": total_updated,
+        "total_processed": total_processed,
+        "rates_calculated": total_rates,
+        "companies_created": sorted(set(agg_created_cos)),
+        "companies_total": len(last_result.get("companies") or []),
+    }
+    return JSONResponse({"ok": True, **last_result})
 
 
 FD_SCANS_DIR = DATA_DIR / "fd_scans"

@@ -1568,8 +1568,8 @@
                 </select>
                 <input type="file" id="fd-ai-scan-input" accept=".pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
                 <button id="fd-ai-scan-btn" class="btn" type="button" style="padding:6px 12px;font-size:12.5px;background:linear-gradient(135deg,#7c3aed,#6d28d9);color:#ffffff;border:none;font-weight:700;">Scan FD Copy (AI)</button>
-                <input type="file" id="fd-upload-input" accept=".xlsx,.xlsm" class="hidden" />
-                <button id="fd-upload-btn" class="btn" type="button" style="padding:6px 12px;font-size:12.5px;background:linear-gradient(135deg,#0284c7,#0369a1);color:#ffffff;border:none;font-weight:700;">Upload FD Excel (.xlsx)</button>
+                <input type="file" id="fd-upload-input" accept=".xlsx,.xlsm,.xls,.csv" multiple class="hidden" />
+                <button id="fd-upload-btn" class="btn" type="button" style="padding:6px 12px;font-size:12.5px;background:linear-gradient(135deg,#0284c7,#0369a1);color:#ffffff;border:none;font-weight:700;" title="Upload one or multiple FD files (.xlsx, .xlsm, .xls, .csv)">Upload FD Excel</button>
                 <button id="fd-add-toggle-btn" class="btn btn-primary" type="button" style="padding:6px 12px;font-size:12.5px;">+ Add Fixed Deposit</button>
                 <a href="/api/fds/download" target="_blank" class="btn btn-success" style="text-decoration:none;padding:6px 12px;font-size:12.5px;">Download Excel (.xlsx)</a>
               </div>
@@ -2183,6 +2183,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=98"></script>
+  <script src="/static/app.js?v=99"></script>
 </body>
 </html>

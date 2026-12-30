@@ -6381,22 +6381,22 @@
       el("fd-upload-input").click();
     });
     el("fd-upload-input").addEventListener("change", async (ev) => {
-      const file = ev.target.files?.[0];
-      if (!file) return;
+      const fileList = Array.from(ev.target.files || []);
+      if (!fileList.length) return;
       const btn = el("fd-upload-btn");
       const statusEl = el("fd-upload-status");
       btn.disabled = true;
-      btn.textContent = "Uploading & Calculating Rates...";
+      btn.textContent = "Uploading & Calculating...";
       if (statusEl) {
         statusEl.classList.remove("hidden");
         statusEl.style.background = "#eff6ff";
         statusEl.style.color = "#1e3a8a";
         statusEl.style.borderColor = "#bfdbfe";
-        statusEl.textContent = `Parsing "${file.name}" and calculating quarterly-compounded interest rates...`;
+        statusEl.textContent = `Parsing ${fileList.length} file(s) and calculating quarterly-compounded interest rates...`;
       }
       try {
         const fd = new FormData();
-        fd.append("file", file);
+        fileList.forEach((f) => fd.append("files", f));
         const res = await fetch("/api/fds/upload", { method: "POST", body: fd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "FD Excel upload failed.");
@@ -6409,7 +6409,7 @@
           statusEl.style.borderColor = "#a7f3d0";
           const skipTxt = sm.sheets_skipped?.length ? ` | Skipped ref sheets: ${sm.sheets_skipped.join(", ")}` : "";
           const coNew = sm.companies_created?.length ? ` | Auto-created ${sm.companies_created.length} new company(s) (Total: ${sm.companies_total || 0})` : (sm.companies_total ? ` | Companies: ${sm.companies_total}` : "");
-          statusEl.textContent = `Imported ${sm.total_processed || 0} FD records (${sm.added || 0} added, ${sm.updated || 0} updated) from ${(sm.sheets_imported || []).join(", ")}. Auto-calculated ${sm.rates_calculated || 0} interest rate(s) (Qtr. Comp. % p.a.)${coNew}${skipTxt}.`;
+          statusEl.textContent = `Imported ${sm.total_processed || 0} FD records from ${sm.files_count || 1} file(s) (${sm.added || 0} added, ${sm.updated || 0} updated): ${(sm.sheets_imported || []).join(", ")}. Auto-calculated ${sm.rates_calculated || 0} rate(s)${coNew}${skipTxt}.`;
         }
       } catch (err) {
         if (statusEl) {
@@ -6420,7 +6420,7 @@
         }
       } finally {
         btn.disabled = false;
-        btn.textContent = "Upload FD Excel (.xlsx)";
+        btn.textContent = "Upload FD Excel";
       }
     });
   }

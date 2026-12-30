@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import os
@@ -12,6 +13,34 @@ from pathlib import Path
 from typing import Any
 
 from openpyxl import load_workbook
+
+
+def _read_workbook_sheets(file_bytes: bytes, filename: str) -> list[tuple[str, list[list[Any]]]]:
+    """Read sheets from .xlsx/.xlsm (openpyxl), legacy .xls (xlrd), or .csv into (sheet_name, rows)."""
+    low = (filename or "").lower()
+    if low.endswith((".xlsx", ".xlsm")):
+        wb = load_workbook(io.BytesIO(file_bytes), data_only=True)
+        out: list[tuple[str, list[list[Any]]]] = []
+        for sname in wb.sheetnames:
+            ws = wb[sname]
+            rows = [list(r) for r in ws.iter_rows(values_only=True)]
+            out.append((sname, rows))
+        return out
+    if low.endswith(".xls"):
+        import xlrd
+
+        wb = xlrd.open_workbook(file_contents=file_bytes)
+        out = []
+        for si in range(wb.nsheets):
+            sh = wb.sheet_by_index(si)
+            rows = [[sh.cell_value(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)]
+            out.append((sh.name, rows))
+        return out
+    if low.endswith(".csv"):
+        text = file_bytes.decode("utf-8-sig", errors="replace")
+        rows = [row for row in csv.reader(io.StringIO(text))]
+        return [(Path(filename).stem, rows)]
+    raise ValueError("Unsupported file format. Please upload .xlsx, .xlsm, .xls, or .csv Fixed Deposit files.")
 
 
 def _to_float(val: Any) -> float:
@@ -42,16 +71,23 @@ def _to_clean_str(val: Any) -> str:
     return str(val).strip()
 
 
-def _parse_fy_dates(sheet_name: str) -> tuple[str, str, str]:
-    """Extract (FY label, start_date, maturity_date) from sheet names like '2022-23' or 'FY 2024-25'."""
-    m = re.search(r"(20\d{2})\s*[-_/]\s*(\d{2,4})", str(sheet_name or ""))
-    if not m:
-        return str(sheet_name or "").strip(), "", ""
-    y1 = int(m.group(1))
-    y2_raw = int(m.group(2))
-    y2 = y2_raw if y2_raw >= 100 else (y1 // 100) * 100 + y2_raw
-    fy = f"{y1}-{str(y2)[-2:]}"
-    return fy, f"{y1}-04-01", f"{y2}-03-31"
+def _parse_fy_dates(sheet_name: str, fallback_text: str = "") -> tuple[str, str, str]:
+    """Extract (FY label, start_date, maturity_date) from sheet names, title rows, or filenames."""
+    for candidate in (sheet_name, fallback_text):
+        txt = str(candidate or "")
+        m = re.search(r"(20\d{2})\s*[-_/]\s*(\d{2,4})", txt)
+        if m:
+            y1 = int(m.group(1))
+            y2_raw = int(m.group(2))
+            y2 = y2_raw if y2_raw >= 100 else (y1 // 100) * 100 + y2_raw
+            fy = f"{y1}-{str(y2)[-2:]}"
+            return fy, f"{y1}-04-01", f"{y2}-03-31"
+        m2 = re.search(r"31[\./\-]0?3[\./\-](20\d{2})", txt)
+        if m2:
+            y2 = int(m2.group(1))
+            y1 = y2 - 1
+            return f"{y1}-{str(y2)[-2:]}", f"{y1}-04-01", f"{y2}-03-31"
+    return str(sheet_name or "").strip(), "", ""
 
 
 def _calc_implied_rates(principal: float, total_interest: float) -> tuple[float, float, str]:
@@ -302,25 +338,33 @@ class FixedDepositStore:
         return False
 
     def import_from_excel(self, xlsx_bytes: bytes, filename: str = "FD.xlsx") -> dict[str, Any]:
-        """Parse yearly multi-company Fixed Deposit Excel workbook and upsert records with calculated rates."""
-        wb = load_workbook(io.BytesIO(xlsx_bytes), data_only=True)
+        """Parse yearly multi-company Fixed Deposit workbook (.xlsx/.xlsm/.xls/.csv) and upsert records with calculated rates."""
+        sheets = _read_workbook_sheets(xlsx_bytes, filename)
         parsed_rows: list[dict[str, Any]] = []
         discovered_companies: list[str] = []
         sheets_imported: list[str] = []
         sheets_skipped: list[str] = []
 
-        for sname in wb.sheetnames:
-            ws = wb[sname]
+        def _cell(rows_list: list[list[Any]], r_i: int, c_i: int) -> Any:
+            if r_i < 0 or r_i >= len(rows_list):
+                return None
+            row = rows_list[r_i]
+            if c_i < 0 or c_i >= len(row):
+                return None
+            return row[c_i]
+
+        for sname, rows_data in sheets:
             header_row_idx: int | None = None
             col_map: dict[str, int] = {}
+            max_cols = max((len(r) for r in rows_data[:12]), default=0)
 
-            # Detect header row by scanning top 10 rows
-            for r_idx in range(1, min(11, ws.max_row + 1)):
-                vals = [_to_clean_str(ws.cell(r_idx, c).value).lower() for c in range(1, min(25, ws.max_column + 1))]
+            # Detect header row by scanning top 12 rows
+            for r_idx in range(min(12, len(rows_data))):
+                vals = [_to_clean_str(_cell(rows_data, r_idx, c)).lower() for c in range(min(30, max_cols))]
                 joined = " | ".join(vals)
                 if ("company" in joined or "name of company" in joined) and ("bank" in joined) and ("principle" in joined or "principal" in joined):
                     header_row_idx = r_idx
-                    for ci, h in enumerate(vals, start=1):
+                    for ci, h in enumerate(vals):
                         if not h:
                             continue
                         if "company" in h:
@@ -359,12 +403,12 @@ class FixedDepositStore:
 
             if header_row_idx is None or "company_name" not in col_map or "principal_amount" not in col_map:
                 # Still auto-create company names from reference sheets (e.g. Sheet1 / Dattaniji) if present
-                for r_idx in range(1, min(6, ws.max_row + 1)):
-                    vals = [_to_clean_str(ws.cell(r_idx, c).value).lower() for c in range(1, min(15, ws.max_column + 1))]
-                    for ci, h in enumerate(vals, start=1):
+                for r_idx in range(min(6, len(rows_data))):
+                    vals = [_to_clean_str(_cell(rows_data, r_idx, c)).lower() for c in range(min(15, max_cols))]
+                    for ci, h in enumerate(vals):
                         if "company" in h:
-                            for dr in range(r_idx + 1, ws.max_row + 1):
-                                cname = _to_clean_str(ws.cell(dr, ci).value)
+                            for dr in range(r_idx + 1, len(rows_data)):
+                                cname = _to_clean_str(_cell(rows_data, dr, ci))
                                 if cname and not any(t in cname.lower() for t in ("grand total", "grant total", "total")):
                                     discovered_companies.append(cname)
                             break
@@ -374,12 +418,13 @@ class FixedDepositStore:
                 sheets_skipped.append(sname)
                 continue
 
-            fy, fy_start, fy_end = _parse_fy_dates(sname)
+            title_text = " ".join(_to_clean_str(_cell(rows_data, r_t, c)) for r_t in range(header_row_idx) for c in range(min(10, max_cols)))
+            fy, fy_start, fy_end = _parse_fy_dates(sname, fallback_text=f"{title_text} {filename}")
             sheet_count = 0
 
-            for r_idx in range(header_row_idx + 1, ws.max_row + 1):
-                comp = _to_clean_str(ws.cell(r_idx, col_map["company_name"]).value)
-                bank = _to_clean_str(ws.cell(r_idx, col_map["bank_name"]).value) if "bank_name" in col_map else ""
+            for r_idx in range(header_row_idx + 1, len(rows_data)):
+                comp = _to_clean_str(_cell(rows_data, r_idx, col_map["company_name"]))
+                bank = _to_clean_str(_cell(rows_data, r_idx, col_map["bank_name"])) if "bank_name" in col_map else ""
                 if not comp:
                     continue
                 comp_low = comp.lower()
@@ -387,27 +432,27 @@ class FixedDepositStore:
                     continue
                 discovered_companies.append(comp)
 
-                principal = _to_float(ws.cell(r_idx, col_map["principal_amount"]).value)
-                int_paid = _to_float(ws.cell(r_idx, col_map["interest_paid"]).value) if "interest_paid" in col_map else 0.0
-                int_acc = _to_float(ws.cell(r_idx, col_map["interest_accrued"]).value) if "interest_accrued" in col_map else 0.0
-                tot_int = _to_float(ws.cell(r_idx, col_map["total_interest"]).value) if "total_interest" in col_map else 0.0
+                principal = _to_float(_cell(rows_data, r_idx, col_map["principal_amount"]))
+                int_paid = _to_float(_cell(rows_data, r_idx, col_map["interest_paid"])) if "interest_paid" in col_map else 0.0
+                int_acc = _to_float(_cell(rows_data, r_idx, col_map["interest_accrued"])) if "interest_accrued" in col_map else 0.0
+                tot_int = _to_float(_cell(rows_data, r_idx, col_map["total_interest"])) if "total_interest" in col_map else 0.0
                 if tot_int == 0.0 and (int_paid != 0.0 or int_acc != 0.0):
                     tot_int = round(int_paid + int_acc, 2)
-                tds = _to_float(ws.cell(r_idx, col_map["tds_deducted"]).value) if "tds_deducted" in col_map else 0.0
-                received = _to_float(ws.cell(r_idx, col_map["received_during"]).value) if "received_during" in col_map else 0.0
-                closing = _to_float(ws.cell(r_idx, col_map["closing_balance"]).value) if "closing_balance" in col_map else 0.0
-                stmt_bal = _to_float(ws.cell(r_idx, col_map["statement_balance"]).value) if "statement_balance" in col_map else 0.0
-                stmt_diff = _to_float(ws.cell(r_idx, col_map["statement_difference"]).value) if "statement_difference" in col_map else 0.0
+                tds = _to_float(_cell(rows_data, r_idx, col_map["tds_deducted"])) if "tds_deducted" in col_map else 0.0
+                received = _to_float(_cell(rows_data, r_idx, col_map["received_during"])) if "received_during" in col_map else 0.0
+                closing = _to_float(_cell(rows_data, r_idx, col_map["closing_balance"])) if "closing_balance" in col_map else 0.0
+                stmt_bal = _to_float(_cell(rows_data, r_idx, col_map["statement_balance"])) if "statement_balance" in col_map else 0.0
+                stmt_diff = _to_float(_cell(rows_data, r_idx, col_map["statement_difference"])) if "statement_difference" in col_map else 0.0
 
                 # Skip empty / zero-activity rows
                 if principal == 0.0 and tot_int == 0.0 and received == 0.0 and closing == 0.0:
                     continue
 
-                cid = _to_clean_str(ws.cell(r_idx, col_map["cid"]).value) if "cid" in col_map else ""
-                branch = _to_clean_str(ws.cell(r_idx, col_map["branch"]).value) if "branch" in col_map else ""
-                fd_no = _to_clean_str(ws.cell(r_idx, col_map["fd_number"]).value) if "fd_number" in col_map else ""
+                cid = _to_clean_str(_cell(rows_data, r_idx, col_map["cid"])) if "cid" in col_map else ""
+                branch = _to_clean_str(_cell(rows_data, r_idx, col_map["branch"])) if "branch" in col_map else ""
+                fd_no = _to_clean_str(_cell(rows_data, r_idx, col_map["fd_number"])) if "fd_number" in col_map else ""
 
-                explicit_rate = _to_float(ws.cell(r_idx, col_map["interest_rate"]).value) if "interest_rate" in col_map else 0.0
+                explicit_rate = _to_float(_cell(rows_data, r_idx, col_map["interest_rate"])) if "interest_rate" in col_map else 0.0
                 if explicit_rate > 0:
                     nom_rate = round(explicit_rate, 2)
                     eff_rate = round((tot_int / principal) * 100.0, 2) if principal > 0 and tot_int > 0 else nom_rate

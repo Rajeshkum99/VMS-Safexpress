@@ -4949,7 +4949,6 @@
                 <td><span class="badge ${catCls}">${escapeHtml(r.category || "—")}</span></td>
                 <td>${escapeHtml(r.sub_category || "—")}</td>
                 <td>${escapeHtml(r.mismatch_reason || "—")}</td>
-                <td style="max-width:260px;white-space:normal;">${escapeHtml(r.error_message || "—")}</td>
                 <td>${r.supplier_gstin ? `<span class="vendor-link gstin-check-link" data-gstin="${escapeHtml(r.supplier_gstin)}" title="Click to check GSTIN &amp; Return Filing status">${escapeHtml(r.supplier_gstin)}</span>` : "—"}</td>
                 <td><span class="vendor-link gst-vendor-jump" data-vendor="${escapeHtml(r.supplier_name || "")}">${escapeHtml(r.supplier_name || "—")}</span></td>
                 <td>${escapeHtml(r.invoice_no || "—")}</td>
@@ -4962,11 +4961,10 @@
                 <td class="right">${fmtAmount(r.sgst_amt)}</td>
                 <td>${escapeHtml(r.state || "—")}</td>
                 <td>${escapeHtml(r.period || "—")}</td>
-                <td>${escapeHtml(r.source_file || "—")}</td>
               </tr>`;
           })
           .join("")
-      : `<tr><td colspan="19" class="center">No GST mismatch rows match the current filter.</td></tr>`;
+      : `<tr><td colspan="17" class="center">No GST mismatch rows match the current filter.</td></tr>`;
     renderGstVendorSummary();
   };
 

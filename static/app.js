@@ -5193,18 +5193,18 @@
             const contactStr = contactParts.length ? contactParts.join(" | ") : "—";
             return `
               <tr data-gkey="${escapeHtml(g.key)}" data-sname="${escapeHtml(g.supplier_name)}" data-gstin="${escapeHtml(g.supplier_gstin)}">
-                <td class="center">${idx + 1}</td>
-                <td><span class="vendor-link gst-sum-filter-vendor" data-vendor="${escapeHtml(g.supplier_name)}" title="Click to filter invoices above">${escapeHtml(g.supplier_name)}</span></td>
-                <td>${g.supplier_gstin ? `<span class="vendor-link gstin-check-link" data-gstin="${escapeHtml(g.supplier_gstin)}" title="Click to check GSTIN &amp; Return Filing status">${escapeHtml(g.supplier_gstin)}</span>` : "—"}</td>
-                <td style="font-size:11.5px;max-width:210px;white-space:normal;">${escapeHtml(contactStr)}</td>
-                <td class="center"><strong>${g.count}</strong></td>
-                <td class="right">${fmtAmount(g.taxable)}</td>
-                <td class="right"><strong>${fmtAmount(g.gst)}</strong></td>
-                <td class="right">${fmtAmount(g.inv)}</td>
-                <td class="center gst-fu-status-cell"><span class="badge ${statusBadge(g.status)}">${escapeHtml(g.status)}</span></td>
-                <td class="gst-fu-remarks-cell" style="max-width:240px;white-space:normal;">${escapeHtml(g.remarks || "—")}</td>
-                <td class="center gst-fu-action-cell" style="white-space:nowrap;">
-                  <button type="button" class="btn btn-secondary btn-sm gst-fu-edit-btn" style="padding:4px 10px;font-size:11.5px;">Edit</button>
+                <td class="center" style="padding:6px 4px;font-size:12px;">${idx + 1}</td>
+                <td style="padding:6px 6px;word-break:break-word;font-size:12.5px;"><span class="vendor-link gst-sum-filter-vendor" data-vendor="${escapeHtml(g.supplier_name)}" title="Click to filter invoices above" style="font-weight:700;">${escapeHtml(g.supplier_name)}</span></td>
+                <td style="padding:6px 5px;word-break:break-all;font-size:11.5px;">${g.supplier_gstin ? `<span class="vendor-link gstin-check-link" data-gstin="${escapeHtml(g.supplier_gstin)}" title="Click to check GSTIN &amp; Return Filing status">${escapeHtml(g.supplier_gstin)}</span>` : "—"}</td>
+                <td style="padding:6px 6px;font-size:11.5px;white-space:normal;word-break:break-word;line-height:1.3;">${escapeHtml(contactStr)}</td>
+                <td class="center" style="padding:6px 3px;font-size:13px;"><strong>${g.count}</strong></td>
+                <td class="right" style="padding:6px 6px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;">${fmtAmount(g.taxable)}</td>
+                <td class="right" style="padding:6px 6px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;"><strong>${fmtAmount(g.gst)}</strong></td>
+                <td class="right" style="padding:6px 6px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;">${fmtAmount(g.inv)}</td>
+                <td class="center gst-fu-status-cell" style="padding:6px 4px;"><span class="badge ${statusBadge(g.status)}" style="font-size:10.5px;padding:3px 7px;white-space:nowrap;">${escapeHtml(g.status)}</span></td>
+                <td class="gst-fu-remarks-cell" style="padding:6px 6px;font-size:11.5px;white-space:normal;word-break:break-word;line-height:1.3;">${escapeHtml(g.remarks || "—")}</td>
+                <td class="center gst-fu-action-cell" style="padding:6px 4px;white-space:nowrap;">
+                  <button type="button" class="btn btn-secondary btn-sm gst-fu-edit-btn" style="padding:4px 9px;font-size:11.5px;">Edit</button>
                 </td>
               </tr>`;
           })
@@ -5213,12 +5213,12 @@
 
     if (tfoot) {
       tfoot.innerHTML = list.length
-        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;">
+        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;font-size:12.5px;">
             <td colspan="4" class="right" style="padding:8px 10px;color:#0f172a;">TOTAL (${list.length} supplier${list.length === 1 ? "" : "s"})</td>
-            <td class="center" style="padding:8px 6px;color:#0f172a;">${totDocs}</td>
-            <td class="right" style="padding:8px 8px;color:#0f172a;white-space:nowrap;">₹${fmtAmount(totTaxable)}</td>
-            <td class="right" style="padding:8px 8px;color:#b91c1c;white-space:nowrap;">₹${fmtAmount(totGst)}</td>
-            <td class="right" style="padding:8px 8px;color:#0f172a;white-space:nowrap;">₹${fmtAmount(totInv)}</td>
+            <td class="center" style="padding:8px 4px;color:#0f172a;font-size:13px;">${totDocs}</td>
+            <td class="right" style="padding:8px 6px;color:#0f172a;white-space:nowrap;font-size:13px;">₹${fmtAmount(totTaxable)}</td>
+            <td class="right" style="padding:8px 6px;color:#b91c1c;white-space:nowrap;font-size:13px;">₹${fmtAmount(totGst)}</td>
+            <td class="right" style="padding:8px 6px;color:#0f172a;white-space:nowrap;font-size:13px;">₹${fmtAmount(totInv)}</td>
             <td colspan="3" style="padding:8px 6px;font-size:11px;color:#475569;">Filtered Total</td>
           </tr>`
         : "";

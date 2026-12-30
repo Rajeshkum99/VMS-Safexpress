@@ -6186,38 +6186,39 @@
           const effSub = x.effective_yield_pct && Math.abs(x.effective_yield_pct - x.interest_rate) > 0.01
             ? `<div class="hint" style="font-size:9.5px;color:#475569;">Eff ${Number(x.effective_yield_pct).toFixed(2)}%</div>`
             : "";
-          const scanIcon = x.scan_url ? `<span title="Bank Scan Attached" style="display:inline-block;margin-left:4px;font-size:10px;background:#dcfce7;color:#166534;padding:1px 5px;border-radius:999px;font-weight:700;">PDF</span>` : "";
+          const statusLabel = x.computed_status === "Closed / Redeemed" ? "Closed" : x.computed_status;
+          const scanIcon = x.scan_url ? `<span title="Bank Scan Attached" style="display:inline-block;margin-left:3px;font-size:9px;background:#dcfce7;color:#166534;padding:0 4px;border-radius:999px;font-weight:700;">PDF</span>` : "";
           return `<tr data-fdid="${escapeHtml(x.fd_id)}" style="transition:background 0.12s;">
-            <td class="center" style="color:#64748b;font-weight:600;">${idx + 1}</td>
-            <td style="padding:7px 8px;line-height:1.25;">
-              <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="color:#0f172a;font-weight:700;text-decoration:none;border-bottom:1px dashed #94a3b8;">${escapeHtml(x.company_name)}</a>${scanIcon}
-              <div style="font-size:10.5px;color:#475569;margin-top:2px;">${escapeHtml(x.bank_name)}${escapeHtml(cidSub)}</div>
+            <td class="center" style="color:#64748b;font-weight:600;padding:4px 2px;">${idx + 1}</td>
+            <td style="padding:4px 5px;line-height:1.18;overflow:hidden;text-overflow:ellipsis;">
+              <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="color:#0f172a;font-weight:700;text-decoration:none;border-bottom:1px dashed #94a3b8;font-size:11px;">${escapeHtml(x.company_name)}</a>${scanIcon}
+              <div style="font-size:9.8px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(x.bank_name)}${escapeHtml(cidSub)}</div>
             </td>
-            <td style="padding:7px 8px;">
-              <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#1d4ed8;font-weight:600;text-decoration:none;">${escapeHtml(x.fd_number || "—")}</a>
+            <td style="padding:4px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:#1d4ed8;font-weight:600;text-decoration:none;">${escapeHtml(x.fd_number || "—")}</a>
             </td>
-            <td class="center" style="padding:7px 6px;line-height:1.2;">
-              <span style="display:inline-block;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:5px;padding:1px 6px;font-size:10.5px;font-weight:700;white-space:nowrap;">${escapeHtml(fyTxt)}</span>
-              ${dateSub ? `<div style="font-size:9.5px;color:#64748b;margin-top:2px;white-space:nowrap;">${escapeHtml(dateSub)}</div>` : ""}
+            <td class="center" style="padding:4px 2px;line-height:1.15;">
+              <span style="display:inline-block;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:4px;padding:1px 4px;font-size:9.5px;font-weight:700;white-space:nowrap;">${escapeHtml(fyTxt)}</span>
+              ${dateSub ? `<div style="font-size:8.8px;color:#64748b;white-space:nowrap;">${escapeHtml(dateSub)}</div>` : ""}
             </td>
-            <td class="right" style="padding:7px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;">${fmtAmount(x.principal_amount)}</td>
-            <td class="center" style="padding:7px 6px;line-height:1.2;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Effective FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
-              <strong style="color:#1e3a8a;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
+            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;">${fmtAmount(x.principal_amount)}</td>
+            <td class="center" style="padding:4px 2px;line-height:1.12;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Effective FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
+              <strong style="color:#1e3a8a;font-size:10.8px;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
             </td>
-            <td class="right" style="padding:7px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;line-height:1.2;">
+            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;line-height:1.15;">
               ${fmtAmount(x.interest_earned)}${tdsSub}
             </td>
-            <td class="right" style="padding:7px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2;">
+            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;">
               <strong style="color:#0f172a;">${fmtAmount(x.maturity_amount)}</strong>${recdSub}
             </td>
-            <td class="center" style="padding:7px 6px;white-space:nowrap;">
-              <span class="badge ${fdBadgeClass(x.computed_status)}">${escapeHtml(x.computed_status)}</span>
+            <td class="center" style="padding:4px 2px;white-space:nowrap;">
+              <span class="badge ${fdBadgeClass(x.computed_status)}" style="font-size:9.5px;padding:2px 6px;" title="${escapeHtml(x.computed_status)}">${escapeHtml(statusLabel)}</span>
             </td>
-            <td class="center" style="padding:7px 6px;white-space:nowrap;">
-              <button type="button" class="btn btn-sm fd-deep-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 8px;font-size:10.5px;background:#0f172a;color:#fff;border:none;font-weight:600;margin-right:3px;">View</button>
-              <button type="button" class="btn btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 7px;font-size:10.5px;margin-right:3px;background:#7c3aed;color:#fff;border:none;font-weight:600;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
-              <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 7px;font-size:10.5px;margin-right:3px;">Edit</button>
-              <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 7px;font-size:10.5px;">Del</button>
+            <td class="center" style="padding:4px 2px;white-space:nowrap;">
+              <button type="button" class="btn btn-sm fd-deep-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;background:#0f172a;color:#fff;border:none;font-weight:600;margin-right:2px;">View</button>
+              <button type="button" class="btn btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;margin-right:2px;background:#7c3aed;color:#fff;border:none;font-weight:600;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
+              <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;margin-right:2px;">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;">Del</button>
             </td>
           </tr>`;
         }).join("")

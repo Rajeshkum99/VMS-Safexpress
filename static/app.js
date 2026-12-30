@@ -6209,12 +6209,7 @@
               <span class="badge ${fdBadgeClass(x.computed_status)}" style="font-size:9.5px;padding:2px 6px;" title="${escapeHtml(x.computed_status)}">${escapeHtml(statusShort)}</span>
             </td>
             <td class="center" style="padding:4px 4px;white-space:nowrap;">
-              <div style="display:inline-flex;gap:2px;align-items:center;">
-                <button type="button" class="btn btn-sm fd-deep-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;background:#0f172a;color:#fff;border:none;font-weight:600;">View</button>
-                <button type="button" class="btn btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;background:#7c3aed;color:#fff;border:none;font-weight:600;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
-                <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;">Edit</button>
-                <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;">Del</button>
-              </div>
+              <button type="button" class="btn btn-sm fd-actions-toggle" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 9px;font-size:10px;background:#0f172a;color:#fff;border:none;font-weight:600;border-radius:6px;cursor:pointer;">Actions ▾</button>
             </td>
           </tr>`;
         }).join("")
@@ -6535,127 +6530,179 @@
   ["fdd-close", "fdd-close-2"].forEach((id) => {
     if (el(id)) el(id).addEventListener("click", closeFdDeepView);
   });
+  let _fdMenuEl = null;
+  const closeFdActionMenu = () => {
+    if (_fdMenuEl) { _fdMenuEl.remove(); _fdMenuEl = null; }
+  };
+  document.addEventListener("click", (ev) => {
+    if (_fdMenuEl && !ev.target.closest(".fd-actions-toggle") && !ev.target.closest("#fd-floating-menu")) {
+      closeFdActionMenu();
+    }
+  });
+
+  const triggerFdEdit = (id) => {
+    const rec = (_fdData.fds || []).find((x) => x.fd_id === id);
+    if (!rec) return;
+    clearFdForm();
+    if (el("fd-edit-id")) el("fd-edit-id").value = rec.fd_id;
+    if (el("fd-form-title")) el("fd-form-title").textContent = `Edit Fixed Deposit — ${rec.company_name}`;
+    if (el("fd-company")) el("fd-company").value = rec.company_name || "";
+    if (el("fd-bank")) el("fd-bank").value = rec.bank_name || "";
+    if (el("fd-branch")) el("fd-branch").value = rec.branch || "";
+    if (el("fd-number")) el("fd-number").value = rec.fd_number || "";
+    if (el("fd-type")) el("fd-type").value = rec.fd_type || "Cumulative";
+    if (el("fd-principal")) el("fd-principal").value = rec.principal_amount ?? "";
+    if (el("fd-rate")) el("fd-rate").value = rec.interest_rate ?? "";
+    if (el("fd-start")) el("fd-start").value = rec.start_date || "";
+    if (el("fd-maturity-date")) el("fd-maturity-date").value = rec.maturity_date || "";
+    if (el("fd-maturity-amt")) el("fd-maturity-amt").value = rec.maturity_amount ?? "";
+    if (el("fd-tds")) el("fd-tds").value = rec.tds_deducted ?? "";
+    if (el("fd-status")) el("fd-status").value = rec.status || "Active";
+    if (el("fd-lien")) el("fd-lien").value = rec.lien_or_purpose || "";
+    if (el("fd-remarks")) el("fd-remarks").value = rec.remarks || "";
+    if (el("fd-scan-filename")) el("fd-scan-filename").value = rec.scan_filename || "";
+    if (el("fd-scan-stored-name")) el("fd-scan-stored-name").value = rec.scan_stored_name || "";
+    if (el("fd-scan-url")) el("fd-scan-url").value = rec.scan_url || "";
+    if (el("fd-fy")) el("fd-fy").value = rec.financial_year || "";
+    if (el("fd-cid")) el("fd-cid").value = rec.cid || "";
+    if (el("fd-rate-source")) el("fd-rate-source").value = rec.rate_source || "";
+    if (el("fd-scan-preview")) {
+      el("fd-scan-preview").innerHTML = rec.scan_url
+        ? `Scan Stored: <a href="${escapeHtml(rec.scan_url)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">${escapeHtml(rec.scan_filename || "View Copy")}</a>`
+        : "";
+    }
+    updateFdCalcPreview();
+    el("fd-form-panel")?.classList.remove("hidden");
+  };
+
+  const triggerFdScan = (id) => {
+    if (!id) return;
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".pdf,.png,.jpg,.jpeg,.webp";
+    inp.addEventListener("change", async () => {
+      const f = inp.files?.[0];
+      if (!f) return;
+      const statusEl = el("fd-upload-status");
+      if (statusEl) {
+        statusEl.classList.remove("hidden");
+        statusEl.style.background = "#f5f3ff";
+        statusEl.style.color = "#5b21b6";
+        statusEl.style.borderColor = "#ddd6fe";
+        statusEl.textContent = `Uploading "${f.name}" & extracting figures via Gemini AI...`;
+      }
+      try {
+        const fd = new FormData();
+        fd.append("file", f);
+        fd.append("auto_fill", "true");
+        const res = await fetch(`/api/fds/${encodeURIComponent(id)}/scan`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to attach scan.");
+        _fdData = data;
+        renderFds();
+        if (statusEl) {
+          statusEl.style.background = "#ecfdf5";
+          statusEl.style.color = "#065f46";
+          statusEl.style.borderColor = "#a7f3d0";
+          statusEl.textContent = `Stored scan copy "${f.name}" on FD & updated figures via ${data.extractor_mode || "AI"}.`;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.background = "#fef2f2";
+          statusEl.style.color = "#991b1b";
+          statusEl.style.borderColor = "#fecaca";
+          statusEl.textContent = `Scan failed: ${err.message}`;
+        }
+      }
+    });
+    inp.click();
+  };
+
+  const triggerFdDelete = async (id) => {
+    if (!id || !confirm("Delete this Fixed Deposit record?")) return;
+    try {
+      const res = await fetch(`/api/fds/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (res.ok) {
+        _fdData = data;
+        renderFds();
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast("FD deleted ✓");
+      }
+    } catch (_) {}
+  };
+
+  const openFdActionMenu = (btn, id) => {
+    closeFdActionMenu();
+    const rec = (_fdData.fds || []).find((x) => x.fd_id === id);
+    if (!rec) return;
+    const rect = btn.getBoundingClientRect();
+    const menu = document.createElement("div");
+    menu.id = "fd-floating-menu";
+    menu.style.cssText = "position:fixed;z-index:1500;min-width:165px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;box-shadow:0 10px 28px rgba(15,23,42,0.18);padding:4px;font-size:12px;";
+    const mkBtn = (label, color, onClick) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.style.cssText = `display:block;width:100%;text-align:left;padding:6px 10px;border:none;background:transparent;color:${color};font-weight:600;border-radius:6px;cursor:pointer;font-size:11.5px;`;
+      b.onmouseenter = () => { b.style.background = "#f1f5f9"; };
+      b.onmouseleave = () => { b.style.background = "transparent"; };
+      b.onclick = () => { closeFdActionMenu(); onClick(); };
+      return b;
+    };
+    menu.appendChild(mkBtn("View (Deep View)", "#0f172a", () => openFdDeepView(id)));
+    if (rec.scan_url) {
+      menu.appendChild(mkBtn("Open Stored Scan ↗", "#047857", () => window.open(rec.scan_url, "_blank")));
+    }
+    menu.appendChild(mkBtn("Scan / AI Extract", "#6d28d9", () => triggerFdScan(id)));
+    menu.appendChild(mkBtn("Edit FD Details", "#1d4ed8", () => triggerFdEdit(id)));
+    const sep = document.createElement("div");
+    sep.style.cssText = "height:1px;background:#e2e8f0;margin:3px 4px;";
+    menu.appendChild(sep);
+    menu.appendChild(mkBtn("Delete FD", "#b91c1c", () => triggerFdDelete(id)));
+
+    document.body.appendChild(menu);
+    const mw = 170;
+    const mh = menu.offsetHeight || 150;
+    const left = Math.min(window.innerWidth - mw - 8, Math.max(8, rect.right - mw));
+    const top = rect.bottom + mh + 8 > window.innerHeight ? Math.max(8, rect.top - mh - 4) : rect.bottom + 4;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    _fdMenuEl = menu;
+  };
+
   if (el("fdd-edit-btn")) {
     el("fdd-edit-btn").addEventListener("click", () => {
       closeFdDeepView();
-      const btn = document.querySelector(`.fd-edit-btn[data-fdid="${_deepFdId}"]`);
-      if (btn) btn.click();
+      triggerFdEdit(_deepFdId);
     });
   }
   if (el("fdd-del-btn")) {
     el("fdd-del-btn").addEventListener("click", () => {
-      const btn = document.querySelector(`.fd-del-btn[data-fdid="${_deepFdId}"]`);
-      if (btn) { closeFdDeepView(); btn.click(); }
+      const id = _deepFdId;
+      closeFdDeepView();
+      triggerFdDelete(id);
     });
   }
   if (el("fdd-scan-btn")) {
     el("fdd-scan-btn").addEventListener("click", () => {
-      const btn = document.querySelector(`.fd-row-scan-btn[data-fdid="${_deepFdId}"]`);
-      if (btn) { closeFdDeepView(); btn.click(); }
+      const id = _deepFdId;
+      closeFdDeepView();
+      triggerFdScan(id);
     });
   }
 
   if (el("fd-tbody")) {
     el("fd-tbody").addEventListener("click", async (ev) => {
+      const toggleBtn = ev.target.closest(".fd-actions-toggle");
+      if (toggleBtn) {
+        ev.stopPropagation();
+        openFdActionMenu(toggleBtn, toggleBtn.dataset.fdid);
+        return;
+      }
       const deepEl = ev.target.closest(".fd-deep-btn, .fd-deep-link");
       if (deepEl) {
         openFdDeepView(deepEl.dataset.fdid);
         return;
-      }
-      const editBtn = ev.target.closest(".fd-edit-btn");
-      const delBtn = ev.target.closest(".fd-del-btn");
-      const scanRowBtn = ev.target.closest(".fd-row-scan-btn");
-      if (scanRowBtn) {
-        const id = scanRowBtn.dataset.fdid;
-        if (!id) return;
-        const inp = document.createElement("input");
-        inp.type = "file";
-        inp.accept = ".pdf,.png,.jpg,.jpeg,.webp";
-        inp.addEventListener("change", async () => {
-          const f = inp.files?.[0];
-          if (!f) return;
-          scanRowBtn.disabled = true;
-          scanRowBtn.textContent = "AI...";
-          const statusEl = el("fd-upload-status");
-          try {
-            const fd = new FormData();
-            fd.append("file", f);
-            fd.append("auto_fill", "true");
-            const res = await fetch(`/api/fds/${encodeURIComponent(id)}/scan`, { method: "POST", body: fd });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "Failed to attach scan.");
-            _fdData = data;
-            renderFds();
-            if (statusEl) {
-              statusEl.classList.remove("hidden");
-              statusEl.style.background = "#ecfdf5";
-              statusEl.style.color = "#065f46";
-              statusEl.style.borderColor = "#a7f3d0";
-              statusEl.textContent = `Stored scan copy "${f.name}" on FD & updated figures via ${data.extractor_mode || "AI"}.`;
-            }
-          } catch (err) {
-            if (statusEl) {
-              statusEl.classList.remove("hidden");
-              statusEl.style.background = "#fef2f2";
-              statusEl.style.color = "#991b1b";
-              statusEl.style.borderColor = "#fecaca";
-              statusEl.textContent = `Row scan failed: ${err.message}`;
-            }
-          } finally {
-            scanRowBtn.disabled = false;
-            scanRowBtn.textContent = "Scan";
-          }
-        });
-        inp.click();
-      } else if (editBtn) {
-        const id = editBtn.dataset.fdid;
-        const rec = (_fdData.fds || []).find((x) => x.fd_id === id);
-        if (!rec) return;
-        clearFdForm();
-        if (el("fd-edit-id")) el("fd-edit-id").value = rec.fd_id;
-        if (el("fd-form-title")) el("fd-form-title").textContent = `Edit Fixed Deposit — ${rec.company_name}`;
-        if (el("fd-company")) el("fd-company").value = rec.company_name || "";
-        if (el("fd-bank")) el("fd-bank").value = rec.bank_name || "";
-        if (el("fd-branch")) el("fd-branch").value = rec.branch || "";
-        if (el("fd-number")) el("fd-number").value = rec.fd_number || "";
-        if (el("fd-type")) el("fd-type").value = rec.fd_type || "Cumulative";
-        if (el("fd-principal")) el("fd-principal").value = rec.principal_amount ?? "";
-        if (el("fd-rate")) el("fd-rate").value = rec.interest_rate ?? "";
-        if (el("fd-start")) el("fd-start").value = rec.start_date || "";
-        if (el("fd-maturity-date")) el("fd-maturity-date").value = rec.maturity_date || "";
-        if (el("fd-maturity-amt")) el("fd-maturity-amt").value = rec.maturity_amount ?? "";
-        if (el("fd-tds")) el("fd-tds").value = rec.tds_deducted ?? "";
-        if (el("fd-status")) el("fd-status").value = rec.status || "Active";
-        if (el("fd-lien")) el("fd-lien").value = rec.lien_or_purpose || "";
-        if (el("fd-remarks")) el("fd-remarks").value = rec.remarks || "";
-        if (el("fd-scan-filename")) el("fd-scan-filename").value = rec.scan_filename || "";
-        if (el("fd-scan-stored-name")) el("fd-scan-stored-name").value = rec.scan_stored_name || "";
-        if (el("fd-scan-url")) el("fd-scan-url").value = rec.scan_url || "";
-        if (el("fd-fy")) el("fd-fy").value = rec.financial_year || "";
-        if (el("fd-cid")) el("fd-cid").value = rec.cid || "";
-        if (el("fd-rate-source")) el("fd-rate-source").value = rec.rate_source || "";
-        if (el("fd-scan-preview")) {
-          el("fd-scan-preview").innerHTML = rec.scan_url
-            ? `Scan Stored: <a href="${escapeHtml(rec.scan_url)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">${escapeHtml(rec.scan_filename || "View Copy")}</a>`
-            : "";
-        }
-        updateFdCalcPreview();
-        el("fd-form-panel")?.classList.remove("hidden");
-      } else if (delBtn) {
-        const id = delBtn.dataset.fdid;
-        if (!id || !confirm("Delete this Fixed Deposit record?")) return;
-        delBtn.disabled = true;
-        try {
-          const res = await fetch(`/api/fds/${encodeURIComponent(id)}`, { method: "DELETE" });
-          const data = await res.json();
-          if (res.ok) {
-            _fdData = data;
-            renderFds();
-            if (typeof showAutoSaveToast === "function") showAutoSaveToast("FD deleted ✓");
-          }
-        } catch (_) {
-          delBtn.disabled = false;
-        }
       }
     });
   }

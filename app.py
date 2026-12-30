@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -569,14 +570,24 @@ def api_manual_update(req: ManualUpdateRequest) -> JSONResponse:
     elif req.amwpl_balance is not None:
         calc_diff = round(-req.amwpl_balance, 2)
 
+    old_rem = str((req.old_values or {}).get("remarks") or "").strip()
+    new_rem = str(req.remarks or "").strip()
+    new_rem1 = str(req.remarks1 or "").strip()
+    effective_remarks = new_rem
+    if (not effective_remarks or effective_remarks.lower() == old_rem.lower()) and new_rem1:
+        if re.search(r"\badvance\b", new_rem1, re.IGNORECASE):
+            effective_remarks = "Advance"
+    if not effective_remarks:
+        effective_remarks = old_rem or "Disputed"
+
     new_values = {
         "vendor_number": req.vendor_number,
         "vendor_name": req.vendor_name,
         "sfx_balance": req.sfx_balance,
         "amwpl_balance": req.amwpl_balance,
         "difference": calc_diff,
-        "remarks": req.remarks,
-        "remarks1": req.remarks1,
+        "remarks": effective_remarks,
+        "remarks1": new_rem1,
     }
     try:
         event = audit_store.record_manual_update(
@@ -591,7 +602,7 @@ def api_manual_update(req: ManualUpdateRequest) -> JSONResponse:
     sx_parsed: ParsedSource | None = _ACTIVE_SESSION.get("safexpress")
     am_parsed: ParsedSource | None = _ACTIVE_SESSION.get("assetmax") or _ACTIVE_SESSION.get("assetmax_live")
     if sx_parsed is None or am_parsed is None:
-        return JSONResponse({"event": event, "audit": audit_store.get_state()})
+        return JSONResponse({"event": event, "audit": audit_store.get_state(), "updated_remarks": effective_remarks})
 
     result = reconcile_sources(
         sx_parsed,
@@ -602,6 +613,7 @@ def api_manual_update(req: ManualUpdateRequest) -> JSONResponse:
     payload = result.to_dict()
     payload["uploaded_at"] = _ACTIVE_SESSION.get("uploaded_at")
     payload["event"] = event
+    payload["updated_remarks"] = effective_remarks
     payload["audit"] = audit_store.get_state()
     payload["assetmax_sections"] = split_assetmax_sections(am_parsed.records)
     return JSONResponse(payload)

@@ -465,6 +465,10 @@ tr.row-missing-am { background: var(--missing-am-bg); }
 .badge-mismatch { background: var(--mismatch-pill); color: var(--mismatch-text); }
 .badge-missing-sx { background: var(--missing-sx-pill); color: var(--missing-sx-text); }
 .badge-missing-am { background: var(--missing-am-pill); color: var(--missing-am-text); }
+.badge-advance { background: #e0e7ff; color: #3730a3; }
+.badge-ledger { background: #f3e8ff; color: #6b21a8; }
+.badge-not-booked { background: #ffedd5; color: #9a3412; }
+.badge-custom { background: #ccfbf1; color: #115e59; }
 
 .conf-badge { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; }
 .conf-high { background: #dcfce7; color: #166534; }

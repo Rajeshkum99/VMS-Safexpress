@@ -1274,6 +1274,87 @@
     }
   };
 
+  const remarkBadgeClass = (remarks, matchStatus) => {
+    const r = String(remarks || "").trim().toLowerCase();
+    if (r === "advance") return "badge-advance";
+    if (r === "ledger") return "badge-ledger";
+    if (r === "invoice not booked by sfx") return "badge-not-booked";
+    if (r === "matched") return "badge-matched";
+    if (r === "disputed") return "badge-mismatch";
+    if (r === "not in books") return "badge-missing-am";
+    if (r === "not in safexpress") return "badge-missing-sx";
+    if (r && r !== "—") return "badge-custom";
+    return statusClasses(matchStatus).badge;
+  };
+
+  const inferRemarkFromText = (text) => {
+    const t = String(text || "").trim();
+    if (!t) return "";
+    if (/\badvance\b/i.test(t)) return "Advance";
+    return "";
+  };
+
+  const bindFilterPillClick = (btn) => {
+    if (!btn || btn.dataset.bound === "1") return;
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", () => {
+      state.filter = btn.dataset.filter;
+      document.querySelectorAll("#filter-pills .pill").forEach((b) =>
+        b.classList.toggle("active", b === btn)
+      );
+      renderComparisonTable();
+    });
+  };
+
+  const syncFilterPills = (rows) => {
+    const wrap = el("filter-pills");
+    if (!wrap) return;
+    const allRows = Array.isArray(rows) ? rows : [];
+    const existingKeys = new Set(
+      Array.from(wrap.querySelectorAll(".pill")).map((p) => String(p.dataset.filter || "").trim().toLowerCase())
+    );
+    const manualBtn = wrap.querySelector('.pill[data-filter="MANUAL"]');
+
+    // Add dynamic pills for any custom remarks present in rows
+    const customRemarks = [];
+    allRows.forEach((r) => {
+      const rm = String(r.remarks || "").trim();
+      const rmLow = rm.toLowerCase();
+      if (rm && !existingKeys.has(rmLow)) {
+        existingKeys.add(rmLow);
+        customRemarks.push(rm);
+      }
+    });
+    customRemarks.forEach((rm) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pill";
+      btn.dataset.filter = rm;
+      btn.dataset.baseLabel = rm;
+      btn.textContent = rm;
+      if (manualBtn) wrap.insertBefore(btn, manualBtn);
+      else wrap.appendChild(btn);
+      bindFilterPillClick(btn);
+    });
+
+    // Update live counts on every pill
+    const counts = { all: allRows.length, sfx_uploaded: 0, manual: 0 };
+    allRows.forEach((r) => {
+      if (String(r.safexpress_vendor_name || "").trim()) counts.sfx_uploaded += 1;
+      if (r.manually_updated) counts.manual += 1;
+      const rk = String(r.remarks || "").trim().toLowerCase();
+      if (rk) counts[rk] = (counts[rk] || 0) + 1;
+    });
+    wrap.querySelectorAll(".pill").forEach((p) => {
+      if (!p.dataset.baseLabel) p.dataset.baseLabel = p.textContent.replace(/\s*\(\d+\)\s*$/, "").trim();
+      const fk = String(p.dataset.filter || "").trim().toLowerCase();
+      const c = counts[fk] ?? 0;
+      p.textContent = `${p.dataset.baseLabel} (${c})`;
+      p.classList.toggle("active", fk === String(state.filter || "ALL").trim().toLowerCase());
+      bindFilterPillClick(p);
+    });
+  };
+
   const isVendorInSafexpressOracle = (name) => {
     if (!state.result || !state.result.rows) return true;
     const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -1290,16 +1371,20 @@
 
   const renderComparisonTable = () => {
     if (!state.result) return;
+    syncFilterPills(state.result.rows || []);
     const q = state.search.trim().toLowerCase();
     const sxScope = Boolean(el("creditors-sx-only")?.checked);
+    const activeFilterKey = String(state.filter || "ALL").trim().toLowerCase();
 
     const filtered = state.result.rows.filter((r) => {
-      if ((sxScope && state.filter === "ALL") || state.filter === "SFX_UPLOADED") {
+      if ((sxScope && activeFilterKey === "all") || activeFilterKey === "sfx_uploaded") {
         if (!String(r.safexpress_vendor_name || "").trim()) return false;
       }
-      if (state.filter === "MANUAL" && !r.manually_updated) return false;
-      if (state.filter !== "ALL" && state.filter !== "MANUAL" && state.filter !== "SFX_UPLOADED" && r.remarks !== state.filter) {
-        return false;
+      if (activeFilterKey === "manual" && !r.manually_updated) return false;
+      if (activeFilterKey !== "all" && activeFilterKey !== "manual" && activeFilterKey !== "sfx_uploaded") {
+        if (String(r.remarks || "").trim().toLowerCase() !== activeFilterKey) {
+          return false;
+        }
       }
       if (!q) return true;
       return [
@@ -1367,7 +1452,7 @@
             <td class="right">${fmtAmount(r.safexpress_amount)}</td>
             <td class="right">${fmtAmount(r.assetmax_amount)}</td>
             <td class="right ${diffCls}">${fmtAmount(r.difference)}</td>
-            <td class="center"><span class="badge ${cls.badge}">${escapeHtml(remarks)}</span></td>
+            <td class="center"><span class="badge ${remarkBadgeClass(remarks, r.match_status)}">${escapeHtml(remarks)}</span></td>
             <td>
               <input type="text" class="inline-remarks1" data-key="${escapeHtml(r.record_key)}" data-orig="${escapeHtml(remarks1 === "—" ? "" : remarks1)}" value="${escapeHtml(remarks1 === "—" ? "" : remarks1)}" placeholder="Add/Edit narration..." style="width:100%;min-width:160px;padding:4px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
               ${billLink}
@@ -1451,6 +1536,25 @@
     });
   }
 
+  let _modalInitialRemark = "";
+  let _modalRemarkTouched = false;
+
+  if (el("mu-remarks")) {
+    el("mu-remarks").addEventListener("change", () => {
+      _modalRemarkTouched = true;
+    });
+  }
+  if (el("mu-remarks1")) {
+    el("mu-remarks1").addEventListener("input", () => {
+      if (_modalRemarkTouched) return;
+      const inferred = inferRemarkFromText(el("mu-remarks1").value);
+      if (inferred) {
+        ensureRemarkOption(inferred);
+        el("mu-remarks").value = inferred;
+      }
+    });
+  }
+
   const openManualUpdateModal = (row) => {
     _editingRow = row;
     el("mu-vno").value = row.vendor_number || "";
@@ -1461,6 +1565,8 @@
     const targetRemark = row.remarks || "Disputed";
     ensureRemarkOption(targetRemark);
     el("mu-remarks").value = targetRemark;
+    _modalInitialRemark = targetRemark;
+    _modalRemarkTouched = false;
     if (el("mu-custom-remark")) el("mu-custom-remark").value = "";
     if (el("mu-error")) { el("mu-error").classList.add("hidden"); el("mu-error").textContent = ""; }
     el("mu-remarks1").value = row.remarks1 || "";
@@ -1508,15 +1614,22 @@
       remarks1: _editingRow.remarks1 || "",
     };
 
-    const newPayload = {
+      const rem1Val = el("mu-remarks1").value.trim();
+      let selectedRemark = el("mu-remarks").value.trim();
+      if (!_modalRemarkTouched && selectedRemark.toLowerCase() === _modalInitialRemark.toLowerCase()) {
+        const inferred = inferRemarkFromText(rem1Val);
+        if (inferred) selectedRemark = inferred;
+      }
+
+      const newPayload = {
       record_key: _editingRow.record_key,
       vendor_number: el("mu-vno").value.trim(),
       vendor_name: el("mu-vname").value.trim(),
       sfx_balance: sfxVal,
       amwpl_balance: amVal,
       difference: diffVal,
-      remarks: el("mu-remarks").value,
-      remarks1: el("mu-remarks1").value.trim(),
+      remarks: selectedRemark,
+      remarks1: rem1Val,
       updated_by: el("mu-user").value.trim() || "Finance User",
       old_values: oldValues,
     };
@@ -1567,7 +1680,13 @@
       }
 
       closeManualUpdateModal();
-      if (latestData && latestData.rows) displayResults(latestData);
+      if (latestData && latestData.rows) {
+        displayResults(latestData);
+        const movedTo = latestData.updated_remarks || newPayload.remarks || "Updated";
+        if (typeof showAutoSaveToast === "function") {
+          showAutoSaveToast(`Saved & moved to "${movedTo}" ✓`);
+        }
+      }
     } catch (err) {
       if (errEl) {
         errEl.textContent = err.message;
@@ -2991,6 +3110,9 @@
     const row = (state.result.rows || []).find((r) => r.record_key === key);
     if (!row) return;
     inp.style.borderColor = "#f59e0b";
+    const inferred = inferRemarkFromText(newVal);
+    const oldRem = row.remarks || row.match_status || "Matched";
+    const nextRem = inferred || oldRem;
     try {
       const res = await fetch("/api/reconciliation/manual-update", {
         method: "POST",
@@ -3002,10 +3124,10 @@
           sfx_balance: row.safexpress_amount,
           amwpl_balance: row.assetmax_amount,
           difference: row.difference,
-          remarks: row.remarks || row.match_status || "Matched",
+          remarks: nextRem,
           remarks1: newVal,
           updated_by: "Auto-Save",
-          old_values: { remarks1: origVal },
+          old_values: { remarks: oldRem, remarks1: origVal },
         }),
       });
       const data = await res.json();
@@ -3014,8 +3136,10 @@
       inp.style.borderColor = "#16a34a";
       if (data && data.rows) {
         state.result = data;
+        renderComparisonTable();
       }
-      showAutoSaveToast("Remarks auto-saved ✓");
+      const movedTo = data.updated_remarks || nextRem;
+      showAutoSaveToast(inferred && inferred !== oldRem ? `Saved & moved to "${movedTo}" ✓` : "Remarks auto-saved ✓");
     } catch (err) {
       inp.style.borderColor = "#dc2626";
       showError(err.message);

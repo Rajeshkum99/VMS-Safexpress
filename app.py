@@ -2132,6 +2132,126 @@ class SafeXpressEmailRequest(BaseModel):
     mark_resolved: bool = True
 
 
+@app.post("/api/gstin/draft-vendor-followup-email")
+def api_draft_vendor_followup_email(req: SafeXpressEmailRequest) -> JSONResponse:
+    """Draft an Outlook follow-up email to the Vendor requesting GSTR-1 filing & snapshot if already filed (auto-attaches GST Follow-Up Excel)."""
+    import re as _re
+    import tempfile
+    from vms.gst_mismatch import save_gst_followup
+
+    data = _build_gstin_lookup_data(req.gstin)
+    g = (data.get("gstin") or req.gstin or "").strip().upper()
+    suppliers = data.get("suppliers") or []
+    supplier_name = suppliers[0] if suppliers else "Vendor"
+    contacts = data.get("vendor_master_contacts") or []
+    primary = contacts[0] if contacts else {}
+    contact_person = (primary.get("contact_person") or "").strip()
+    to_email = (req.to_email or primary.get("email_id") or "").strip()
+    cc_email = (req.cc_email or primary.get("concern_email") or "").strip()
+    docs = data.get("docs") or []
+
+    greeting = f"Dear {contact_person} ({supplier_name})," if contact_person else f"Dear {supplier_name} Team,"
+    subject = f"Urgent Follow-up: GST Return (GSTR-1) Filing & Snapshot Required — {supplier_name} ({g})"
+
+    doc_lines = []
+    for idx, d in enumerate(docs, start=1):
+        doc_lines.append(
+            f"  {idx}. Invoice No: {d.get('invoice_no') or '—'} | Date: {d.get('invoice_date') or '—'} | "
+            f"Category: {d.get('sub_category') or d.get('category') or '—'} | "
+            f"Taxable: Rs. {float(d.get('taxable_value') or 0):,.2f} | GST: Rs. {float(d.get('gst_amt') or 0):,.2f}"
+        )
+
+    clean_status = _re.sub(r"\s*\(\d+\s*doc\(s\)\)", "", (data.get("return_status") or "Pending in GSTR-2B")).strip()
+    body_lines = [
+        greeting,
+        "",
+        "This is a gentle reminder regarding the following invoice(s) showing as GST Return Not Filed / Mismatch in our GSTR-2B reconciliation:",
+        "",
+        f"  GSTIN          : {g}",
+        f"  Registered St. : {data.get('state_name') or '—'} ({data.get('state_code') or '—'})",
+        f"  GSTR-2B Status : {clean_status}",
+        f"  Total Taxable  : Rs. {float(data.get('total_taxable') or 0):,.2f}",
+        f"  Total GST      : Rs. {float(data.get('total_gst') or 0):,.2f}",
+        "",
+        "Invoice Details:",
+        *(doc_lines or ["  - See attached Excel notice"]),
+        "",
+        "Action Required:",
+        "  1. If GSTR-1 is NOT filed yet, kindly file/rectify the above invoice(s) immediately so our Input Tax Credit (ITC) reflects in GSTR-2B.",
+        "  2. If GSTR-1 is ALREADY filed, kindly share the GSTR-1 filed snapshot / screenshot (with ARN / filing period) for the above invoice(s) for our verification.",
+        "",
+        "We have attached the detailed GST Follow-Up Notice Excel sheet for your ready reference.",
+        "",
+        "Regards,",
+        "Accounts & Finance Team",
+    ]
+    body_text = "\n".join(body_lines)
+
+    # Generate Excel follow-up notice into a temp file for attachment
+    safe_sup = _re.sub(r"[^A-Za-z0-9]+", "_", supplier_name).strip("_")[:35] or "Supplier"
+    safe_gstin = _re.sub(r"[^A-Za-z0-9]+", "", g or "GSTIN")
+    xlsx_fname = f"GST_Followup_{safe_sup}_{safe_gstin}.xlsx"
+    xlsx_path = Path(tempfile.gettempdir()) / xlsx_fname
+    xlsx_bytes = export_gstin_followup_excel(data)
+    xlsx_path.write_bytes(xlsx_bytes)
+
+    # Record follow-up automatically as Email/Call Sent
+    followups = None
+    if req.mark_resolved:
+        skey = f"{supplier_name.strip().lower()}|{g}"
+        followups = save_gst_followup(
+            GST_FOLLOWUPS_FILE,
+            supplier_key=skey,
+            supplier_name=supplier_name,
+            gstin=g,
+            status="Email/Call Sent",
+            remarks="Follow-up email sent to vendor requesting GSTR-1 filing / filed snapshot.",
+        )
+
+    attached_files: list[str] = []
+    mode = "mailto"
+    outlook_error = ""
+    try:
+        import pythoncom
+        import win32com.client
+
+        pythoncom.CoInitialize()
+        try:
+            outlook = win32com.client.Dispatch("Outlook.Application")
+            mail = outlook.CreateItem(0)
+            if to_email:
+                mail.To = to_email
+            if cc_email:
+                mail.CC = cc_email
+            mail.Subject = subject
+            mail.Body = body_text
+            if xlsx_path.exists():
+                mail.Attachments.Add(str(xlsx_path.resolve()))
+                attached_files.append(xlsx_fname)
+            mail.Display(False)
+            mode = "outlook"
+        finally:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
+    except Exception as exc:
+        outlook_error = str(exc)
+
+    return JSONResponse({
+        "ok": True,
+        "mode": mode,
+        "to_email": to_email,
+        "cc_email": cc_email,
+        "subject": subject,
+        "body": body_text,
+        "attached_count": len(attached_files),
+        "attached_files": attached_files,
+        "outlook_error": outlook_error,
+        "followups": followups,
+    })
+
+
 @app.post("/api/gstin/draft-safexpress-email")
 def api_draft_safexpress_email(req: SafeXpressEmailRequest) -> JSONResponse:
     """Draft an Outlook email to SafeXpress with GST return evidence attached, requesting removal from GST Mismatch."""

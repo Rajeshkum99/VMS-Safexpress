@@ -5470,6 +5470,19 @@
               : ""}
           </div>
         </div>
+        <div id="gstin-vendor-mail-box" class="hidden" style="margin-top:10px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;">
+          <div style="font-size:12px;font-weight:700;color:#92400e;margin-bottom:6px;">Follow-up with Vendor — Request GSTR-1 Filing / Filed Snapshot (Auto-attaches Follow-Up Excel)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <input type="email" id="gstin-vm-to" value="${escapeHtml(primaryContact.email_id || "")}" placeholder="Vendor Email ID (To)..." style="flex:1;min-width:210px;padding:5px 8px;border:1px solid #f59e0b;border-radius:6px;font-size:12px;" />
+            <input type="email" id="gstin-vm-cc" value="${escapeHtml(primaryContact.concern_email || "")}" placeholder="CC Email (optional)" style="flex:1;min-width:170px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#1e293b;cursor:pointer;">
+              <input type="checkbox" id="gstin-vm-mark" checked />
+              <span>Mark "Email/Call Sent"</span>
+            </label>
+            <button type="button" id="gstin-vm-send-btn" class="btn btn-primary btn-sm" style="background:#d97706;border-color:#b45309;padding:5px 12px;font-size:12px;">Open Vendor Follow-up Draft</button>
+          </div>
+          <div id="gstin-vm-mail-msg" class="hint" style="margin-top:5px;font-size:11.5px;font-weight:600;"></div>
+        </div>
         <div id="gstin-sfx-mail-box" class="hidden" style="margin-top:10px;background:#eef2ff;border:1px solid #a5b4fc;border-radius:8px;padding:10px 12px;">
           <div style="font-size:12px;font-weight:700;color:#312e81;margin-bottom:6px;">Send GST Return Evidence Mail to SafeXpress (Attaches uploaded evidence in Outlook)</div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
@@ -5518,6 +5531,58 @@
             if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
             evUploadBtn.disabled = false;
             evUploadBtn.textContent = "Upload Evidence";
+          }
+        });
+      }
+      const vmSendBtn = el("gstin-vm-send-btn");
+      if (vmSendBtn) {
+        vmSendBtn.addEventListener("click", async () => {
+          const toEmail = (el("gstin-vm-to")?.value || "").trim();
+          const ccEmail = (el("gstin-vm-cc")?.value || "").trim();
+          const markSent = !!el("gstin-vm-mark")?.checked;
+          const msgEl = el("gstin-vm-mail-msg");
+          vmSendBtn.disabled = true;
+          vmSendBtn.textContent = "Opening Draft...";
+          if (msgEl) { msgEl.textContent = "Preparing vendor GSTR-1 follow-up draft with Excel notice..."; msgEl.style.color = "#92400e"; }
+          try {
+            const mr = await fetch("/api/gstin/draft-vendor-followup-email", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                gstin: _activeLookupGstin,
+                to_email: toEmail,
+                cc_email: ccEmail,
+                mark_resolved: markSent,
+              }),
+            });
+            const out = await mr.json();
+            if (!mr.ok) throw new Error(out.detail || "Failed to prepare vendor follow-up email.");
+            if (out.followups) {
+              _gstFollowups = out.followups;
+              if (typeof renderGstVendorSummary === "function") renderGstVendorSummary();
+            }
+            if (navigator.clipboard && out.body) {
+              try { await navigator.clipboard.writeText(out.body); } catch (_) {}
+            }
+            if (out.mode === "outlook") {
+              if (msgEl) {
+                msgEl.textContent = `Outlook draft opened to ${out.to_email || "vendor"} with GST Follow-Up Excel attached! Review & click Send.`;
+                msgEl.style.color = "#065f46";
+              }
+              if (typeof showAutoSaveToast === "function") showAutoSaveToast("Vendor follow-up draft ready ✓");
+            } else {
+              const mailtoUrl = `mailto:${encodeURIComponent(toEmail)}?cc=${encodeURIComponent(ccEmail)}&subject=${encodeURIComponent(out.subject || "")}&body=${encodeURIComponent(out.body || "")}`;
+              window.open(mailtoUrl, "_blank", "noopener");
+              if (msgEl) {
+                msgEl.textContent = "Opened email client. Mail body copied to clipboard (attach Follow-Up Excel manually if needed).";
+                msgEl.style.color = "#92400e";
+              }
+            }
+          } catch (err) {
+            if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = "#dc2626"; }
+          } finally {
+            vmSendBtn.disabled = false;
+            vmSendBtn.textContent = "Open Vendor Follow-up Draft";
           }
         });
       }
@@ -5725,6 +5790,18 @@
         ? `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`
         : `https://wa.me/?text=${encodeURIComponent(text)}`;
       window.open(url, "_blank", "noopener");
+    });
+  }
+  if (el("gstin-email-vendor-btn")) {
+    el("gstin-email-vendor-btn").addEventListener("click", () => {
+      const box = el("gstin-vendor-mail-box");
+      if (box) {
+        box.classList.toggle("hidden");
+        if (!box.classList.contains("hidden")) {
+          box.scrollIntoView({ behavior: "smooth", block: "center" });
+          el("gstin-vm-to")?.focus();
+        }
+      }
     });
   }
   if (el("gstin-email-sfx-btn")) {

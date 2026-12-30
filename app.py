@@ -20,6 +20,7 @@ from vms.audit_store import AuditStore
 from vms.auth_store import AuthStore
 from vms.fd_store import FixedDepositStore
 from vms.fd_ai_extractor import extract_fd_from_scan
+from vms.fd_pdf_exporter import export_fixed_deposits_pdf
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
@@ -2797,10 +2798,25 @@ def api_delete_fd_scan(fd_id: str) -> JSONResponse:
 
 
 @app.get("/api/fds/download")
-def api_download_fds_excel() -> Response:
-    xlsx_bytes = export_fixed_deposits_excel(fd_store.list_fds())
+def api_download_fds_excel(company: str = "all", fy: str = "all") -> Response:
+    data = fd_store.list_fds()
+    if company and company != "all":
+        data["fds"] = [x for x in data["fds"] if (x.get("company_name") or "") == company]
+    if fy and fy != "all":
+        data["fds"] = [x for x in data["fds"] if (x.get("financial_year") or "") == fy]
+    xlsx_bytes = export_fixed_deposits_excel(data)
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="VMS_Fixed_Deposits_Report.xlsx"'},
+    )
+
+
+@app.get("/api/fds/download-pdf")
+def api_download_fds_pdf(company: str = "all", fy: str = "all") -> Response:
+    pdf_bytes = export_fixed_deposits_pdf(fd_store.list_fds(), company_filter=company, fy_filter=fy)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="VMS_Fixed_Deposits_Report.pdf"'},
     )

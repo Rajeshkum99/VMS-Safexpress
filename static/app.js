@@ -6415,6 +6415,37 @@
     el("fdbw-clear-btn").addEventListener("click", () => renderBankwiseSummaryInModal());
   }
 
+  if (el("fd-download-btn")) {
+    el("fd-download-btn").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      closeFdActionMenu();
+      const btn = el("fd-download-btn");
+      const rect = btn.getBoundingClientRect();
+      const co = encodeURIComponent(el("fd-company-filter")?.value || "all");
+      const fy = encodeURIComponent(el("fd-fy-filter")?.value || "all");
+      const menu = document.createElement("div");
+      menu.id = "fd-floating-menu";
+      menu.style.cssText = "position:fixed;z-index:1500;min-width:195px;background:#fff;border:1px solid #cbd5e1;border-radius:9px;box-shadow:0 10px 28px rgba(15,23,42,0.18);padding:5px;font-size:12px;";
+      const mkItem = (label, color, url) => {
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.textContent = label;
+        a.style.cssText = `display:block;padding:7px 11px;color:${color};font-weight:700;border-radius:6px;text-decoration:none;font-size:12px;`;
+        a.onmouseenter = () => { a.style.background = "#f1f5f9"; };
+        a.onmouseleave = () => { a.style.background = "transparent"; };
+        a.onclick = () => closeFdActionMenu();
+        return a;
+      };
+      menu.appendChild(mkItem("Download Excel (.xlsx)", "#047857", `/api/fds/download?company=${co}&fy=${fy}`));
+      menu.appendChild(mkItem("Download PDF (.pdf)", "#b91c1c", `/api/fds/download-pdf?company=${co}&fy=${fy}`));
+      document.body.appendChild(menu);
+      menu.style.left = `${Math.min(window.innerWidth - 205, Math.max(8, rect.right - 195))}px`;
+      menu.style.top = `${rect.bottom + 5}px`;
+      _fdMenuEl = menu;
+    });
+  }
+
   ["fd-fy-filter", "fd-company-filter", "fd-status-filter"].forEach((id) => {
     if (el(id)) el(id).addEventListener("change", renderFds);
   });

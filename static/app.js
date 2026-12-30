@@ -6195,14 +6195,14 @@
             <td style="padding:4px 5px;white-space:nowrap;">
               <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:#1d4ed8;font-weight:600;text-decoration:none;">${escapeHtml(x.fd_number || "—")}</a>
             </td>
-            <td class="right" style="padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;font-size:11px;">${fmtAmount(x.principal_amount)}</td>
-            <td class="center" style="padding:4px 4px;line-height:1.15;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Eff. FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
-              <strong style="color:#1e3a8a;font-size:11px;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
+            <td class="right" style="padding:5px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;font-size:12.5px;">${fmtAmount(x.principal_amount)}</td>
+            <td class="center" style="padding:5px 4px;line-height:1.15;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Eff. FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
+              <strong style="color:#1e3a8a;font-size:11.5px;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
             </td>
-            <td class="right" style="padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;line-height:1.15;font-size:11px;">
+            <td class="right" style="padding:5px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:700;line-height:1.15;font-size:12.5px;">
               ${fmtAmount(x.interest_earned)}${tdsSub}
             </td>
-            <td class="right" style="padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;font-size:11px;">
+            <td class="right" style="padding:5px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;font-size:12.5px;">
               <strong style="color:#0f172a;">${fmtAmount(x.maturity_amount)}</strong>${recdSub}
             </td>
             <td class="center" style="padding:4px 4px;white-space:nowrap;">
@@ -6219,10 +6219,10 @@
       tfoot.innerHTML = rows.length
         ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;font-size:10.5px;">
             <td colspan="3" class="right" style="padding:6px 6px;color:#0f172a;">TOTAL (${rows.length})</td>
-            <td class="right" style="padding:6px 6px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowP)}</td>
-            <td class="center" style="padding:6px 4px;color:#1e3a8a;white-space:nowrap;">${sumRowP > 0 ? ((sumRowI / sumRowP) * 100).toFixed(2) + "%" : "—"}</td>
-            <td class="right" style="padding:6px 6px;color:#047857;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowI)}<div style="font-size:9px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(sumRowT)}</div></td>
-            <td class="right" style="padding:6px 6px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowM)}</td>
+            <td class="right" style="padding:6px 6px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12px;">₹${fmtAmount(sumRowP)}</td>
+            <td class="center" style="padding:6px 4px;color:#1e3a8a;white-space:nowrap;font-size:11.5px;">${sumRowP > 0 ? ((sumRowI / sumRowP) * 100).toFixed(2) + "%" : "—"}</td>
+            <td class="right" style="padding:6px 6px;color:#047857;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12px;">₹${fmtAmount(sumRowI)}<div style="font-size:9.5px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(sumRowT)}</div></td>
+            <td class="right" style="padding:6px 6px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12px;">₹${fmtAmount(sumRowM)}</td>
             <td colspan="2" class="center" style="padding:6px 4px;font-size:9.5px;color:#475569;font-weight:600;">Click View</td>
           </tr>`
         : "";

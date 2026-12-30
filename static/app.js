@@ -5106,9 +5106,11 @@
       }
       return true;
     });
+    const tfoot = el("gst-summary-tfoot");
     if (!rows.length) {
       if (meta) meta.textContent = "0 supplier(s)";
       tbody.innerHTML = `<tr><td colspan="11" class="center">Upload GST Mismatch sheet to view vendor-wise follow-up summary.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = "";
       return;
     }
 
@@ -5164,7 +5166,14 @@
       })
       .sort((a, b) => Math.abs(b.gst) - Math.abs(a.gst));
 
-    if (meta) meta.textContent = `${list.length} supplier(s) | ${rows.length} mismatch doc(s)`;
+    const totDocs = list.reduce((a, g) => a + g.count, 0);
+    const totTaxable = list.reduce((a, g) => a + g.taxable, 0);
+    const totGst = list.reduce((a, g) => a + g.gst, 0);
+    const totInv = list.reduce((a, g) => a + g.inv, 0);
+
+    if (meta) {
+      meta.textContent = `${list.length} supplier(s) | ${totDocs} doc(s) | Taxable ₹${fmtAmount(totTaxable)} | GST ₹${fmtAmount(totGst)} | Total ₹${fmtAmount(totInv)}`;
+    }
 
     const statusBadge = (st) => {
       if (st === "Resolved / Corrected") return "badge-matched";
@@ -5201,6 +5210,19 @@
           })
           .join("")
       : `<tr><td colspan="11" class="center">No suppliers match the current follow-up filter.</td></tr>`;
+
+    if (tfoot) {
+      tfoot.innerHTML = list.length
+        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;">
+            <td colspan="4" class="right" style="padding:8px 10px;color:#0f172a;">TOTAL (${list.length} supplier${list.length === 1 ? "" : "s"})</td>
+            <td class="center" style="padding:8px 6px;color:#0f172a;">${totDocs}</td>
+            <td class="right" style="padding:8px 8px;color:#0f172a;white-space:nowrap;">₹${fmtAmount(totTaxable)}</td>
+            <td class="right" style="padding:8px 8px;color:#b91c1c;white-space:nowrap;">₹${fmtAmount(totGst)}</td>
+            <td class="right" style="padding:8px 8px;color:#0f172a;white-space:nowrap;">₹${fmtAmount(totInv)}</td>
+            <td colspan="3" style="padding:8px 6px;font-size:11px;color:#475569;">Filtered Total</td>
+          </tr>`
+        : "";
+    }
   };
 
   const renderGstSnapshots = (snapshots, activeId = "") => {

@@ -6189,6 +6189,8 @@
             <td class="center"><span class="badge ${fdBadgeClass(x.computed_status)}">${escapeHtml(x.computed_status)}</span></td>
             <td style="max-width:190px;white-space:normal;">${escapeHtml(noteTxt)}</td>
             <td class="center" style="white-space:nowrap;">
+              ${x.scan_url ? `<a href="${escapeHtml(x.scan_url)}" target="_blank" class="btn btn-success btn-sm" style="text-decoration:none;padding:2px 7px;font-size:10.5px;margin-right:3px;" title="View stored bank scan: ${escapeHtml(x.scan_filename || "Scan")}">View Scan</a>` : ""}
+              <button type="button" class="btn btn-secondary btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 7px;font-size:10.5px;margin-right:3px;border-color:#7c3aed;color:#6d28d9;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
               <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 8px;font-size:10.5px;">Edit</button>
               <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 8px;font-size:10.5px;margin-left:3px;">Delete</button>
             </td>
@@ -6212,13 +6214,14 @@
   const clearFdForm = () => {
     if (el("fd-edit-id")) el("fd-edit-id").value = "";
     if (el("fd-form-title")) el("fd-form-title").textContent = "Add New Fixed Deposit";
-    ["fd-company", "fd-bank", "fd-branch", "fd-number", "fd-principal", "fd-rate", "fd-start", "fd-maturity-date", "fd-maturity-amt", "fd-tds", "fd-lien", "fd-remarks"].forEach((id) => {
+    ["fd-company", "fd-bank", "fd-branch", "fd-number", "fd-principal", "fd-rate", "fd-start", "fd-maturity-date", "fd-maturity-amt", "fd-tds", "fd-lien", "fd-remarks", "fd-scan-filename", "fd-scan-stored-name", "fd-scan-url", "fd-fy", "fd-cid", "fd-rate-source"].forEach((id) => {
       if (el(id)) el(id).value = "";
     });
     if (el("fd-type")) el("fd-type").value = "Cumulative";
     if (el("fd-status")) el("fd-status").value = "Active";
     if (el("fd-form-err")) el("fd-form-err").classList.add("hidden");
     if (el("fd-calc-preview")) el("fd-calc-preview").textContent = "";
+    if (el("fd-scan-preview")) el("fd-scan-preview").innerHTML = "";
   };
 
   if (el("fd-add-toggle-btn")) {
@@ -6235,6 +6238,79 @@
     if (el(id)) el(id).addEventListener("change", renderFds);
   });
   if (el("fd-search")) el("fd-search").addEventListener("input", renderFds);
+
+  if (el("fd-ai-scan-btn") && el("fd-ai-scan-input")) {
+    el("fd-ai-scan-btn").addEventListener("click", () => {
+      el("fd-ai-scan-input").value = "";
+      el("fd-ai-scan-input").click();
+    });
+    el("fd-ai-scan-input").addEventListener("change", async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const btn = el("fd-ai-scan-btn");
+      const statusEl = el("fd-upload-status");
+      btn.disabled = true;
+      btn.textContent = "Scanning with AI...";
+      if (statusEl) {
+        statusEl.classList.remove("hidden");
+        statusEl.style.background = "#f5f3ff";
+        statusEl.style.color = "#5b21b6";
+        statusEl.style.borderColor = "#ddd6fe";
+        statusEl.textContent = `Storing "${file.name}" and extracting FD figures via Gemini AI...`;
+      }
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/fds/scan-extract", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "FD scan extraction failed.");
+        const ex = data.extracted || {};
+        clearFdForm();
+        if (el("fd-form-title")) el("fd-form-title").textContent = `AI Extracted FD — Review & Save (${data.extractor_mode || "AI"})`;
+        if (el("fd-company")) el("fd-company").value = ex.company_name || "";
+        if (el("fd-bank")) el("fd-bank").value = ex.bank_name || "";
+        if (el("fd-branch")) el("fd-branch").value = ex.branch || "";
+        if (el("fd-number")) el("fd-number").value = ex.fd_number || "";
+        if (el("fd-type")) el("fd-type").value = ex.fd_type || "Cumulative";
+        if (el("fd-principal")) el("fd-principal").value = ex.principal_amount || "";
+        if (el("fd-rate")) el("fd-rate").value = ex.interest_rate || "";
+        if (el("fd-start")) el("fd-start").value = ex.start_date || "";
+        if (el("fd-maturity-date")) el("fd-maturity-date").value = ex.maturity_date || "";
+        if (el("fd-maturity-amt")) el("fd-maturity-amt").value = ex.maturity_amount ?? "";
+        if (el("fd-tds")) el("fd-tds").value = ex.tds_deducted || "";
+        if (el("fd-lien")) el("fd-lien").value = ex.lien_or_purpose || "";
+        if (el("fd-remarks")) el("fd-remarks").value = ex.remarks || "";
+        if (el("fd-fy")) el("fd-fy").value = ex.financial_year || "";
+        if (el("fd-cid")) el("fd-cid").value = ex.cid || "";
+        if (el("fd-rate-source")) el("fd-rate-source").value = data.extractor_mode || "AI";
+        if (el("fd-scan-filename")) el("fd-scan-filename").value = data.scan_filename || "";
+        if (el("fd-scan-stored-name")) el("fd-scan-stored-name").value = data.scan_stored_name || "";
+        if (el("fd-scan-url")) el("fd-scan-url").value = data.scan_url || "";
+        if (el("fd-scan-preview") && data.scan_url) {
+          el("fd-scan-preview").innerHTML = `Scan Stored: <a href="${escapeHtml(data.scan_url)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">${escapeHtml(data.scan_filename || "View Copy")}</a>`;
+        }
+        updateFdCalcPreview();
+        el("fd-form-panel")?.classList.remove("hidden");
+        if (statusEl) {
+          statusEl.style.background = "#ecfdf5";
+          statusEl.style.color = "#065f46";
+          statusEl.style.borderColor = "#a7f3d0";
+          const note = ex.confidence_note ? ` | ${ex.confidence_note}` : "";
+          statusEl.textContent = `Stored "${data.scan_filename}" and auto-filled figures via ${data.extractor_mode}.${note} Verify below & click "Save Fixed Deposit".`;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.background = "#fef2f2";
+          statusEl.style.color = "#991b1b";
+          statusEl.style.borderColor = "#fecaca";
+          statusEl.textContent = `Scan failed: ${err.message}`;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Scan FD Copy (AI)";
+      }
+    });
+  }
 
   if (el("fd-upload-btn") && el("fd-upload-input")) {
     el("fd-upload-btn").addEventListener("click", () => {
@@ -6306,6 +6382,12 @@
         status: el("fd-status")?.value || "Active",
         lien_or_purpose: (el("fd-lien")?.value || "").trim(),
         remarks: (el("fd-remarks")?.value || "").trim(),
+        scan_filename: (el("fd-scan-filename")?.value || "").trim(),
+        scan_stored_name: (el("fd-scan-stored-name")?.value || "").trim(),
+        scan_url: (el("fd-scan-url")?.value || "").trim(),
+        financial_year: (el("fd-fy")?.value || "").trim(),
+        cid: (el("fd-cid")?.value || "").trim(),
+        rate_source: (el("fd-rate-source")?.value || "").trim(),
       };
       if (!payload.company_name || !payload.bank_name) {
         if (errEl) { errEl.textContent = "Company Name and Bank Name are required."; errEl.classList.remove("hidden"); }
@@ -6339,7 +6421,50 @@
     el("fd-tbody").addEventListener("click", async (ev) => {
       const editBtn = ev.target.closest(".fd-edit-btn");
       const delBtn = ev.target.closest(".fd-del-btn");
-      if (editBtn) {
+      const scanRowBtn = ev.target.closest(".fd-row-scan-btn");
+      if (scanRowBtn) {
+        const id = scanRowBtn.dataset.fdid;
+        if (!id) return;
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = ".pdf,.png,.jpg,.jpeg,.webp";
+        inp.addEventListener("change", async () => {
+          const f = inp.files?.[0];
+          if (!f) return;
+          scanRowBtn.disabled = true;
+          scanRowBtn.textContent = "AI...";
+          const statusEl = el("fd-upload-status");
+          try {
+            const fd = new FormData();
+            fd.append("file", f);
+            fd.append("auto_fill", "true");
+            const res = await fetch(`/api/fds/${encodeURIComponent(id)}/scan`, { method: "POST", body: fd });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Failed to attach scan.");
+            _fdData = data;
+            renderFds();
+            if (statusEl) {
+              statusEl.classList.remove("hidden");
+              statusEl.style.background = "#ecfdf5";
+              statusEl.style.color = "#065f46";
+              statusEl.style.borderColor = "#a7f3d0";
+              statusEl.textContent = `Stored scan copy "${f.name}" on FD & updated figures via ${data.extractor_mode || "AI"}.`;
+            }
+          } catch (err) {
+            if (statusEl) {
+              statusEl.classList.remove("hidden");
+              statusEl.style.background = "#fef2f2";
+              statusEl.style.color = "#991b1b";
+              statusEl.style.borderColor = "#fecaca";
+              statusEl.textContent = `Row scan failed: ${err.message}`;
+            }
+          } finally {
+            scanRowBtn.disabled = false;
+            scanRowBtn.textContent = "Scan";
+          }
+        });
+        inp.click();
+      } else if (editBtn) {
         const id = editBtn.dataset.fdid;
         const rec = (_fdData.fds || []).find((x) => x.fd_id === id);
         if (!rec) return;
@@ -6360,6 +6485,17 @@
         if (el("fd-status")) el("fd-status").value = rec.status || "Active";
         if (el("fd-lien")) el("fd-lien").value = rec.lien_or_purpose || "";
         if (el("fd-remarks")) el("fd-remarks").value = rec.remarks || "";
+        if (el("fd-scan-filename")) el("fd-scan-filename").value = rec.scan_filename || "";
+        if (el("fd-scan-stored-name")) el("fd-scan-stored-name").value = rec.scan_stored_name || "";
+        if (el("fd-scan-url")) el("fd-scan-url").value = rec.scan_url || "";
+        if (el("fd-fy")) el("fd-fy").value = rec.financial_year || "";
+        if (el("fd-cid")) el("fd-cid").value = rec.cid || "";
+        if (el("fd-rate-source")) el("fd-rate-source").value = rec.rate_source || "";
+        if (el("fd-scan-preview")) {
+          el("fd-scan-preview").innerHTML = rec.scan_url
+            ? `Scan Stored: <a href="${escapeHtml(rec.scan_url)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">${escapeHtml(rec.scan_filename || "View Copy")}</a>`
+            : "";
+        }
         updateFdCalcPreview();
         el("fd-form-panel")?.classList.remove("hidden");
       } else if (delBtn) {

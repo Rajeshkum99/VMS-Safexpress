@@ -215,6 +215,9 @@ class FixedDepositStore:
             "status": str(payload.get("status") or "Active").strip(),
             "lien_or_purpose": str(payload.get("lien_or_purpose") or "").strip(),
             "remarks": str(payload.get("remarks") or "").strip(),
+            "scan_filename": str(payload.get("scan_filename") or "").strip(),
+            "scan_stored_name": str(payload.get("scan_stored_name") or "").strip(),
+            "scan_url": str(payload.get("scan_url") or "").strip(),
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
         self.items.append(rec)
@@ -228,6 +231,7 @@ class FixedDepositStore:
                 for k in (
                     "financial_year", "company_name", "bank_name", "cid", "branch", "fd_number", "fd_type",
                     "rate_source", "start_date", "maturity_date", "status", "lien_or_purpose", "remarks",
+                    "scan_filename", "scan_stored_name", "scan_url",
                 ):
                     if k in payload and payload[k] is not None:
                         updated[k] = str(payload[k]).strip()

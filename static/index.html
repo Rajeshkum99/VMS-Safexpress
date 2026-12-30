@@ -1566,6 +1566,8 @@
                 <select id="fd-company-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
                   <option value="all">All Companies</option>
                 </select>
+                <input type="file" id="fd-ai-scan-input" accept=".pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
+                <button id="fd-ai-scan-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;border-color:#7c3aed;color:#6d28d9;font-weight:700;">Scan FD Copy (AI)</button>
                 <input type="file" id="fd-upload-input" accept=".xlsx,.xlsm" class="hidden" />
                 <button id="fd-upload-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;border-color:#2563eb;color:#1d4ed8;font-weight:700;">Upload FD Excel (.xlsx)</button>
                 <button id="fd-add-toggle-btn" class="btn btn-primary" type="button" style="padding:6px 12px;font-size:12.5px;">+ Add Fixed Deposit</button>
@@ -1604,6 +1606,12 @@
               </div>
               <div id="fd-form-err" class="error-banner hidden" style="margin-bottom:8px;"></div>
               <input type="hidden" id="fd-edit-id" value="" />
+              <input type="hidden" id="fd-scan-filename" value="" />
+              <input type="hidden" id="fd-scan-stored-name" value="" />
+              <input type="hidden" id="fd-scan-url" value="" />
+              <input type="hidden" id="fd-fy" value="" />
+              <input type="hidden" id="fd-cid" value="" />
+              <input type="hidden" id="fd-rate-source" value="" />
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;">
                 <div>
                   <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Company Name *</label>
@@ -1676,6 +1684,7 @@
                 <button id="fd-save-btn" class="btn btn-success" type="button" style="padding:6px 14px;font-size:12.5px;">Save Fixed Deposit</button>
                 <button id="fd-cancel-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Cancel</button>
                 <span id="fd-calc-preview" class="hint" style="font-weight:600;color:#065f46;"></span>
+                <span id="fd-scan-preview" class="hint" style="margin-left:auto;font-weight:600;"></span>
               </div>
             </div>
 
@@ -2149,6 +2158,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=94"></script>
+  <script src="/static/app.js?v=95"></script>
 </body>
 </html>

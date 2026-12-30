@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from vms.audit_store import AuditStore
 from vms.auth_store import AuthStore
 from vms.fd_store import FixedDepositStore
+from vms.fd_ai_extractor import extract_fd_from_scan
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
@@ -2589,6 +2590,12 @@ class FixedDepositPayload(BaseModel):
     status: str = "Active"
     lien_or_purpose: str = ""
     remarks: str = ""
+    scan_filename: str = ""
+    scan_stored_name: str = ""
+    scan_url: str = ""
+    financial_year: str = ""
+    cid: str = ""
+    rate_source: str = ""
 
 
 @app.get("/api/fds")
@@ -2634,6 +2641,109 @@ async def api_upload_fds_excel(file: UploadFile = File(...)) -> JSONResponse:
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to parse Excel file: {exc}") from exc
     return JSONResponse({"ok": True, **result})
+
+
+FD_SCANS_DIR = DATA_DIR / "fd_scans"
+
+
+def _save_fd_scan_file(raw_name: str, content: bytes) -> tuple[str, str, str]:
+    import uuid as _uuid
+
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name or "fd_scan.pdf").strip("_") or "fd_scan.pdf"
+    ext = Path(safe_name).suffix.lower()
+    if ext not in {".pdf", ".png", ".jpg", ".jpeg", ".webp"}:
+        raise ValueError("Allowed scan formats: PDF, PNG, JPG, JPEG, WebP.")
+    FD_SCANS_DIR.mkdir(parents=True, exist_ok=True)
+    stored_name = f"{_uuid.uuid4().hex[:12]}_{safe_name}"
+    (FD_SCANS_DIR / stored_name).write_bytes(content)
+    return raw_name or safe_name, stored_name, f"/api/fds/scan/{stored_name}"
+
+
+@app.post("/api/fds/scan-extract")
+async def api_scan_extract_fd(file: UploadFile = File(...)) -> JSONResponse:
+    """Store a bank FD scanned copy (PDF/Image) and auto-extract figures using Gemini AI."""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    try:
+        orig_name, stored_name, scan_url = _save_fd_scan_file(file.filename or "fd_scan.pdf", content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    extracted, mode = extract_fd_from_scan(content, orig_name)
+    return JSONResponse({
+        "ok": True,
+        "scan_filename": orig_name,
+        "scan_stored_name": stored_name,
+        "scan_url": scan_url,
+        "extracted": extracted,
+        "extractor_mode": mode,
+    })
+
+
+@app.post("/api/fds/{fd_id}/scan")
+async def api_attach_fd_scan(
+    fd_id: str,
+    file: UploadFile = File(...),
+    auto_fill: bool = Form(True),
+) -> JSONResponse:
+    """Attach/replace a scanned copy on an existing FD record and optionally auto-fill extracted figures."""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    try:
+        orig_name, stored_name, scan_url = _save_fd_scan_file(file.filename or "fd_scan.pdf", content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    update_payload: dict[str, Any] = {
+        "scan_filename": orig_name,
+        "scan_stored_name": stored_name,
+        "scan_url": scan_url,
+    }
+    mode = "Stored Only"
+    extracted: dict[str, Any] | None = None
+    if auto_fill:
+        extracted, mode = extract_fd_from_scan(content, orig_name)
+        for k in ("cid", "branch", "fd_number", "start_date", "maturity_date", "lien_or_purpose"):
+            if extracted.get(k):
+                update_payload[k] = extracted[k]
+        for nk in ("principal_amount", "interest_rate", "tds_deducted"):
+            if float(extracted.get(nk) or 0.0) > 0:
+                update_payload[nk] = float(extracted[nk])
+                if nk == "interest_rate":
+                    update_payload["rate_source"] = mode
+        if extracted.get("maturity_amount") and float(extracted["maturity_amount"]) > 0:
+            update_payload["maturity_amount"] = float(extracted["maturity_amount"])
+
+    updated = fd_store.update_fd(fd_id, update_payload)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Fixed Deposit not found.")
+    return JSONResponse({
+        "ok": True,
+        "fd": updated,
+        "extractor_mode": mode,
+        "extracted": extracted,
+        **fd_store.list_fds(),
+    })
+
+
+@app.get("/api/fds/scan/{stored_filename}")
+def api_get_fd_scan(stored_filename: str) -> Response:
+    """View or download a stored bank FD scan copy."""
+    safe = Path(stored_filename).name
+    fpath = FD_SCANS_DIR / safe
+    if not fpath.exists() or not fpath.is_file():
+        raise HTTPException(status_code=404, detail="FD scan file not found.")
+    return FileResponse(path=str(fpath), filename=safe)
+
+
+@app.delete("/api/fds/{fd_id}/scan")
+def api_delete_fd_scan(fd_id: str) -> JSONResponse:
+    """Detach scan copy reference from an FD record."""
+    updated = fd_store.update_fd(fd_id, {"scan_filename": "", "scan_stored_name": "", "scan_url": ""})
+    if not updated:
+        raise HTTPException(status_code=404, detail="Fixed Deposit not found.")
+    return JSONResponse({"ok": True, **fd_store.list_fds()})
 
 
 @app.get("/api/fds/download")

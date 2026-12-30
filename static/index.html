@@ -1596,92 +1596,98 @@
               </div>
             </div>
 
-            <div id="fd-form-panel" class="hidden" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-bottom:12px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                <strong id="fd-form-title" style="color:#1e3a8a;font-size:13px;">Add New Fixed Deposit</strong>
-                <button id="fd-form-close" class="btn btn-secondary btn-sm" type="button" style="padding:2px 9px;">✕</button>
-              </div>
-              <div id="fd-form-err" class="error-banner hidden" style="margin-bottom:8px;"></div>
-              <input type="hidden" id="fd-edit-id" value="" />
-              <input type="hidden" id="fd-scan-filename" value="" />
-              <input type="hidden" id="fd-scan-stored-name" value="" />
-              <input type="hidden" id="fd-scan-url" value="" />
-              <input type="hidden" id="fd-fy" value="" />
-              <input type="hidden" id="fd-cid" value="" />
-              <input type="hidden" id="fd-rate-source" value="" />
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;">
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Company Name *</label>
-                  <input type="text" id="fd-company" list="fd-company-datalist" placeholder="e.g. Safexpress Pvt. Ltd." style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                  <datalist id="fd-company-datalist"></datalist>
+            <div id="fd-form-panel" class="modal-backdrop hidden" style="z-index:1250;">
+              <div class="modal-card" style="width:94vw;max-width:920px;max-height:92vh;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.35);">
+                <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:13px 18px;display:flex;justify-content:space-between;align-items:center;">
+                  <strong id="fd-form-title" style="color:#fff;font-size:15px;">Add New Fixed Deposit</strong>
+                  <button id="fd-form-close" type="button" style="background:rgba(255,255,255,0.15);border:none;color:#fff;border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer;font-weight:700;">✕</button>
                 </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Bank Name *</label>
-                  <input type="text" id="fd-bank" placeholder="e.g. Axis Bank Ltd" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                <div style="padding:16px 18px;overflow:auto;background:#f8fafc;flex:1;">
+                  <div id="fd-form-err" class="error-banner hidden" style="margin-bottom:10px;"></div>
+                  <input type="hidden" id="fd-edit-id" value="" />
+                  <input type="hidden" id="fd-scan-filename" value="" />
+                  <input type="hidden" id="fd-scan-stored-name" value="" />
+                  <input type="hidden" id="fd-scan-url" value="" />
+                  <input type="hidden" id="fd-fy" value="" />
+                  <input type="hidden" id="fd-cid" value="" />
+                  <input type="hidden" id="fd-rate-source" value="" />
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px;">
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Company Name *</label>
+                      <input type="text" id="fd-company" list="fd-company-datalist" placeholder="e.g. Safexpress Pvt. Ltd." style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                      <datalist id="fd-company-datalist"></datalist>
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Bank Name *</label>
+                      <input type="text" id="fd-bank" placeholder="e.g. Axis Bank Ltd" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Branch</label>
+                      <input type="text" id="fd-branch" placeholder="Branch name" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">FD / Receipt No.</label>
+                      <input type="text" id="fd-number" placeholder="FD Number" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">FD Type</label>
+                      <select id="fd-type" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;">
+                        <option value="Cumulative">Cumulative</option>
+                        <option value="Non-Cumulative">Non-Cumulative</option>
+                        <option value="Auto-Renewal">Auto-Renewal</option>
+                        <option value="Tax Saver">Tax Saver</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Principal Amount (₹) *</label>
+                      <input type="number" step="0.01" id="fd-principal" placeholder="0.00" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Interest Rate (% p.a.)</label>
+                      <input type="number" step="0.01" id="fd-rate" placeholder="e.g. 7.25" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Start Date</label>
+                      <input type="date" id="fd-start" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Maturity Date</label>
+                      <input type="date" id="fd-maturity-date" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Maturity Amt (blank = auto)</label>
+                      <input type="number" step="0.01" id="fd-maturity-amt" placeholder="Auto-calculated" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">TDS Deducted (₹)</label>
+                      <input type="number" step="0.01" id="fd-tds" placeholder="0.00" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Status</label>
+                      <select id="fd-status" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;">
+                        <option value="Active">Active</option>
+                        <option value="Renewed">Renewed</option>
+                        <option value="Closed / Redeemed">Closed / Redeemed</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Lien / BG / Purpose</label>
+                      <input type="text" id="fd-lien" placeholder="e.g. Under BG / Free FD" style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                    <div style="grid-column:span 2;">
+                      <label class="hint" style="display:block;font-weight:600;margin-bottom:3px;">Remarks</label>
+                      <input type="text" id="fd-remarks" placeholder="Any notes or renewal instructions..." style="width:100%;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    </div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;">
+                    <span id="fd-calc-preview" class="hint" style="font-weight:700;color:#065f46;"></span>
+                    <span id="fd-scan-preview" class="hint" style="font-weight:600;"></span>
+                  </div>
                 </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Branch</label>
-                  <input type="text" id="fd-branch" placeholder="Branch name" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
+                <div style="background:#fff;border-top:1px solid #e2e8f0;padding:10px 18px;display:flex;gap:8px;align-items:center;justify-content:flex-end;">
+                  <button id="fd-cancel-btn" class="btn btn-secondary" type="button" style="padding:6px 14px;font-size:12.5px;">Cancel</button>
+                  <button id="fd-save-btn" class="btn btn-success" type="button" style="padding:6px 16px;font-size:12.5px;">Save Fixed Deposit</button>
                 </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">FD / Receipt No.</label>
-                  <input type="text" id="fd-number" placeholder="FD Number" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">FD Type</label>
-                  <select id="fd-type" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
-                    <option value="Cumulative">Cumulative</option>
-                    <option value="Non-Cumulative">Non-Cumulative</option>
-                    <option value="Auto-Renewal">Auto-Renewal</option>
-                    <option value="Tax Saver">Tax Saver</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Principal Amount (₹) *</label>
-                  <input type="number" step="0.01" id="fd-principal" placeholder="0.00" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Interest Rate (% p.a.)</label>
-                  <input type="number" step="0.01" id="fd-rate" placeholder="e.g. 7.25" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Start Date</label>
-                  <input type="date" id="fd-start" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Maturity Date</label>
-                  <input type="date" id="fd-maturity-date" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Maturity Amt (blank = auto)</label>
-                  <input type="number" step="0.01" id="fd-maturity-amt" placeholder="Auto-calculated" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">TDS Deducted (₹)</label>
-                  <input type="number" step="0.01" id="fd-tds" placeholder="0.00" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Status</label>
-                  <select id="fd-status" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
-                    <option value="Active">Active</option>
-                    <option value="Renewed">Renewed</option>
-                    <option value="Closed / Redeemed">Closed / Redeemed</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Lien / BG / Purpose</label>
-                  <input type="text" id="fd-lien" placeholder="e.g. Under BG / Free FD" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-                <div style="grid-column:span 2;">
-                  <label class="hint" style="display:block;font-weight:600;margin-bottom:2px;">Remarks</label>
-                  <input type="text" id="fd-remarks" placeholder="Any notes or renewal instructions..." style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" />
-                </div>
-              </div>
-              <div style="display:flex;gap:8px;margin-top:10px;align-items:center;">
-                <button id="fd-save-btn" class="btn btn-success" type="button" style="padding:6px 14px;font-size:12.5px;">Save Fixed Deposit</button>
-                <button id="fd-cancel-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;">Cancel</button>
-                <span id="fd-calc-preview" class="hint" style="font-weight:600;color:#065f46;"></span>
-                <span id="fd-scan-preview" class="hint" style="margin-left:auto;font-weight:600;"></span>
               </div>
             </div>
 

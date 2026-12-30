@@ -6178,43 +6178,41 @@
 
     tbody.innerHTML = rows.length
       ? rows.map((x, idx) => {
-          const cidSub = x.cid ? ` · CID ${x.cid}` : (x.branch ? ` · ${x.branch}` : "");
-          const fyTxt = x.financial_year ? `FY ${x.financial_year}` : "—";
-          const dateSub = x.start_date && x.maturity_date ? `${x.start_date.slice(2)} → ${x.maturity_date.slice(2)}` : "";
-          const tdsSub = Number(x.tds_deducted || 0) > 0 ? `<div class="hint" style="font-size:10px;color:#64748b;">TDS ₹${fmtAmount(x.tds_deducted)}</div>` : "";
-          const recdSub = Number(x.received_during || 0) > 0 ? `<div class="hint" style="font-size:10px;color:#0f766e;">Recd</div>` : "";
+          const cidSub = x.cid ? ` · ${x.cid}` : (x.branch ? ` · ${x.branch}` : "");
+          const fyShort = x.financial_year ? escapeHtml(x.financial_year) : "—";
+          const tdsSub = Number(x.tds_deducted || 0) > 0 ? `<div style="font-size:9px;color:#64748b;">TDS ${fmtAmount(x.tds_deducted)}</div>` : "";
+          const recdSub = Number(x.received_during || 0) > 0 ? `<div style="font-size:9px;color:#0f766e;">Recd</div>` : "";
           const effSub = x.effective_yield_pct && Math.abs(x.effective_yield_pct - x.interest_rate) > 0.01
-            ? `<div class="hint" style="font-size:9.5px;color:#475569;">Eff ${Number(x.effective_yield_pct).toFixed(2)}%</div>`
+            ? `<div style="font-size:9px;color:#475569;">Eff ${Number(x.effective_yield_pct).toFixed(2)}%</div>`
             : "";
-          const statusLabel = x.computed_status === "Closed / Redeemed" ? "Closed" : x.computed_status;
-          const scanIcon = x.scan_url ? `<span title="Bank Scan Attached" style="display:inline-block;margin-left:3px;font-size:9px;background:#dcfce7;color:#166534;padding:0 4px;border-radius:999px;font-weight:700;">PDF</span>` : "";
-          return `<tr data-fdid="${escapeHtml(x.fd_id)}" style="transition:background 0.12s;">
-            <td class="center" style="color:#64748b;font-weight:600;padding:4px 2px;">${idx + 1}</td>
-            <td style="padding:4px 5px;line-height:1.18;overflow:hidden;text-overflow:ellipsis;">
+          const statusShort = x.computed_status === "Closed / Redeemed" ? "Closed" : (x.computed_status === "Maturing Soon" ? "Due Soon" : (x.computed_status || "Active"));
+          const scanIcon = x.scan_url ? `<span title="Bank Scan Attached" style="display:inline-block;margin-left:3px;font-size:8.5px;background:#dcfce7;color:#166534;padding:0 4px;border-radius:999px;font-weight:700;">PDF</span>` : "";
+          return `<tr data-fdid="${escapeHtml(x.fd_id)}">
+            <td class="center" style="color:#64748b;font-weight:600;padding:4px 3px;">${idx + 1}</td>
+            <td style="padding:4px 5px;line-height:1.18;max-width:215px;">
               <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="color:#0f172a;font-weight:700;text-decoration:none;border-bottom:1px dashed #94a3b8;font-size:11px;">${escapeHtml(x.company_name)}</a>${scanIcon}
-              <div style="font-size:9.8px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(x.bank_name)}${escapeHtml(cidSub)}</div>
+              <div style="font-size:9.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px;" title="${escapeHtml(x.bank_name)}${escapeHtml(cidSub)}">${escapeHtml(x.bank_name)}${escapeHtml(cidSub)}</div>
             </td>
-            <td style="padding:4px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            <td style="padding:4px 4px;white-space:nowrap;">
               <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:#1d4ed8;font-weight:600;text-decoration:none;">${escapeHtml(x.fd_number || "—")}</a>
             </td>
-            <td class="center" style="padding:4px 2px;line-height:1.15;">
-              <span style="display:inline-block;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:4px;padding:1px 4px;font-size:9.5px;font-weight:700;white-space:nowrap;">${escapeHtml(fyTxt)}</span>
-              ${dateSub ? `<div style="font-size:8.8px;color:#64748b;white-space:nowrap;">${escapeHtml(dateSub)}</div>` : ""}
+            <td class="center" style="padding:4px 3px;white-space:nowrap;">
+              <span style="display:inline-block;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;">${fyShort}</span>
             </td>
-            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;">${fmtAmount(x.principal_amount)}</td>
-            <td class="center" style="padding:4px 2px;line-height:1.12;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Effective FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
-              <strong style="color:#1e3a8a;font-size:10.8px;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
+            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;font-size:11px;">${fmtAmount(x.principal_amount)}</td>
+            <td class="center" style="padding:4px 3px;line-height:1.12;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Effective FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
+              <strong style="color:#1e3a8a;font-size:11px;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
             </td>
-            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;line-height:1.15;">
+            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;line-height:1.12;font-size:11px;">
               ${fmtAmount(x.interest_earned)}${tdsSub}
             </td>
-            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;">
+            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.12;font-size:11px;">
               <strong style="color:#0f172a;">${fmtAmount(x.maturity_amount)}</strong>${recdSub}
             </td>
-            <td class="center" style="padding:4px 2px;white-space:nowrap;">
-              <span class="badge ${fdBadgeClass(x.computed_status)}" style="font-size:9.5px;padding:2px 6px;" title="${escapeHtml(x.computed_status)}">${escapeHtml(statusLabel)}</span>
+            <td class="center" style="padding:4px 3px;white-space:nowrap;">
+              <span class="badge ${fdBadgeClass(x.computed_status)}" title="${escapeHtml(x.computed_status)}" style="font-size:9.5px;padding:2px 6px;">${escapeHtml(statusShort)}</span>
             </td>
-            <td class="center" style="padding:4px 2px;white-space:nowrap;">
+            <td class="center" style="padding:4px 3px;white-space:nowrap;">
               <button type="button" class="btn btn-sm fd-deep-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;background:#0f172a;color:#fff;border:none;font-weight:600;margin-right:2px;">View</button>
               <button type="button" class="btn btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;margin-right:2px;background:#7c3aed;color:#fff;border:none;font-weight:600;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
               <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;margin-right:2px;">Edit</button>
@@ -6222,17 +6220,17 @@
             </td>
           </tr>`;
         }).join("")
-      : `<tr><td colspan="10" class="center" style="padding:24px;color:#64748b;">No Fixed Deposits found. Click <strong>+ Add Fixed Deposit</strong>, <strong>Upload FD Excel (.xlsx)</strong>, or <strong>Scan FD Copy (AI)</strong>.</td></tr>`;
+      : `<tr><td colspan="10" class="center" style="padding:20px;color:#64748b;">No Fixed Deposits found. Click <strong>+ Add Fixed Deposit</strong>, <strong>Upload FD Excel</strong>, or <strong>Scan FD Copy (AI)</strong>.</td></tr>`;
 
     if (tfoot) {
       tfoot.innerHTML = rows.length
-        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;">
-            <td colspan="4" class="right" style="padding:8px 10px;color:#0f172a;">TOTAL (${rows.length} FD${rows.length === 1 ? "" : "s"})</td>
-            <td class="right" style="padding:8px 8px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowP)}</td>
-            <td class="center" style="padding:8px 6px;color:#1e3a8a;white-space:nowrap;">${sumRowP > 0 ? ((sumRowI / sumRowP) * 100).toFixed(2) + "%" : "—"}</td>
-            <td class="right" style="padding:8px 8px;color:#047857;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowI)}<div style="font-size:9.5px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(sumRowT)}</div></td>
-            <td class="right" style="padding:8px 8px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowM)}</td>
-            <td colspan="2" class="center" style="padding:8px 6px;font-size:10.5px;color:#475569;font-weight:600;">Click <strong>View</strong> for Deep View</td>
+        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;font-size:11px;">
+            <td colspan="4" class="right" style="padding:6px 6px;color:#0f172a;">TOTAL (${rows.length})</td>
+            <td class="right" style="padding:6px 5px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowP)}</td>
+            <td class="center" style="padding:6px 3px;color:#1e3a8a;white-space:nowrap;">${sumRowP > 0 ? ((sumRowI / sumRowP) * 100).toFixed(2) + "%" : "—"}</td>
+            <td class="right" style="padding:6px 5px;color:#047857;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowI)}<div style="font-size:8.5px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(sumRowT)}</div></td>
+            <td class="right" style="padding:6px 5px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowM)}</td>
+            <td colspan="2" class="center" style="padding:6px 4px;font-size:9.5px;color:#475569;font-weight:600;">Click <strong>View</strong> for details</td>
           </tr>`
         : "";
     }

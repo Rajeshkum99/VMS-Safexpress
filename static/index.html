@@ -1560,9 +1560,6 @@
                 <span class="hint">Manage all companies' Fixed Deposits, maturity alerts, interest &amp; lien details in one window</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <select id="fd-fy-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
-                  <option value="all">All FYs</option>
-                </select>
                 <select id="fd-company-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
                   <option value="all">All Companies</option>
                 </select>
@@ -1692,6 +1689,9 @@
               <div class="search-wrap" style="min-width:220px;flex:1;">
                 <input type="search" id="fd-search" placeholder="Search Company, Bank, FD No., Lien, Remarks..." />
               </div>
+              <select id="fd-fy-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
+                <option value="all">All FYs</option>
+              </select>
               <select id="fd-status-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
                 <option value="all">All Statuses</option>
                 <option value="Active">Active</option>
@@ -2181,6 +2181,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=102"></script>
+  <script src="/static/app.js?v=103"></script>
 </body>
 </html>

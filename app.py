@@ -2621,6 +2621,21 @@ def api_delete_fd(fd_id: str) -> JSONResponse:
     return JSONResponse({"ok": True, **fd_store.list_fds()})
 
 
+@app.post("/api/fds/upload")
+async def api_upload_fds_excel(file: UploadFile = File(...)) -> JSONResponse:
+    """Upload yearly multi-company Fixed Deposit Excel workbook (.xlsx) and auto-calculate interest rates."""
+    if not file.filename or not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(status_code=400, detail="Please upload an Excel (.xlsx) Fixed Deposit workbook.")
+    content = await file.read()
+    try:
+        result = fd_store.import_from_excel(content, filename=file.filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse Excel file: {exc}") from exc
+    return JSONResponse({"ok": True, **result})
+
+
 @app.get("/api/fds/download")
 def api_download_fds_excel() -> Response:
     xlsx_bytes = export_fixed_deposits_excel(fd_store.list_fds())

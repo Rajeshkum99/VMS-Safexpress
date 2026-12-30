@@ -6122,9 +6122,16 @@
   const renderFds = () => {
     const tbody = el("fd-tbody");
     if (!tbody) return;
+    const fySel = el("fd-fy-filter");
     const coSel = el("fd-company-filter");
     const dl = el("fd-company-datalist");
     const companies = _fdData.companies || [];
+    const fys = _fdData.financial_years || [];
+    if (fySel) {
+      const prevFy = fySel.value || "all";
+      fySel.innerHTML = `<option value="all">All FYs (${fys.length})</option>` +
+        fys.map((y) => `<option value="${escapeHtml(y)}" ${y === prevFy ? "selected" : ""}>FY ${escapeHtml(y)}</option>`).join("");
+    }
     if (coSel) {
       const prev = coSel.value || "all";
       coSel.innerHTML = `<option value="all">All Companies (${companies.length})</option>` +
@@ -6134,15 +6141,17 @@
       dl.innerHTML = companies.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
     }
 
+    const fyFilter = el("fd-fy-filter")?.value || "all";
     const coFilter = el("fd-company-filter")?.value || "all";
     const stFilter = el("fd-status-filter")?.value || "all";
     const q = (el("fd-search")?.value || "").trim().toLowerCase();
 
     const rows = (_fdData.fds || []).filter((x) => {
+      if (fyFilter !== "all" && (x.financial_year || "") !== fyFilter) return false;
       if (coFilter !== "all" && (x.company_name || "") !== coFilter) return false;
       if (stFilter !== "all" && (x.computed_status || "") !== stFilter) return false;
       if (q) {
-        const blob = `${x.company_name} ${x.bank_name} ${x.branch} ${x.fd_number} ${x.lien_or_purpose} ${x.remarks} ${x.computed_status}`.toLowerCase();
+        const blob = `${x.financial_year || ""} ${x.company_name} ${x.bank_name} ${x.branch} ${x.fd_number} ${x.cid || ""} ${x.lien_or_purpose} ${x.remarks} ${x.computed_status}`.toLowerCase();
         if (!blob.includes(q)) return false;
       }
       return true;
@@ -6174,7 +6183,7 @@
             <td class="center">${escapeHtml(x.maturity_date || "—")}</td>
             <td class="center" style="${x.days_left !== null && x.days_left <= 30 && x.computed_status !== "Closed / Redeemed" ? "color:#b91c1c;font-weight:700;" : ""}">${daysTxt}</td>
             <td class="right">${fmtAmount(x.principal_amount)}</td>
-            <td class="center">${Number(x.interest_rate || 0).toFixed(2)}%</td>
+            <td class="center" title="${escapeHtml(x.rate_source || "Manual")} | Effective FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%"><strong>${Number(x.interest_rate || 0).toFixed(2)}%</strong>${x.effective_yield_pct && Math.abs(x.effective_yield_pct - x.interest_rate) > 0.01 ? `<div class="hint" style="font-size:9.5px;">Eff ${Number(x.effective_yield_pct).toFixed(2)}%</div>` : ""}</td>
             <td class="right"><strong>${fmtAmount(x.maturity_amount)}</strong></td>
             <td class="right">${fmtAmount(x.interest_earned)}</td>
             <td class="center"><span class="badge ${fdBadgeClass(x.computed_status)}">${escapeHtml(x.computed_status)}</span></td>
@@ -6222,10 +6231,59 @@
   ["fd-form-close", "fd-cancel-btn"].forEach((id) => {
     if (el(id)) el(id).addEventListener("click", () => el("fd-form-panel")?.classList.add("hidden"));
   });
-  ["fd-company-filter", "fd-status-filter"].forEach((id) => {
+  ["fd-fy-filter", "fd-company-filter", "fd-status-filter"].forEach((id) => {
     if (el(id)) el(id).addEventListener("change", renderFds);
   });
   if (el("fd-search")) el("fd-search").addEventListener("input", renderFds);
+
+  if (el("fd-upload-btn") && el("fd-upload-input")) {
+    el("fd-upload-btn").addEventListener("click", () => {
+      el("fd-upload-input").value = "";
+      el("fd-upload-input").click();
+    });
+    el("fd-upload-input").addEventListener("change", async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const btn = el("fd-upload-btn");
+      const statusEl = el("fd-upload-status");
+      btn.disabled = true;
+      btn.textContent = "Uploading & Calculating Rates...";
+      if (statusEl) {
+        statusEl.classList.remove("hidden");
+        statusEl.style.background = "#eff6ff";
+        statusEl.style.color = "#1e3a8a";
+        statusEl.style.borderColor = "#bfdbfe";
+        statusEl.textContent = `Parsing "${file.name}" and calculating quarterly-compounded interest rates...`;
+      }
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/fds/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "FD Excel upload failed.");
+        _fdData = data;
+        renderFds();
+        const sm = data.import_summary || {};
+        if (statusEl) {
+          statusEl.style.background = "#ecfdf5";
+          statusEl.style.color = "#065f46";
+          statusEl.style.borderColor = "#a7f3d0";
+          const skipTxt = sm.sheets_skipped?.length ? ` | Skipped ref sheets: ${sm.sheets_skipped.join(", ")}` : "";
+          statusEl.textContent = `Imported ${sm.total_processed || 0} FD records (${sm.added || 0} added, ${sm.updated || 0} updated) from ${(sm.sheets_imported || []).join(", ")}. Auto-calculated ${sm.rates_calculated || 0} interest rate(s) (Qtr. Comp. % p.a.)${skipTxt}.`;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.background = "#fef2f2";
+          statusEl.style.color = "#991b1b";
+          statusEl.style.borderColor = "#fecaca";
+          statusEl.textContent = `Upload failed: ${err.message}`;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload FD Excel (.xlsx)";
+      }
+    });
+  }
 
   if (el("fd-save-btn")) {
     el("fd-save-btn").addEventListener("click", async () => {

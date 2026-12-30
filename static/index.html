@@ -1560,13 +1560,19 @@
                 <span class="hint">Manage all companies' Fixed Deposits, maturity alerts, interest &amp; lien details in one window</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <select id="fd-fy-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
+                  <option value="all">All FYs</option>
+                </select>
                 <select id="fd-company-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
                   <option value="all">All Companies</option>
                 </select>
+                <input type="file" id="fd-upload-input" accept=".xlsx,.xlsm" class="hidden" />
+                <button id="fd-upload-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;border-color:#2563eb;color:#1d4ed8;font-weight:700;">Upload FD Excel (.xlsx)</button>
                 <button id="fd-add-toggle-btn" class="btn btn-primary" type="button" style="padding:6px 12px;font-size:12.5px;">+ Add Fixed Deposit</button>
                 <a href="/api/fds/download" target="_blank" class="btn btn-success" style="text-decoration:none;padding:6px 12px;font-size:12.5px;">Download Excel (.xlsx)</a>
               </div>
             </div>
+            <div id="fd-upload-status" class="hidden" style="margin-bottom:10px;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;"></div>
 
             <div class="kpi-grid gst-kpi-compact" style="margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
               <div class="kpi-card kpi-dark">
@@ -2143,6 +2149,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=93"></script>
+  <script src="/static/app.js?v=94"></script>
 </body>
 </html>

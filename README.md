@@ -30,3 +30,29 @@ Open `http://127.0.0.1:8000/` in your browser.
 ```bash
 python -m pytest -v
 ```
+
+---
+
+## Install on Any New System
+
+### Prerequisites
+- **Git** - https://git-scm.com/downloads
+- **Python 3.10+** - https://www.python.org/downloads/
+
+### Setup Steps
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/Rajeshkum99/VMS-Safexpress.git
+   cd VMS-Safexpress
+   ```
+
+2. **Install Python dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+3. **Run on the new system:**
+   - **Windows (silent launcher):** double-click `start_vms_silent.vbs`
+   - **Windows (launcher):** double-click `start_vms.bat`
+
+> **Security note:** Local `.env` files, API keys, uploads, and backups are excluded from GitHub. Copy or restore your settings/data separately when moving to a new PC.

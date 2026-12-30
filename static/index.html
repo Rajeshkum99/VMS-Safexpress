@@ -1560,6 +1560,9 @@
                 <span class="hint">Manage all companies' Fixed Deposits, maturity alerts, interest &amp; lien details in one window</span>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <select id="fd-fy-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
+                  <option value="all">All FYs</option>
+                </select>
                 <select id="fd-company-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
                   <option value="all">All Companies</option>
                 </select>
@@ -1689,9 +1692,6 @@
               <div class="search-wrap" style="min-width:220px;flex:1;">
                 <input type="search" id="fd-search" placeholder="Search Company, Bank, FD No., Lien, Remarks..." />
               </div>
-              <select id="fd-fy-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:600;">
-                <option value="all">All FYs</option>
-              </select>
               <select id="fd-status-filter" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;">
                 <option value="all">All Statuses</option>
                 <option value="Active">Active</option>
@@ -1702,20 +1702,20 @@
               </select>
             </div>
 
-            <div class="table-wrap" style="max-height:66vh;overflow-y:auto;overflow-x:auto;border:1px solid #e2e8f0;border-radius:10px;">
-              <table class="gst-summary-table" style="width:100%;border-collapse:collapse;font-size:11px;">
+            <div class="table-wrap" style="max-height:66vh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;">
+              <table class="gst-summary-table" style="width:100%;border-collapse:collapse;font-size:11px;table-layout:auto;">
                 <thead>
                   <tr>
-                    <th class="center" style="width:28px;padding:6px 3px;">#</th>
-                    <th style="padding:6px 5px;">Company &amp; Bank</th>
-                    <th style="padding:6px 4px;white-space:nowrap;">FD No.</th>
+                    <th class="center" style="padding:6px 4px;width:28px;">#</th>
+                    <th style="padding:6px 6px;">Company &amp; Bank</th>
+                    <th style="padding:6px 5px;">FD No.</th>
                     <th class="center" style="padding:6px 4px;white-space:nowrap;">FY</th>
-                    <th class="right" style="padding:6px 5px;white-space:nowrap;">Principal (₹)</th>
-                    <th class="center" style="padding:6px 4px;white-space:nowrap;">Rate</th>
-                    <th class="right" style="padding:6px 5px;white-space:nowrap;">Interest (₹)</th>
-                    <th class="right" style="padding:6px 5px;white-space:nowrap;">Maturity (₹)</th>
+                    <th class="right" style="padding:6px 6px;white-space:nowrap;">Principal (₹)</th>
+                    <th class="center" style="padding:6px 4px;white-space:nowrap;">Rate %</th>
+                    <th class="right" style="padding:6px 6px;white-space:nowrap;">Interest (₹)</th>
+                    <th class="right" style="padding:6px 6px;white-space:nowrap;">Maturity / Bal (₹)</th>
                     <th class="center" style="padding:6px 4px;white-space:nowrap;">Status</th>
-                    <th class="center" style="width:76px;padding:6px 4px;white-space:nowrap;">Action</th>
+                    <th class="center" style="padding:6px 4px;white-space:nowrap;">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="fd-tbody">
@@ -2181,6 +2181,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=103"></script>
+  <script src="/static/app.js?v=101"></script>
 </body>
 </html>

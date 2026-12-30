@@ -6178,48 +6178,46 @@
 
     tbody.innerHTML = rows.length
       ? rows.map((x, idx) => {
-          const cidSub = x.cid ? ` · ${x.cid}` : (x.branch ? ` · ${x.branch}` : "");
-          const fyShort = x.financial_year ? escapeHtml(x.financial_year) : "—";
-          const tdsSub = Number(x.tds_deducted || 0) > 0 ? `<div style="font-size:9px;color:#64748b;">TDS ${fmtAmount(x.tds_deducted)}</div>` : "";
-          const recdSub = Number(x.received_during || 0) > 0 ? `<div style="font-size:9px;color:#0f766e;">Recd</div>` : "";
+          const fyTxt = x.financial_year ? x.financial_year : "—";
+          const tdsSub = Number(x.tds_deducted || 0) > 0 ? `<div style="font-size:9px;color:#64748b;font-weight:500;">TDS ${fmtAmount(x.tds_deducted)}</div>` : "";
+          const recdSub = Number(x.received_during || 0) > 0 ? `<div style="font-size:9px;color:#0f766e;font-weight:600;">Recd</div>` : "";
           const effSub = x.effective_yield_pct && Math.abs(x.effective_yield_pct - x.interest_rate) > 0.01
             ? `<div style="font-size:9px;color:#475569;">Eff ${Number(x.effective_yield_pct).toFixed(2)}%</div>`
             : "";
-          const statusShort = x.computed_status === "Closed / Redeemed" ? "Closed" : (x.computed_status === "Maturing Soon" ? "Due Soon" : (x.computed_status || "Active"));
           const scanIcon = x.scan_url ? `<span title="Bank Scan Attached" style="display:inline-block;margin-left:3px;font-size:8.5px;background:#dcfce7;color:#166534;padding:0 4px;border-radius:999px;font-weight:700;">PDF</span>` : "";
-          return `<tr data-fdid="${escapeHtml(x.fd_id)}">
-            <td class="center" style="color:#64748b;font-weight:600;padding:4px 3px;">${idx + 1}</td>
-            <td style="padding:4px 5px;line-height:1.18;max-width:215px;">
-              <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="color:#0f172a;font-weight:700;text-decoration:none;border-bottom:1px dashed #94a3b8;font-size:11px;">${escapeHtml(x.company_name)}</a>${scanIcon}
-              <div style="font-size:9.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px;" title="${escapeHtml(x.bank_name)}${escapeHtml(cidSub)}">${escapeHtml(x.bank_name)}${escapeHtml(cidSub)}</div>
+          const statusShort = x.computed_status === "Closed / Redeemed" ? "Closed" : (x.computed_status === "Maturing Soon" ? "Soon" : x.computed_status);
+          return `<tr data-fdid="${escapeHtml(x.fd_id)}" style="transition:background 0.12s;">
+            <td class="center" style="padding:4px 3px;color:#64748b;font-weight:600;font-size:10.5px;">${idx + 1}</td>
+            <td style="padding:4px 6px;line-height:1.2;">
+              <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="color:#0f172a;font-weight:700;text-decoration:none;border-bottom:1px dashed #cbd5e1;font-size:11px;">${escapeHtml(x.company_name)}</a>${scanIcon}
+              <div style="font-size:9.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px;" title="${escapeHtml(x.bank_name)}${x.cid ? ` · CID ${escapeHtml(x.cid)}` : ""}">${escapeHtml(x.bank_name)}${x.cid ? ` · ${escapeHtml(x.cid)}` : ""}</div>
             </td>
-            <td style="padding:4px 4px;white-space:nowrap;">
+            <td style="padding:4px 5px;white-space:nowrap;">
               <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:#1d4ed8;font-weight:600;text-decoration:none;">${escapeHtml(x.fd_number || "—")}</a>
             </td>
-            <td class="center" style="padding:4px 3px;white-space:nowrap;">
-              <span style="display:inline-block;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;">${fyShort}</span>
+            <td class="center" style="padding:4px 4px;white-space:nowrap;">
+              <span style="display:inline-block;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;">${escapeHtml(fyTxt)}</span>
             </td>
-            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;font-size:11px;">${fmtAmount(x.principal_amount)}</td>
-            <td class="center" style="padding:4px 3px;line-height:1.12;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Effective FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
+            <td class="right" style="padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;font-size:11px;">${fmtAmount(x.principal_amount)}</td>
+            <td class="center" style="padding:4px 4px;line-height:1.15;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Eff. FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
               <strong style="color:#1e3a8a;font-size:11px;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
             </td>
-            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;line-height:1.12;font-size:11px;">
+            <td class="right" style="padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;line-height:1.15;font-size:11px;">
               ${fmtAmount(x.interest_earned)}${tdsSub}
             </td>
-            <td class="right" style="padding:4px 5px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.12;font-size:11px;">
+            <td class="right" style="padding:4px 6px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;font-size:11px;">
               <strong style="color:#0f172a;">${fmtAmount(x.maturity_amount)}</strong>${recdSub}
             </td>
-            <td class="center" style="padding:4px 3px;white-space:nowrap;">
-              <span class="badge ${fdBadgeClass(x.computed_status)}" title="${escapeHtml(x.computed_status)}" style="font-size:9.5px;padding:2px 6px;">${escapeHtml(statusShort)}</span>
+            <td class="center" style="padding:4px 4px;white-space:nowrap;">
+              <span class="badge ${fdBadgeClass(x.computed_status)}" style="font-size:9.5px;padding:2px 6px;" title="${escapeHtml(x.computed_status)}">${escapeHtml(statusShort)}</span>
             </td>
-            <td class="center" style="padding:4px 3px;white-space:nowrap;">
-              <select class="fd-row-action-sel" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 6px;font-size:10px;font-weight:700;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;color:#0f172a;cursor:pointer;">
-                <option value="">Action ▾</option>
-                <option value="view">View</option>
-                <option value="scan">Scan (AI)</option>
-                <option value="edit">Edit</option>
-                <option value="del">Delete</option>
-              </select>
+            <td class="center" style="padding:4px 4px;white-space:nowrap;">
+              <div style="display:inline-flex;gap:2px;align-items:center;">
+                <button type="button" class="btn btn-sm fd-deep-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;background:#0f172a;color:#fff;border:none;font-weight:600;">View</button>
+                <button type="button" class="btn btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;background:#7c3aed;color:#fff;border:none;font-weight:600;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
+                <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;">Edit</button>
+                <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 5px;font-size:9.5px;">Del</button>
+              </div>
             </td>
           </tr>`;
         }).join("")
@@ -6227,13 +6225,13 @@
 
     if (tfoot) {
       tfoot.innerHTML = rows.length
-        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;font-size:11px;">
+        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;font-size:10.5px;">
             <td colspan="4" class="right" style="padding:6px 6px;color:#0f172a;">TOTAL (${rows.length})</td>
-            <td class="right" style="padding:6px 5px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowP)}</td>
-            <td class="center" style="padding:6px 3px;color:#1e3a8a;white-space:nowrap;">${sumRowP > 0 ? ((sumRowI / sumRowP) * 100).toFixed(2) + "%" : "—"}</td>
-            <td class="right" style="padding:6px 5px;color:#047857;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowI)}<div style="font-size:8.5px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(sumRowT)}</div></td>
-            <td class="right" style="padding:6px 5px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowM)}</td>
-            <td colspan="2" class="center" style="padding:6px 4px;font-size:9.5px;color:#475569;font-weight:600;">Click <strong>View</strong> for details</td>
+            <td class="right" style="padding:6px 6px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowP)}</td>
+            <td class="center" style="padding:6px 4px;color:#1e3a8a;white-space:nowrap;">${sumRowP > 0 ? ((sumRowI / sumRowP) * 100).toFixed(2) + "%" : "—"}</td>
+            <td class="right" style="padding:6px 6px;color:#047857;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowI)}<div style="font-size:9px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(sumRowT)}</div></td>
+            <td class="right" style="padding:6px 6px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowM)}</td>
+            <td colspan="2" class="center" style="padding:6px 4px;font-size:9.5px;color:#475569;font-weight:600;">Click View</td>
           </tr>`
         : "";
     }
@@ -6540,131 +6538,127 @@
   ["fdd-close", "fdd-close-2"].forEach((id) => {
     if (el(id)) el(id).addEventListener("click", closeFdDeepView);
   });
-  const triggerFdRowScan = (id, triggerBtn) => {
-    if (!id) return;
-    const inp = document.createElement("input");
-    inp.type = "file";
-    inp.accept = ".pdf,.png,.jpg,.jpeg,.webp";
-    inp.addEventListener("change", async () => {
-      const f = inp.files?.[0];
-      if (!f) return;
-      if (triggerBtn) triggerBtn.disabled = true;
-      const statusEl = el("fd-upload-status");
-      try {
-        const fd = new FormData();
-        fd.append("file", f);
-        fd.append("auto_fill", "true");
-        const res = await fetch(`/api/fds/${encodeURIComponent(id)}/scan`, { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Failed to attach scan.");
-        _fdData = data;
-        renderFds();
-        if (statusEl) {
-          statusEl.classList.remove("hidden");
-          statusEl.style.background = "#ecfdf5";
-          statusEl.style.color = "#065f46";
-          statusEl.style.borderColor = "#a7f3d0";
-          statusEl.textContent = `Stored scan copy "${f.name}" on FD & updated figures via ${data.extractor_mode || "AI"}.`;
-        }
-      } catch (err) {
-        if (statusEl) {
-          statusEl.classList.remove("hidden");
-          statusEl.style.background = "#fef2f2";
-          statusEl.style.color = "#991b1b";
-          statusEl.style.borderColor = "#fecaca";
-          statusEl.textContent = `Row scan failed: ${err.message}`;
-        }
-      } finally {
-        if (triggerBtn) triggerBtn.disabled = false;
-      }
-    });
-    inp.click();
-  };
-
-  const openFdEdit = (id) => {
-    const rec = (_fdData.fds || []).find((x) => x.fd_id === id);
-    if (!rec) return;
-    clearFdForm();
-    if (el("fd-edit-id")) el("fd-edit-id").value = rec.fd_id;
-    if (el("fd-form-title")) el("fd-form-title").textContent = `Edit Fixed Deposit — ${rec.company_name}`;
-    if (el("fd-company")) el("fd-company").value = rec.company_name || "";
-    if (el("fd-bank")) el("fd-bank").value = rec.bank_name || "";
-    if (el("fd-branch")) el("fd-branch").value = rec.branch || "";
-    if (el("fd-number")) el("fd-number").value = rec.fd_number || "";
-    if (el("fd-type")) el("fd-type").value = rec.fd_type || "Cumulative";
-    if (el("fd-principal")) el("fd-principal").value = rec.principal_amount ?? "";
-    if (el("fd-rate")) el("fd-rate").value = rec.interest_rate ?? "";
-    if (el("fd-start")) el("fd-start").value = rec.start_date || "";
-    if (el("fd-maturity-date")) el("fd-maturity-date").value = rec.maturity_date || "";
-    if (el("fd-maturity-amt")) el("fd-maturity-amt").value = rec.maturity_amount ?? "";
-    if (el("fd-tds")) el("fd-tds").value = rec.tds_deducted ?? "";
-    if (el("fd-status")) el("fd-status").value = rec.status || "Active";
-    if (el("fd-lien")) el("fd-lien").value = rec.lien_or_purpose || "";
-    if (el("fd-remarks")) el("fd-remarks").value = rec.remarks || "";
-    if (el("fd-scan-filename")) el("fd-scan-filename").value = rec.scan_filename || "";
-    if (el("fd-scan-stored-name")) el("fd-scan-stored-name").value = rec.scan_stored_name || "";
-    if (el("fd-scan-url")) el("fd-scan-url").value = rec.scan_url || "";
-    if (el("fd-fy")) el("fd-fy").value = rec.financial_year || "";
-    if (el("fd-cid")) el("fd-cid").value = rec.cid || "";
-    if (el("fd-rate-source")) el("fd-rate-source").value = rec.rate_source || "";
-    if (el("fd-scan-preview")) {
-      el("fd-scan-preview").innerHTML = rec.scan_url
-        ? `Scan Stored: <a href="${escapeHtml(rec.scan_url)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">${escapeHtml(rec.scan_filename || "View Copy")}</a>`
-        : "";
-    }
-    updateFdCalcPreview();
-    el("fd-form-panel")?.classList.remove("hidden");
-  };
-
-  const deleteFdRow = async (id) => {
-    if (!id || !confirm("Delete this Fixed Deposit record?")) return;
-    try {
-      const res = await fetch(`/api/fds/${encodeURIComponent(id)}`, { method: "DELETE" });
-      const data = await res.json();
-      if (res.ok) {
-        _fdData = data;
-        renderFds();
-        if (typeof showAutoSaveToast === "function") showAutoSaveToast("FD deleted ✓");
-      }
-    } catch (_) {}
-  };
-
   if (el("fdd-edit-btn")) {
     el("fdd-edit-btn").addEventListener("click", () => {
       closeFdDeepView();
-      openFdEdit(_deepFdId);
+      const btn = document.querySelector(`.fd-edit-btn[data-fdid="${_deepFdId}"]`);
+      if (btn) btn.click();
     });
   }
   if (el("fdd-del-btn")) {
     el("fdd-del-btn").addEventListener("click", () => {
-      closeFdDeepView();
-      deleteFdRow(_deepFdId);
+      const btn = document.querySelector(`.fd-del-btn[data-fdid="${_deepFdId}"]`);
+      if (btn) { closeFdDeepView(); btn.click(); }
     });
   }
   if (el("fdd-scan-btn")) {
     el("fdd-scan-btn").addEventListener("click", () => {
-      closeFdDeepView();
-      triggerFdRowScan(_deepFdId);
+      const btn = document.querySelector(`.fd-row-scan-btn[data-fdid="${_deepFdId}"]`);
+      if (btn) { closeFdDeepView(); btn.click(); }
     });
   }
 
   if (el("fd-tbody")) {
-    el("fd-tbody").addEventListener("change", (ev) => {
-      const sel = ev.target.closest(".fd-row-action-sel");
-      if (!sel) return;
-      const act = sel.value;
-      const id = sel.dataset.fdid;
-      sel.value = "";
-      if (act === "view") openFdDeepView(id);
-      else if (act === "scan") triggerFdRowScan(id, sel);
-      else if (act === "edit") openFdEdit(id);
-      else if (act === "del") deleteFdRow(id);
-    });
     el("fd-tbody").addEventListener("click", async (ev) => {
       const deepEl = ev.target.closest(".fd-deep-btn, .fd-deep-link");
       if (deepEl) {
         openFdDeepView(deepEl.dataset.fdid);
         return;
+      }
+      const editBtn = ev.target.closest(".fd-edit-btn");
+      const delBtn = ev.target.closest(".fd-del-btn");
+      const scanRowBtn = ev.target.closest(".fd-row-scan-btn");
+      if (scanRowBtn) {
+        const id = scanRowBtn.dataset.fdid;
+        if (!id) return;
+        const inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = ".pdf,.png,.jpg,.jpeg,.webp";
+        inp.addEventListener("change", async () => {
+          const f = inp.files?.[0];
+          if (!f) return;
+          scanRowBtn.disabled = true;
+          scanRowBtn.textContent = "AI...";
+          const statusEl = el("fd-upload-status");
+          try {
+            const fd = new FormData();
+            fd.append("file", f);
+            fd.append("auto_fill", "true");
+            const res = await fetch(`/api/fds/${encodeURIComponent(id)}/scan`, { method: "POST", body: fd });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Failed to attach scan.");
+            _fdData = data;
+            renderFds();
+            if (statusEl) {
+              statusEl.classList.remove("hidden");
+              statusEl.style.background = "#ecfdf5";
+              statusEl.style.color = "#065f46";
+              statusEl.style.borderColor = "#a7f3d0";
+              statusEl.textContent = `Stored scan copy "${f.name}" on FD & updated figures via ${data.extractor_mode || "AI"}.`;
+            }
+          } catch (err) {
+            if (statusEl) {
+              statusEl.classList.remove("hidden");
+              statusEl.style.background = "#fef2f2";
+              statusEl.style.color = "#991b1b";
+              statusEl.style.borderColor = "#fecaca";
+              statusEl.textContent = `Row scan failed: ${err.message}`;
+            }
+          } finally {
+            scanRowBtn.disabled = false;
+            scanRowBtn.textContent = "Scan";
+          }
+        });
+        inp.click();
+      } else if (editBtn) {
+        const id = editBtn.dataset.fdid;
+        const rec = (_fdData.fds || []).find((x) => x.fd_id === id);
+        if (!rec) return;
+        clearFdForm();
+        if (el("fd-edit-id")) el("fd-edit-id").value = rec.fd_id;
+        if (el("fd-form-title")) el("fd-form-title").textContent = `Edit Fixed Deposit — ${rec.company_name}`;
+        if (el("fd-company")) el("fd-company").value = rec.company_name || "";
+        if (el("fd-bank")) el("fd-bank").value = rec.bank_name || "";
+        if (el("fd-branch")) el("fd-branch").value = rec.branch || "";
+        if (el("fd-number")) el("fd-number").value = rec.fd_number || "";
+        if (el("fd-type")) el("fd-type").value = rec.fd_type || "Cumulative";
+        if (el("fd-principal")) el("fd-principal").value = rec.principal_amount ?? "";
+        if (el("fd-rate")) el("fd-rate").value = rec.interest_rate ?? "";
+        if (el("fd-start")) el("fd-start").value = rec.start_date || "";
+        if (el("fd-maturity-date")) el("fd-maturity-date").value = rec.maturity_date || "";
+        if (el("fd-maturity-amt")) el("fd-maturity-amt").value = rec.maturity_amount ?? "";
+        if (el("fd-tds")) el("fd-tds").value = rec.tds_deducted ?? "";
+        if (el("fd-status")) el("fd-status").value = rec.status || "Active";
+        if (el("fd-lien")) el("fd-lien").value = rec.lien_or_purpose || "";
+        if (el("fd-remarks")) el("fd-remarks").value = rec.remarks || "";
+        if (el("fd-scan-filename")) el("fd-scan-filename").value = rec.scan_filename || "";
+        if (el("fd-scan-stored-name")) el("fd-scan-stored-name").value = rec.scan_stored_name || "";
+        if (el("fd-scan-url")) el("fd-scan-url").value = rec.scan_url || "";
+        if (el("fd-fy")) el("fd-fy").value = rec.financial_year || "";
+        if (el("fd-cid")) el("fd-cid").value = rec.cid || "";
+        if (el("fd-rate-source")) el("fd-rate-source").value = rec.rate_source || "";
+        if (el("fd-scan-preview")) {
+          el("fd-scan-preview").innerHTML = rec.scan_url
+            ? `Scan Stored: <a href="${escapeHtml(rec.scan_url)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">${escapeHtml(rec.scan_filename || "View Copy")}</a>`
+            : "";
+        }
+        updateFdCalcPreview();
+        el("fd-form-panel")?.classList.remove("hidden");
+      } else if (delBtn) {
+        const id = delBtn.dataset.fdid;
+        if (!id || !confirm("Delete this Fixed Deposit record?")) return;
+        delBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/fds/${encodeURIComponent(id)}`, { method: "DELETE" });
+          const data = await res.json();
+          if (res.ok) {
+            _fdData = data;
+            renderFds();
+            if (typeof showAutoSaveToast === "function") showAutoSaveToast("FD deleted ✓");
+          }
+        } catch (_) {
+          delBtn.disabled = false;
+        }
       }
     });
   }

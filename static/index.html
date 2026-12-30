@@ -1704,33 +1704,56 @@
               </select>
             </div>
 
-            <div class="table-wrap" style="max-height:60vh;overflow:auto;">
-              <table class="gst-summary-table">
+            <div class="table-wrap" style="max-height:62vh;overflow:auto;border:1px solid #e2e8f0;border-radius:10px;">
+              <table class="gst-summary-table" style="width:100%;border-collapse:collapse;font-size:12px;">
                 <thead>
                   <tr>
-                    <th class="center">Sr.</th>
-                    <th>Company</th>
-                    <th>Bank / Branch</th>
-                    <th>FD No.</th>
-                    <th class="center">Start Date</th>
-                    <th class="center">Maturity Date</th>
-                    <th class="center">Days Left</th>
-                    <th class="right">Principal (₹)</th>
-                    <th class="center">Rate %</th>
-                    <th class="right">Maturity (₹)</th>
-                    <th class="right">Interest (₹)</th>
-                    <th class="center">Status</th>
-                    <th>Lien / Remarks</th>
-                    <th class="center">Action</th>
+                    <th class="center" style="width:36px;">Sr.</th>
+                    <th style="min-width:190px;">Company &amp; Bank</th>
+                    <th style="min-width:120px;">FD No.</th>
+                    <th class="center" style="width:96px;">FY</th>
+                    <th class="right" style="min-width:105px;">Principal (₹)</th>
+                    <th class="center" style="width:76px;">Rate %</th>
+                    <th class="right" style="min-width:100px;">Interest (₹)</th>
+                    <th class="right" style="min-width:110px;">Maturity / Bal (₹)</th>
+                    <th class="center" style="width:95px;">Status</th>
+                    <th class="center" style="min-width:168px;">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="fd-tbody">
-                  <tr><td colspan="14" class="center">Click <strong>+ Add Fixed Deposit</strong> to add your first FD.</td></tr>
+                  <tr><td colspan="10" class="center">Click <strong>+ Add Fixed Deposit</strong>, <strong>Upload FD Excel (.xlsx)</strong>, or <strong>Scan FD Copy (AI)</strong> to begin.</td></tr>
                 </tbody>
+                <tfoot id="fd-tfoot"></tfoot>
               </table>
             </div>
           </div>
         </section>
+
+        <!-- FD Deep View Modal -->
+        <div id="fd-deep-modal" class="modal-backdrop hidden" style="z-index:1200;">
+          <div class="modal-card" style="width:94vw;max-width:960px;max-height:92vh;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.35);">
+            <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h3 id="fdd-company" style="margin:0;font-size:17px;color:#fff;">—</h3>
+                  <span id="fdd-fy-badge" style="background:rgba(255,255,255,0.18);color:#e0f2fe;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">—</span>
+                  <span id="fdd-status-badge" class="badge badge-matched">—</span>
+                </div>
+                <div id="fdd-sub" style="font-size:12px;color:#cbd5e1;margin-top:3px;">—</div>
+              </div>
+              <button id="fdd-close" type="button" style="background:rgba(255,255,255,0.15);border:none;color:#fff;border-radius:8px;padding:5px 11px;font-size:14px;cursor:pointer;font-weight:700;">✕</button>
+            </div>
+            <div id="fdd-body" style="padding:16px 18px;overflow:auto;flex:1;background:#f8fafc;"></div>
+            <div style="background:#fff;border-top:1px solid #e2e8f0;padding:10px 18px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="fdd-scan-btn" type="button" class="btn" style="background:#7c3aed;color:#fff;border:none;padding:6px 12px;font-size:12px;font-weight:700;">Attach / Replace Scan (AI)</button>
+                <button id="fdd-edit-btn" type="button" class="btn btn-primary" style="padding:6px 12px;font-size:12px;">Edit FD Details</button>
+                <button id="fdd-del-btn" type="button" class="btn btn-danger" style="padding:6px 12px;font-size:12px;">Delete</button>
+              </div>
+              <button id="fdd-close-2" type="button" class="btn btn-secondary" style="padding:6px 14px;font-size:12px;">Close</button>
+            </div>
+          </div>
+        </div>
 
         <!-- VIEW 10: VENDOR STATEMENTS (Any Format, Listed by Vendor) -->
         <section id="view-vendor-statements" class="view-panel hidden">
@@ -2160,6 +2183,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=97"></script>
+  <script src="/static/app.js?v=98"></script>
 </body>
 </html>

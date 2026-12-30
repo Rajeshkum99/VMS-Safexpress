@@ -6195,33 +6195,71 @@
     if (el("fd-kpi-soon")) el("fd-kpi-soon").textContent = String(soon);
     if (el("fd-kpi-matured")) el("fd-kpi-matured").textContent = `${matured} matured`;
 
+    const tfoot = el("fd-tfoot");
+    const sumRowP = rows.reduce((a, x) => a + (Number(x.principal_amount) || 0), 0);
+    const sumRowI = rows.reduce((a, x) => a + (Number(x.interest_earned) || 0), 0);
+    const sumRowT = rows.reduce((a, x) => a + (Number(x.tds_deducted) || 0), 0);
+    const sumRowM = rows.reduce((a, x) => a + (Number(x.maturity_amount) || 0), 0);
+
     tbody.innerHTML = rows.length
       ? rows.map((x, idx) => {
-          const daysTxt = x.days_left === null || x.days_left === undefined ? "—" : (x.days_left < 0 ? `${Math.abs(x.days_left)}d ago` : `${x.days_left}d`);
-          const noteTxt = [x.lien_or_purpose, x.remarks].filter(Boolean).join(" | ") || "—";
-          return `<tr data-fdid="${escapeHtml(x.fd_id)}">
-            <td class="center">${idx + 1}</td>
-            <td><strong>${escapeHtml(x.company_name)}</strong></td>
-            <td>${escapeHtml(x.bank_name)}${x.branch ? `<div class="hint" style="font-size:10px;">${escapeHtml(x.branch)}</div>` : ""}</td>
-            <td>${escapeHtml(x.fd_number || "—")}</td>
-            <td class="center">${escapeHtml(x.start_date || "—")}</td>
-            <td class="center">${escapeHtml(x.maturity_date || "—")}</td>
-            <td class="center" style="${x.days_left !== null && x.days_left <= 30 && x.computed_status !== "Closed / Redeemed" ? "color:#b91c1c;font-weight:700;" : ""}">${daysTxt}</td>
-            <td class="right">${fmtAmount(x.principal_amount)}</td>
-            <td class="center" title="${escapeHtml(x.rate_source || "Manual")} | Effective FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%"><strong>${Number(x.interest_rate || 0).toFixed(2)}%</strong>${x.effective_yield_pct && Math.abs(x.effective_yield_pct - x.interest_rate) > 0.01 ? `<div class="hint" style="font-size:9.5px;">Eff ${Number(x.effective_yield_pct).toFixed(2)}%</div>` : ""}</td>
-            <td class="right"><strong>${fmtAmount(x.maturity_amount)}</strong></td>
-            <td class="right">${fmtAmount(x.interest_earned)}</td>
-            <td class="center"><span class="badge ${fdBadgeClass(x.computed_status)}">${escapeHtml(x.computed_status)}</span></td>
-            <td style="max-width:190px;white-space:normal;">${escapeHtml(noteTxt)}</td>
-            <td class="center" style="white-space:nowrap;">
-              ${x.scan_url ? `<a href="${escapeHtml(x.scan_url)}" target="_blank" class="btn btn-success btn-sm" style="text-decoration:none;padding:2px 7px;font-size:10.5px;margin-right:3px;" title="View stored bank scan: ${escapeHtml(x.scan_filename || "Scan")}">View Scan</a>` : ""}
-              <button type="button" class="btn btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 7px;font-size:10.5px;margin-right:3px;background:#7c3aed;color:#ffffff;border:none;font-weight:600;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
-              <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 8px;font-size:10.5px;">Edit</button>
-              <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 8px;font-size:10.5px;margin-left:3px;">Delete</button>
+          const cidSub = x.cid ? ` · CID ${x.cid}` : (x.branch ? ` · ${x.branch}` : "");
+          const fyTxt = x.financial_year ? `FY ${x.financial_year}` : "—";
+          const dateSub = x.start_date && x.maturity_date ? `${x.start_date.slice(2)} → ${x.maturity_date.slice(2)}` : "";
+          const tdsSub = Number(x.tds_deducted || 0) > 0 ? `<div class="hint" style="font-size:10px;color:#64748b;">TDS ₹${fmtAmount(x.tds_deducted)}</div>` : "";
+          const recdSub = Number(x.received_during || 0) > 0 ? `<div class="hint" style="font-size:10px;color:#0f766e;">Recd</div>` : "";
+          const effSub = x.effective_yield_pct && Math.abs(x.effective_yield_pct - x.interest_rate) > 0.01
+            ? `<div class="hint" style="font-size:9.5px;color:#475569;">Eff ${Number(x.effective_yield_pct).toFixed(2)}%</div>`
+            : "";
+          const scanIcon = x.scan_url ? `<span title="Bank Scan Attached" style="display:inline-block;margin-left:4px;font-size:10px;background:#dcfce7;color:#166534;padding:1px 5px;border-radius:999px;font-weight:700;">PDF</span>` : "";
+          return `<tr data-fdid="${escapeHtml(x.fd_id)}" style="transition:background 0.12s;">
+            <td class="center" style="color:#64748b;font-weight:600;">${idx + 1}</td>
+            <td style="padding:7px 8px;line-height:1.25;">
+              <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="color:#0f172a;font-weight:700;text-decoration:none;border-bottom:1px dashed #94a3b8;">${escapeHtml(x.company_name)}</a>${scanIcon}
+              <div style="font-size:10.5px;color:#475569;margin-top:2px;">${escapeHtml(x.bank_name)}${escapeHtml(cidSub)}</div>
+            </td>
+            <td style="padding:7px 8px;">
+              <a href="javascript:void(0)" class="fd-deep-link" data-fdid="${escapeHtml(x.fd_id)}" style="font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#1d4ed8;font-weight:600;text-decoration:none;">${escapeHtml(x.fd_number || "—")}</a>
+            </td>
+            <td class="center" style="padding:7px 6px;line-height:1.2;">
+              <span style="display:inline-block;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:5px;padding:1px 6px;font-size:10.5px;font-weight:700;white-space:nowrap;">${escapeHtml(fyTxt)}</span>
+              ${dateSub ? `<div style="font-size:9.5px;color:#64748b;margin-top:2px;white-space:nowrap;">${escapeHtml(dateSub)}</div>` : ""}
+            </td>
+            <td class="right" style="padding:7px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;">${fmtAmount(x.principal_amount)}</td>
+            <td class="center" style="padding:7px 6px;line-height:1.2;white-space:nowrap;" title="${escapeHtml(x.rate_source || "Manual")} | Effective FY Yield: ${Number(x.effective_yield_pct || 0).toFixed(2)}%">
+              <strong style="color:#1e3a8a;">${Number(x.interest_rate || 0).toFixed(2)}%</strong>${effSub}
+            </td>
+            <td class="right" style="padding:7px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;line-height:1.2;">
+              ${fmtAmount(x.interest_earned)}${tdsSub}
+            </td>
+            <td class="right" style="padding:7px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2;">
+              <strong style="color:#0f172a;">${fmtAmount(x.maturity_amount)}</strong>${recdSub}
+            </td>
+            <td class="center" style="padding:7px 6px;white-space:nowrap;">
+              <span class="badge ${fdBadgeClass(x.computed_status)}">${escapeHtml(x.computed_status)}</span>
+            </td>
+            <td class="center" style="padding:7px 6px;white-space:nowrap;">
+              <button type="button" class="btn btn-sm fd-deep-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 8px;font-size:10.5px;background:#0f172a;color:#fff;border:none;font-weight:600;margin-right:3px;">View</button>
+              <button type="button" class="btn btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 7px;font-size:10.5px;margin-right:3px;background:#7c3aed;color:#fff;border:none;font-weight:600;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
+              <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 7px;font-size:10.5px;margin-right:3px;">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:3px 7px;font-size:10.5px;">Del</button>
             </td>
           </tr>`;
         }).join("")
-      : `<tr><td colspan="14" class="center">No Fixed Deposits found. Click <strong>+ Add Fixed Deposit</strong> to add one.</td></tr>`;
+      : `<tr><td colspan="10" class="center" style="padding:24px;color:#64748b;">No Fixed Deposits found. Click <strong>+ Add Fixed Deposit</strong>, <strong>Upload FD Excel (.xlsx)</strong>, or <strong>Scan FD Copy (AI)</strong>.</td></tr>`;
+
+    if (tfoot) {
+      tfoot.innerHTML = rows.length
+        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;">
+            <td colspan="4" class="right" style="padding:8px 10px;color:#0f172a;">TOTAL (${rows.length} FD${rows.length === 1 ? "" : "s"})</td>
+            <td class="right" style="padding:8px 8px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowP)}</td>
+            <td class="center" style="padding:8px 6px;color:#1e3a8a;white-space:nowrap;">${sumRowP > 0 ? ((sumRowI / sumRowP) * 100).toFixed(2) + "%" : "—"}</td>
+            <td class="right" style="padding:8px 8px;color:#047857;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowI)}<div style="font-size:9.5px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(sumRowT)}</div></td>
+            <td class="right" style="padding:8px 8px;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(sumRowM)}</td>
+            <td colspan="2" class="center" style="padding:8px 6px;font-size:10.5px;color:#475569;font-weight:600;">Click <strong>View</strong> for Deep View</td>
+          </tr>`
+        : "";
+    }
   };
 
   const loadFds = async () => {
@@ -6443,8 +6481,115 @@
     });
   }
 
+  let _deepFdId = "";
+  const openFdDeepView = (id) => {
+    const rec = (_fdData.fds || []).find((x) => x.fd_id === id);
+    if (!rec || !el("fd-deep-modal")) return;
+    _deepFdId = rec.fd_id;
+    if (el("fdd-company")) el("fdd-company").textContent = rec.company_name || "—";
+    if (el("fdd-fy-badge")) el("fdd-fy-badge").textContent = rec.financial_year ? `FY ${rec.financial_year}` : "FD Record";
+    if (el("fdd-status-badge")) {
+      el("fdd-status-badge").textContent = rec.computed_status || "Active";
+      el("fdd-status-badge").className = `badge ${fdBadgeClass(rec.computed_status)}`;
+    }
+    const subParts = [rec.bank_name, rec.branch ? `Branch: ${rec.branch}` : "", rec.fd_number ? `FD No: ${rec.fd_number}` : "", rec.cid ? `CID: ${rec.cid}` : ""].filter(Boolean);
+    if (el("fdd-sub")) el("fdd-sub").textContent = subParts.join("  •  ");
+
+    const netInt = Number(rec.interest_earned || 0) - Number(rec.tds_deducted || 0);
+    const isPdf = String(rec.scan_url || "").toLowerCase().endsWith(".pdf");
+    const scanHtml = rec.scan_url
+      ? `<div style="background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="font-size:12.5px;color:#0f172a;">Stored Bank FD Scan Copy (${escapeHtml(rec.scan_filename || "Scan")})</strong>
+            <a href="${escapeHtml(rec.scan_url)}" target="_blank" class="btn btn-success btn-sm" style="text-decoration:none;padding:4px 10px;font-size:11.5px;">Open Full Screen ↗</a>
+          </div>
+          ${isPdf
+            ? `<iframe src="${escapeHtml(rec.scan_url)}" style="width:100%;height:340px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;"></iframe>`
+            : `<img src="${escapeHtml(rec.scan_url)}" alt="FD Scan" style="max-width:100%;max-height:360px;border-radius:8px;border:1px solid #e2e8f0;display:block;margin:0 auto;" />`}
+        </div>`
+      : `<div style="background:#fff;border:1.5px dashed #cbd5e1;border-radius:10px;padding:16px;margin-top:12px;text-align:center;color:#64748b;font-size:12px;">
+          No bank FD scan copy attached yet. Click <strong>Attach / Replace Scan (AI)</strong> below to store the bank copy and auto-extract figures.
+        </div>`;
+
+    const tile = (label, val, sub, color) => `
+      <div style="background:#fff;border:1px solid #e2e8f0;border-top:3px solid ${color};border-radius:9px;padding:10px 12px;">
+        <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:0.04em;">${label}</div>
+        <div style="font-size:16px;font-weight:800;color:#0f172a;margin-top:3px;font-variant-numeric:tabular-nums;">${val}</div>
+        ${sub ? `<div style="font-size:10.5px;color:#475569;margin-top:2px;">${sub}</div>` : ""}
+      </div>`;
+
+    const detailItem = (k, v) => `
+      <div style="padding:7px 10px;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;gap:10px;">
+        <span style="color:#64748b;font-weight:600;font-size:11.5px;">${k}</span>
+        <span style="color:#0f172a;font-weight:600;font-size:11.5px;text-align:right;">${escapeHtml(v || "—")}</span>
+      </div>`;
+
+    if (el("fdd-body")) {
+      el("fdd-body").innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:12px;">
+          ${tile("Principal Amount", `₹${fmtAmount(rec.principal_amount)}`, rec.fd_type || "Cumulative", "#1d4ed8")}
+          ${tile("Rate % p.a.", `${Number(rec.interest_rate || 0).toFixed(2)}%`, `Eff. FY Yield: ${Number(rec.effective_yield_pct || 0).toFixed(2)}%`, "#7c3aed")}
+          ${tile("Total Interest", `₹${fmtAmount(rec.interest_earned)}`, `Paid ₹${fmtAmount(rec.interest_paid)} | Accr. ₹${fmtAmount(rec.interest_accrued)}`, "#059669")}
+          ${tile("TDS Deducted", `₹${fmtAmount(rec.tds_deducted)}`, `Net Int: ₹${fmtAmount(netInt)}`, "#d97706")}
+          ${tile("Maturity / Balance", `₹${fmtAmount(rec.maturity_amount)}`, rec.received_during ? `Recd: ₹${fmtAmount(rec.received_during)}` : "Closing Balance", "#0f172a")}
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+            <div style="background:#f1f5f9;padding:7px 10px;font-size:11.5px;font-weight:800;color:#1e293b;">Deposit &amp; Bank Details</div>
+            ${detailItem("Company Name", rec.company_name)}
+            ${detailItem("Bank Name", rec.bank_name)}
+            ${detailItem("Branch / Code", rec.branch)}
+            ${detailItem("CID / CIF", rec.cid)}
+            ${detailItem("FD / Receipt No.", rec.fd_number)}
+            ${detailItem("Rate Source", rec.rate_source)}
+          </div>
+          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+            <div style="background:#f1f5f9;padding:7px 10px;font-size:11.5px;font-weight:800;color:#1e293b;">Tenure, Balance &amp; Remarks</div>
+            ${detailItem("Financial Year", rec.financial_year ? `FY ${rec.financial_year}` : "")}
+            ${detailItem("Start Date", rec.start_date)}
+            ${detailItem("Maturity Date", rec.maturity_date)}
+            ${detailItem("Received During FY", Number(rec.received_during || 0) > 0 ? `₹${fmtAmount(rec.received_during)}` : "₹0.00")}
+            ${detailItem("Statement Balance", Number(rec.statement_balance || 0) > 0 ? `₹${fmtAmount(rec.statement_balance)} (Diff ₹${fmtAmount(rec.statement_difference || 0)})` : "—")}
+            ${detailItem("Lien / Purpose", rec.lien_or_purpose)}
+          </div>
+        </div>
+        ${rec.remarks ? `<div style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:12px;color:#334155;"><strong>Notes / Audit Trail:</strong> ${escapeHtml(rec.remarks)}</div>` : ""}
+        ${scanHtml}
+      `;
+    }
+    el("fd-deep-modal").classList.remove("hidden");
+  };
+  const closeFdDeepView = () => el("fd-deep-modal")?.classList.add("hidden");
+  ["fdd-close", "fdd-close-2"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("click", closeFdDeepView);
+  });
+  if (el("fdd-edit-btn")) {
+    el("fdd-edit-btn").addEventListener("click", () => {
+      closeFdDeepView();
+      const btn = document.querySelector(`.fd-edit-btn[data-fdid="${_deepFdId}"]`);
+      if (btn) btn.click();
+    });
+  }
+  if (el("fdd-del-btn")) {
+    el("fdd-del-btn").addEventListener("click", () => {
+      const btn = document.querySelector(`.fd-del-btn[data-fdid="${_deepFdId}"]`);
+      if (btn) { closeFdDeepView(); btn.click(); }
+    });
+  }
+  if (el("fdd-scan-btn")) {
+    el("fdd-scan-btn").addEventListener("click", () => {
+      const btn = document.querySelector(`.fd-row-scan-btn[data-fdid="${_deepFdId}"]`);
+      if (btn) { closeFdDeepView(); btn.click(); }
+    });
+  }
+
   if (el("fd-tbody")) {
     el("fd-tbody").addEventListener("click", async (ev) => {
+      const deepEl = ev.target.closest(".fd-deep-btn, .fd-deep-link");
+      if (deepEl) {
+        openFdDeepView(deepEl.dataset.fdid);
+        return;
+      }
       const editBtn = ev.target.closest(".fd-edit-btn");
       const delBtn = ev.target.closest(".fd-del-btn");
       const scanRowBtn = ev.target.closest(".fd-row-scan-btn");

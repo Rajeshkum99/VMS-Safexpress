@@ -6146,6 +6146,31 @@
     const stFilter = el("fd-status-filter")?.value || "all";
     const q = (el("fd-search")?.value || "").trim().toLowerCase();
 
+    const pillWrap = el("fd-company-pills");
+    if (pillWrap) {
+      if (companies.length) {
+        const fyRows = (_fdData.fds || []).filter((x) => fyFilter === "all" || (x.financial_year || "") === fyFilter);
+        const coCounts = {};
+        fyRows.forEach((x) => {
+          const k = x.company_name || "";
+          if (k) coCounts[k] = (coCounts[k] || 0) + 1;
+        });
+        pillWrap.innerHTML =
+          `<button type="button" class="pill fd-co-pill ${coFilter === "all" ? "active" : ""}" data-co="all" style="font-size:11px;padding:3px 9px;">All Companies (${fyRows.length})</button>` +
+          companies
+            .map((c) => `<button type="button" class="pill fd-co-pill ${coFilter === c ? "active" : ""}" data-co="${escapeHtml(c)}" style="font-size:11px;padding:3px 9px;">${escapeHtml(c)} (${coCounts[c] || 0})</button>`)
+            .join("");
+        pillWrap.querySelectorAll(".fd-co-pill").forEach((pb) => {
+          pb.addEventListener("click", () => {
+            if (el("fd-company-filter")) el("fd-company-filter").value = pb.dataset.co || "all";
+            renderFds();
+          });
+        });
+      } else {
+        pillWrap.innerHTML = "";
+      }
+    }
+
     const rows = (_fdData.fds || []).filter((x) => {
       if (fyFilter !== "all" && (x.financial_year || "") !== fyFilter) return false;
       if (coFilter !== "all" && (x.company_name || "") !== coFilter) return false;
@@ -6345,7 +6370,8 @@
           statusEl.style.color = "#065f46";
           statusEl.style.borderColor = "#a7f3d0";
           const skipTxt = sm.sheets_skipped?.length ? ` | Skipped ref sheets: ${sm.sheets_skipped.join(", ")}` : "";
-          statusEl.textContent = `Imported ${sm.total_processed || 0} FD records (${sm.added || 0} added, ${sm.updated || 0} updated) from ${(sm.sheets_imported || []).join(", ")}. Auto-calculated ${sm.rates_calculated || 0} interest rate(s) (Qtr. Comp. % p.a.)${skipTxt}.`;
+          const coNew = sm.companies_created?.length ? ` | Auto-created ${sm.companies_created.length} new company(s) (Total: ${sm.companies_total || 0})` : (sm.companies_total ? ` | Companies: ${sm.companies_total}` : "");
+          statusEl.textContent = `Imported ${sm.total_processed || 0} FD records (${sm.added || 0} added, ${sm.updated || 0} updated) from ${(sm.sheets_imported || []).join(", ")}. Auto-calculated ${sm.rates_calculated || 0} interest rate(s) (Qtr. Comp. % p.a.)${coNew}${skipTxt}.`;
         }
       } catch (err) {
         if (statusEl) {

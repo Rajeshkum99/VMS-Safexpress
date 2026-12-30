@@ -140,7 +140,9 @@ class FixedDepositStore:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.companies_path = path.with_name("fd_companies.json")
         self.items: list[dict[str, Any]] = self._load()
+        self.companies_master: list[str] = self._load_companies()
 
     def _load(self) -> list[dict[str, Any]]:
         if not self.path.exists():
@@ -151,6 +153,41 @@ class FixedDepositStore:
         except Exception:
             return []
 
+    def _load_companies(self) -> list[str]:
+        if not self.companies_path.exists():
+            return []
+        try:
+            raw = json.loads(self.companies_path.read_text(encoding="utf-8"))
+            return raw if isinstance(raw, list) else []
+        except Exception:
+            return []
+
+    def _save_companies(self) -> None:
+        self.companies_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.companies_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(self.companies_master, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, self.companies_path)
+
+    def _register_companies(self, names: list[str]) -> list[str]:
+        """Auto-create unique companies in the persistent Company Master (case-insensitive dedup)."""
+        existing_norm = {re.sub(r"\s+", " ", c.strip().lower()): c for c in self.companies_master if c and c.strip()}
+        added: list[str] = []
+        for raw_name in names:
+            clean = re.sub(r"\s+", " ", str(raw_name or "").strip())
+            if not clean:
+                continue
+            low = clean.lower()
+            if any(tok in low for tok in ("grand total", "grant total", "sub total", "subtotal")) or low == "total":
+                continue
+            if low not in existing_norm:
+                self.companies_master.append(clean)
+                existing_norm[low] = clean
+                added.append(clean)
+        if added:
+            self.companies_master.sort(key=lambda s: s.lower())
+            self._save_companies()
+        return added
+
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".json.tmp")
@@ -160,7 +197,13 @@ class FixedDepositStore:
     def list_fds(self) -> dict[str, Any]:
         enriched = [_enrich_fd(x) for x in self.items]
         enriched.sort(key=lambda x: (x.get("financial_year") or "", x.get("company_name") or "", x.get("bank_name") or ""))
-        companies = sorted({(x.get("company_name") or "").strip() for x in enriched if (x.get("company_name") or "").strip()})
+        row_companies = [(x.get("company_name") or "").strip() for x in enriched if (x.get("company_name") or "").strip()]
+        seen_low: dict[str, str] = {}
+        for c in list(self.companies_master) + row_companies:
+            clean = re.sub(r"\s+", " ", c.strip())
+            if clean and clean.lower() not in seen_low:
+                seen_low[clean.lower()] = clean
+        companies = sorted(seen_low.values(), key=lambda s: s.lower())
         financial_years = sorted({(x.get("financial_year") or "").strip() for x in enriched if (x.get("financial_year") or "").strip()}, reverse=True)
         active_items = [x for x in enriched if x.get("computed_status") not in {"Closed / Redeemed"}]
         total_principal = round(sum(float(x["principal_amount"]) for x in active_items), 2)
@@ -221,6 +264,7 @@ class FixedDepositStore:
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
         self.items.append(rec)
+        self._register_companies([company])
         self._save()
         return _enrich_fd(rec)
 
@@ -243,6 +287,8 @@ class FixedDepositStore:
                         updated[ok] = payload[ok]
                 updated["updated_at"] = datetime.now(timezone.utc).isoformat()
                 self.items[i] = updated
+                if updated.get("company_name"):
+                    self._register_companies([updated["company_name"]])
                 self._save()
                 return _enrich_fd(updated)
         return None
@@ -259,6 +305,7 @@ class FixedDepositStore:
         """Parse yearly multi-company Fixed Deposit Excel workbook and upsert records with calculated rates."""
         wb = load_workbook(io.BytesIO(xlsx_bytes), data_only=True)
         parsed_rows: list[dict[str, Any]] = []
+        discovered_companies: list[str] = []
         sheets_imported: list[str] = []
         sheets_skipped: list[str] = []
 
@@ -311,6 +358,19 @@ class FixedDepositStore:
                     break
 
             if header_row_idx is None or "company_name" not in col_map or "principal_amount" not in col_map:
+                # Still auto-create company names from reference sheets (e.g. Sheet1 / Dattaniji) if present
+                for r_idx in range(1, min(6, ws.max_row + 1)):
+                    vals = [_to_clean_str(ws.cell(r_idx, c).value).lower() for c in range(1, min(15, ws.max_column + 1))]
+                    for ci, h in enumerate(vals, start=1):
+                        if "company" in h:
+                            for dr in range(r_idx + 1, ws.max_row + 1):
+                                cname = _to_clean_str(ws.cell(dr, ci).value)
+                                if cname and not any(t in cname.lower() for t in ("grand total", "grant total", "total")):
+                                    discovered_companies.append(cname)
+                            break
+                    else:
+                        continue
+                    break
                 sheets_skipped.append(sname)
                 continue
 
@@ -325,6 +385,7 @@ class FixedDepositStore:
                 comp_low = comp.lower()
                 if any(tok in comp_low for tok in ("grand total", "grant total", "sub total", "subtotal")) or comp_low == "total":
                     continue
+                discovered_companies.append(comp)
 
                 principal = _to_float(ws.cell(r_idx, col_map["principal_amount"]).value)
                 int_paid = _to_float(ws.cell(r_idx, col_map["interest_paid"]).value) if "interest_paid" in col_map else 0.0
@@ -452,6 +513,7 @@ class FixedDepositStore:
                 existing_by_key[sk] = len(self.items) - 1
                 added += 1
 
+        created_companies = self._register_companies(discovered_companies)
         self._save()
         data = self.list_fds()
         data["import_summary"] = {
@@ -462,5 +524,7 @@ class FixedDepositStore:
             "updated": updated,
             "total_processed": len(parsed_rows),
             "rates_calculated": rates_calc,
+            "companies_created": created_companies,
+            "companies_total": len(data.get("companies") or []),
         }
         return data

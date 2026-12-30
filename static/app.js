@@ -5967,6 +5967,237 @@
   if (el("btn-header-reports")) {
     el("btn-header-reports").addEventListener("click", () => switchView("reports"));
   }
+
+  // Fixed Deposit Management System (Multi-Company, One Window)
+  let _fdData = { fds: [], companies: [], summary: {} };
+  const fdBadgeClass = (st) => {
+    if (st === "Maturing Soon") return "badge-mismatch";
+    if (st === "Matured") return "badge-missing-sx";
+    if (st === "Closed / Redeemed" || st === "Renewed") return "badge-missing-am";
+    return "badge-matched";
+  };
+  const updateFdCalcPreview = () => {
+    const p = parseFloat(el("fd-principal")?.value || "0") || 0;
+    const r = parseFloat(el("fd-rate")?.value || "0") || 0;
+    const s = el("fd-start")?.value || "";
+    const m = el("fd-maturity-date")?.value || "";
+    const prev = el("fd-calc-preview");
+    if (!prev) return;
+    if (p > 0 && r > 0 && s && m) {
+      const days = Math.max(0, Math.round((new Date(m) - new Date(s)) / 86400000));
+      const mat = p * Math.pow(1 + r / 400, 4 * (days / 365));
+      prev.textContent = `Auto Estimate: Maturity ₹${fmtAmount(mat)} | Interest ₹${fmtAmount(mat - p)} (${days} days)`;
+    } else {
+      prev.textContent = "";
+    }
+  };
+  ["fd-principal", "fd-rate", "fd-start", "fd-maturity-date"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("input", updateFdCalcPreview);
+  });
+
+  const renderFds = () => {
+    const tbody = el("fd-tbody");
+    if (!tbody) return;
+    const coSel = el("fd-company-filter");
+    const dl = el("fd-company-datalist");
+    const companies = _fdData.companies || [];
+    if (coSel) {
+      const prev = coSel.value || "all";
+      coSel.innerHTML = `<option value="all">All Companies (${companies.length})</option>` +
+        companies.map((c) => `<option value="${escapeHtml(c)}" ${c === prev ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+    }
+    if (dl) {
+      dl.innerHTML = companies.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
+    }
+
+    const coFilter = el("fd-company-filter")?.value || "all";
+    const stFilter = el("fd-status-filter")?.value || "all";
+    const q = (el("fd-search")?.value || "").trim().toLowerCase();
+
+    const rows = (_fdData.fds || []).filter((x) => {
+      if (coFilter !== "all" && (x.company_name || "") !== coFilter) return false;
+      if (stFilter !== "all" && (x.computed_status || "") !== stFilter) return false;
+      if (q) {
+        const blob = `${x.company_name} ${x.bank_name} ${x.branch} ${x.fd_number} ${x.lien_or_purpose} ${x.remarks} ${x.computed_status}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const active = rows.filter((x) => x.computed_status !== "Closed / Redeemed");
+    const sumP = active.reduce((a, x) => a + (Number(x.principal_amount) || 0), 0);
+    const sumM = active.reduce((a, x) => a + (Number(x.maturity_amount) || 0), 0);
+    const sumI = active.reduce((a, x) => a + (Number(x.interest_earned) || 0), 0);
+    const soon = active.filter((x) => x.computed_status === "Maturing Soon").length;
+    const matured = active.filter((x) => x.computed_status === "Matured").length;
+    if (el("fd-kpi-principal")) el("fd-kpi-principal").textContent = `₹${fmtAmount(sumP)}`;
+    if (el("fd-kpi-maturity")) el("fd-kpi-maturity").textContent = `₹${fmtAmount(sumM)}`;
+    if (el("fd-kpi-interest")) el("fd-kpi-interest").textContent = `₹${fmtAmount(sumI)}`;
+    if (el("fd-kpi-count")) el("fd-kpi-count").textContent = `${active.length} active FD(s)`;
+    if (el("fd-kpi-soon")) el("fd-kpi-soon").textContent = String(soon);
+    if (el("fd-kpi-matured")) el("fd-kpi-matured").textContent = `${matured} matured`;
+
+    tbody.innerHTML = rows.length
+      ? rows.map((x, idx) => {
+          const daysTxt = x.days_left === null || x.days_left === undefined ? "—" : (x.days_left < 0 ? `${Math.abs(x.days_left)}d ago` : `${x.days_left}d`);
+          const noteTxt = [x.lien_or_purpose, x.remarks].filter(Boolean).join(" | ") || "—";
+          return `<tr data-fdid="${escapeHtml(x.fd_id)}">
+            <td class="center">${idx + 1}</td>
+            <td><strong>${escapeHtml(x.company_name)}</strong></td>
+            <td>${escapeHtml(x.bank_name)}${x.branch ? `<div class="hint" style="font-size:10px;">${escapeHtml(x.branch)}</div>` : ""}</td>
+            <td>${escapeHtml(x.fd_number || "—")}</td>
+            <td class="center">${escapeHtml(x.start_date || "—")}</td>
+            <td class="center">${escapeHtml(x.maturity_date || "—")}</td>
+            <td class="center" style="${x.days_left !== null && x.days_left <= 30 && x.computed_status !== "Closed / Redeemed" ? "color:#b91c1c;font-weight:700;" : ""}">${daysTxt}</td>
+            <td class="right">${fmtAmount(x.principal_amount)}</td>
+            <td class="center">${Number(x.interest_rate || 0).toFixed(2)}%</td>
+            <td class="right"><strong>${fmtAmount(x.maturity_amount)}</strong></td>
+            <td class="right">${fmtAmount(x.interest_earned)}</td>
+            <td class="center"><span class="badge ${fdBadgeClass(x.computed_status)}">${escapeHtml(x.computed_status)}</span></td>
+            <td style="max-width:190px;white-space:normal;">${escapeHtml(noteTxt)}</td>
+            <td class="center" style="white-space:nowrap;">
+              <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 8px;font-size:10.5px;">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 8px;font-size:10.5px;margin-left:3px;">Delete</button>
+            </td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="14" class="center">No Fixed Deposits found. Click <strong>+ Add Fixed Deposit</strong> to add one.</td></tr>`;
+  };
+
+  const loadFds = async () => {
+    try {
+      const res = await fetch("/api/fds");
+      const data = await res.json();
+      if (res.ok) {
+        _fdData = data;
+        renderFds();
+      }
+    } catch (_) {}
+  };
+  loadFds();
+
+  const clearFdForm = () => {
+    if (el("fd-edit-id")) el("fd-edit-id").value = "";
+    if (el("fd-form-title")) el("fd-form-title").textContent = "Add New Fixed Deposit";
+    ["fd-company", "fd-bank", "fd-branch", "fd-number", "fd-principal", "fd-rate", "fd-start", "fd-maturity-date", "fd-maturity-amt", "fd-tds", "fd-lien", "fd-remarks"].forEach((id) => {
+      if (el(id)) el(id).value = "";
+    });
+    if (el("fd-type")) el("fd-type").value = "Cumulative";
+    if (el("fd-status")) el("fd-status").value = "Active";
+    if (el("fd-form-err")) el("fd-form-err").classList.add("hidden");
+    if (el("fd-calc-preview")) el("fd-calc-preview").textContent = "";
+  };
+
+  if (el("fd-add-toggle-btn")) {
+    el("fd-add-toggle-btn").addEventListener("click", () => {
+      clearFdForm();
+      el("fd-form-panel")?.classList.remove("hidden");
+      el("fd-company")?.focus();
+    });
+  }
+  ["fd-form-close", "fd-cancel-btn"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("click", () => el("fd-form-panel")?.classList.add("hidden"));
+  });
+  ["fd-company-filter", "fd-status-filter"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("change", renderFds);
+  });
+  if (el("fd-search")) el("fd-search").addEventListener("input", renderFds);
+
+  if (el("fd-save-btn")) {
+    el("fd-save-btn").addEventListener("click", async () => {
+      const errEl = el("fd-form-err");
+      if (errEl) errEl.classList.add("hidden");
+      const editId = (el("fd-edit-id")?.value || "").trim();
+      const matRaw = (el("fd-maturity-amt")?.value || "").trim();
+      const payload = {
+        company_name: (el("fd-company")?.value || "").trim(),
+        bank_name: (el("fd-bank")?.value || "").trim(),
+        branch: (el("fd-branch")?.value || "").trim(),
+        fd_number: (el("fd-number")?.value || "").trim(),
+        fd_type: el("fd-type")?.value || "Cumulative",
+        principal_amount: parseFloat(el("fd-principal")?.value || "0") || 0,
+        interest_rate: parseFloat(el("fd-rate")?.value || "0") || 0,
+        start_date: el("fd-start")?.value || "",
+        maturity_date: el("fd-maturity-date")?.value || "",
+        maturity_amount: matRaw ? parseFloat(matRaw) : null,
+        tds_deducted: parseFloat(el("fd-tds")?.value || "0") || 0,
+        status: el("fd-status")?.value || "Active",
+        lien_or_purpose: (el("fd-lien")?.value || "").trim(),
+        remarks: (el("fd-remarks")?.value || "").trim(),
+      };
+      if (!payload.company_name || !payload.bank_name) {
+        if (errEl) { errEl.textContent = "Company Name and Bank Name are required."; errEl.classList.remove("hidden"); }
+        return;
+      }
+      const btn = el("fd-save-btn");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      try {
+        const res = await fetch(editId ? `/api/fds/${encodeURIComponent(editId)}` : "/api/fds", {
+          method: editId ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to save Fixed Deposit.");
+        _fdData = data;
+        renderFds();
+        el("fd-form-panel")?.classList.add("hidden");
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast(editId ? "FD updated ✓" : "FD saved ✓");
+      } catch (err) {
+        if (errEl) { errEl.textContent = err.message; errEl.classList.remove("hidden"); }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Fixed Deposit";
+      }
+    });
+  }
+
+  if (el("fd-tbody")) {
+    el("fd-tbody").addEventListener("click", async (ev) => {
+      const editBtn = ev.target.closest(".fd-edit-btn");
+      const delBtn = ev.target.closest(".fd-del-btn");
+      if (editBtn) {
+        const id = editBtn.dataset.fdid;
+        const rec = (_fdData.fds || []).find((x) => x.fd_id === id);
+        if (!rec) return;
+        clearFdForm();
+        if (el("fd-edit-id")) el("fd-edit-id").value = rec.fd_id;
+        if (el("fd-form-title")) el("fd-form-title").textContent = `Edit Fixed Deposit — ${rec.company_name}`;
+        if (el("fd-company")) el("fd-company").value = rec.company_name || "";
+        if (el("fd-bank")) el("fd-bank").value = rec.bank_name || "";
+        if (el("fd-branch")) el("fd-branch").value = rec.branch || "";
+        if (el("fd-number")) el("fd-number").value = rec.fd_number || "";
+        if (el("fd-type")) el("fd-type").value = rec.fd_type || "Cumulative";
+        if (el("fd-principal")) el("fd-principal").value = rec.principal_amount ?? "";
+        if (el("fd-rate")) el("fd-rate").value = rec.interest_rate ?? "";
+        if (el("fd-start")) el("fd-start").value = rec.start_date || "";
+        if (el("fd-maturity-date")) el("fd-maturity-date").value = rec.maturity_date || "";
+        if (el("fd-maturity-amt")) el("fd-maturity-amt").value = rec.maturity_amount ?? "";
+        if (el("fd-tds")) el("fd-tds").value = rec.tds_deducted ?? "";
+        if (el("fd-status")) el("fd-status").value = rec.status || "Active";
+        if (el("fd-lien")) el("fd-lien").value = rec.lien_or_purpose || "";
+        if (el("fd-remarks")) el("fd-remarks").value = rec.remarks || "";
+        updateFdCalcPreview();
+        el("fd-form-panel")?.classList.remove("hidden");
+      } else if (delBtn) {
+        const id = delBtn.dataset.fdid;
+        if (!id || !confirm("Delete this Fixed Deposit record?")) return;
+        delBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/fds/${encodeURIComponent(id)}`, { method: "DELETE" });
+          const data = await res.json();
+          if (res.ok) {
+            _fdData = data;
+            renderFds();
+            if (typeof showAutoSaveToast === "function") showAutoSaveToast("FD deleted ✓");
+          }
+        } catch (_) {
+          delBtn.disabled = false;
+        }
+      }
+    });
+  }
   if (el("btn-refresh-data")) {
     el("btn-refresh-data").addEventListener("click", async () => {
       const btn = el("btn-refresh-data");

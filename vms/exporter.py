@@ -2460,3 +2460,173 @@ def export_cashflow_combined_presentation_excel(cf_data: dict[str, Any]) -> byte
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+def export_fixed_deposits_excel(fd_data: dict[str, Any]) -> bytes:
+    """Export Multi-Company Fixed Deposit (FD) Management report as presentation Excel (.xlsx)."""
+    from datetime import datetime
+
+    wb = Workbook()
+    fds = fd_data.get("fds") or []
+    today_str = datetime.now().strftime("%d-%b-%Y")
+
+    indigo_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    teal_fill = PatternFill(start_color="0F766E", end_color="0F766E", fill_type="solid")
+    sub_fill = PatternFill(start_color="E0F2FE", end_color="E0F2FE", fill_type="solid")
+    zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+    total_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+    soon_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+    matured_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+
+    # Sheet 1: Company Summary
+    ws_sum = wb.active
+    ws_sum.title = "Company Summary"
+    ws_sum.merge_cells("A1:F1")
+    ws_sum["A1"] = "FIXED DEPOSIT (FD) MANAGEMENT — COMPANY SUMMARY"
+    ws_sum["A1"].fill = indigo_fill
+    ws_sum["A1"].font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
+    ws_sum["A1"].alignment = Alignment(horizontal="center", vertical="center")
+    ws_sum.row_dimensions[1].height = 30
+
+    ws_sum.merge_cells("A2:F2")
+    ws_sum["A2"] = f"Multi-Company Portfolio Overview   |   Report Date: {today_str}"
+    ws_sum["A2"].fill = sub_fill
+    ws_sum["A2"].font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+    ws_sum["A2"].alignment = Alignment(horizontal="center", vertical="center")
+
+    s_hdrs = ["Sr.", "Company Name", "FD Count", "Total Principal (₹)", "Expected Interest (₹)", "Maturity Value (₹)"]
+    for ci, h in enumerate(s_hdrs, start=1):
+        c = ws_sum.cell(row=4, column=ci, value=h)
+        c.fill = teal_fill
+        c.font = HEADER_WHITE_FONT
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = THIN_BORDER
+
+    by_co: dict[str, dict[str, float]] = {}
+    for x in fds:
+        if x.get("computed_status") == "Closed / Redeemed":
+            continue
+        co = (x.get("company_name") or "Unspecified").strip()
+        b = by_co.setdefault(co, {"cnt": 0, "p": 0.0, "i": 0.0, "m": 0.0})
+        b["cnt"] += 1
+        b["p"] += float(x.get("principal_amount") or 0.0)
+        b["i"] += float(x.get("interest_earned") or 0.0)
+        b["m"] += float(x.get("maturity_amount") or 0.0)
+
+    rr = 5
+    for idx, (co, b) in enumerate(sorted(by_co.items()), start=1):
+        vals = [idx, co, int(b["cnt"]), round(b["p"], 2), round(b["i"], 2), round(b["m"], 2)]
+        for ci, val in enumerate(vals, start=1):
+            c = ws_sum.cell(row=rr, column=ci, value=val)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=10, color="0F172A")
+            if ci in {1, 3}:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif ci >= 4:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            if idx % 2 == 0:
+                c.fill = zebra_fill
+        rr += 1
+
+    if by_co:
+        ws_sum.merge_cells(start_row=rr, start_column=1, end_row=rr, end_column=2)
+        ws_sum.cell(row=rr, column=1, value="GRAND TOTAL").alignment = Alignment(horizontal="right", vertical="center")
+        ws_sum.cell(row=rr, column=3, value=f"=SUM(C5:C{rr - 1})").alignment = Alignment(horizontal="center", vertical="center")
+        for ci in (4, 5, 6):
+            cl = get_column_letter(ci)
+            c = ws_sum.cell(row=rr, column=ci, value=f"=SUM({cl}5:{cl}{rr - 1})")
+            c.number_format = INDIAN_NUM_FMT
+            c.alignment = Alignment(horizontal="right", vertical="center")
+        for ci in range(1, 7):
+            c = ws_sum.cell(row=rr, column=ci)
+            c.fill = total_fill
+            c.font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
+            c.border = TOTAL_BORDER
+
+    for i, w in enumerate([7, 32, 12, 20, 20, 20], start=1):
+        ws_sum.column_dimensions[get_column_letter(i)].width = w
+    ws_sum.page_setup.orientation = ws_sum.ORIENTATION_LANDSCAPE
+    ws_sum.sheet_properties.pageSetUpPr.fitToPage = True
+    ws_sum.page_setup.fitToWidth = 1
+    ws_sum.page_setup.fitToHeight = 0
+
+    # Sheet 2: All Fixed Deposits
+    ws = wb.create_sheet("All Fixed Deposits")
+    hdrs = [
+        "Sr.", "Company Name", "Bank Name", "Branch", "FD Number", "Type",
+        "Start Date", "Maturity Date", "Days Left", "Principal (₹)",
+        "Rate (%)", "Maturity Value (₹)", "Interest (₹)", "TDS (₹)", "Status", "Lien / Remarks",
+    ]
+    for ci, h in enumerate(hdrs, start=1):
+        c = ws.cell(row=1, column=ci, value=h)
+        c.fill = indigo_fill
+        c.font = HEADER_WHITE_FONT
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        c.border = THIN_BORDER
+    ws.row_dimensions[1].height = 24
+
+    for idx, x in enumerate(fds, start=1):
+        r = idx + 1
+        st = x.get("computed_status") or "Active"
+        vals = [
+            idx, x.get("company_name") or "", x.get("bank_name") or "", x.get("branch") or "",
+            x.get("fd_number") or "", x.get("fd_type") or "", x.get("start_date") or "",
+            x.get("maturity_date") or "", x.get("days_left"),
+            round(float(x.get("principal_amount") or 0.0), 2),
+            round(float(x.get("interest_rate") or 0.0), 2),
+            round(float(x.get("maturity_amount") or 0.0), 2),
+            round(float(x.get("interest_earned") or 0.0), 2),
+            round(float(x.get("tds_deducted") or 0.0), 2),
+            st,
+            " | ".join(p for p in [x.get("lien_or_purpose"), x.get("remarks")] if p),
+        ]
+        for ci, val in enumerate(vals, start=1):
+            c = ws.cell(row=r, column=ci, value=val)
+            c.border = THIN_BORDER
+            c.font = Font(name="Calibri", size=9.5, color="0F172A")
+            if ci in {1, 6, 7, 8, 9, 15}:
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            elif ci in {10, 12, 13, 14}:
+                c.number_format = INDIAN_NUM_FMT
+                c.alignment = Alignment(horizontal="right", vertical="center")
+            elif ci == 11:
+                c.number_format = "0.00"
+                c.alignment = Alignment(horizontal="center", vertical="center")
+            if ci == 15:
+                if st == "Maturing Soon":
+                    c.fill = soon_fill
+                elif st == "Matured":
+                    c.fill = matured_fill
+                elif st == "Active":
+                    c.fill = total_fill
+            elif idx % 2 == 0:
+                c.fill = zebra_fill
+
+    if fds:
+        tr = len(fds) + 2
+        ws.merge_cells(start_row=tr, start_column=1, end_row=tr, end_column=9)
+        ws.cell(row=tr, column=1, value="GRAND TOTAL").alignment = Alignment(horizontal="right", vertical="center")
+        for ci in (10, 12, 13, 14):
+            cl = get_column_letter(ci)
+            c = ws.cell(row=tr, column=ci, value=f"=SUM({cl}2:{cl}{tr - 1})")
+            c.number_format = INDIAN_NUM_FMT
+            c.alignment = Alignment(horizontal="right", vertical="center")
+        for ci in range(1, 17):
+            c = ws.cell(row=tr, column=ci)
+            c.fill = total_fill
+            c.font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+            c.border = TOTAL_BORDER
+
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = f"A1:P{max(1, ws.max_row)}"
+    for i, w in enumerate([6, 24, 20, 16, 16, 13, 12, 12, 10, 16, 9, 17, 15, 13, 14, 28], start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

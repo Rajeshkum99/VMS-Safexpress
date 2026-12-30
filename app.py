@@ -17,12 +17,14 @@ from pydantic import BaseModel
 
 from vms.audit_store import AuditStore
 from vms.auth_store import AuthStore
+from vms.fd_store import FixedDepositStore
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
     export_cashflow_excel,
     export_cashflow_presentation_excel,
     export_consolidated_presentation_excel,
+    export_fixed_deposits_excel,
     export_gstin_followup_excel,
     export_payment_master_excel,
     export_reconciliation_excel,
@@ -66,6 +68,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 audit_store = AuditStore(path=DATA_DIR / "audit_store.json")
 auth_store = AuthStore(path=DATA_DIR / "users.json")
 report_store = ReportStore(base_dir=DATA_DIR / "reports")
+fd_store = FixedDepositStore(path=DATA_DIR / "fixed_deposits.json")
 
 
 class LoginPayload(BaseModel):
@@ -2556,4 +2559,61 @@ def api_download_vendor_statements() -> Response:
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="VMS_Vendor_Statements.xlsx"'},
+    )
+
+
+class FixedDepositPayload(BaseModel):
+    company_name: str
+    bank_name: str
+    branch: str = ""
+    fd_number: str = ""
+    fd_type: str = "Cumulative"
+    principal_amount: float = 0.0
+    interest_rate: float = 0.0
+    start_date: str = ""
+    maturity_date: str = ""
+    maturity_amount: float | None = None
+    tds_deducted: float = 0.0
+    status: str = "Active"
+    lien_or_purpose: str = ""
+    remarks: str = ""
+
+
+@app.get("/api/fds")
+def api_list_fds() -> JSONResponse:
+    return JSONResponse(fd_store.list_fds())
+
+
+@app.post("/api/fds")
+def api_add_fd(payload: FixedDepositPayload) -> JSONResponse:
+    try:
+        created = fd_store.add_fd(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse({"ok": True, "fd": created, **fd_store.list_fds()})
+
+
+@app.put("/api/fds/{fd_id}")
+def api_update_fd(fd_id: str, payload: FixedDepositPayload) -> JSONResponse:
+    updated = fd_store.update_fd(fd_id, payload.model_dump())
+    if not updated:
+        raise HTTPException(status_code=404, detail="Fixed Deposit not found.")
+    return JSONResponse({"ok": True, "fd": updated, **fd_store.list_fds()})
+
+
+@app.delete("/api/fds/{fd_id}")
+def api_delete_fd(fd_id: str) -> JSONResponse:
+    ok = fd_store.delete_fd(fd_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Fixed Deposit not found.")
+    return JSONResponse({"ok": True, **fd_store.list_fds()})
+
+
+@app.get("/api/fds/download")
+def api_download_fds_excel() -> Response:
+    xlsx_bytes = export_fixed_deposits_excel(fd_store.list_fds())
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="VMS_Fixed_Deposits_Report.xlsx"'},
     )

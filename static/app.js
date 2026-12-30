@@ -6264,81 +6264,147 @@
   ["fd-form-close", "fd-cancel-btn"].forEach((id) => {
     if (el(id)) el(id).addEventListener("click", () => el("fd-form-panel")?.classList.add("hidden"));
   });
+  const renderBankwiseSummaryInModal = () => {
+    const fyFilter = el("fd-fy-filter")?.value || "all";
+    const coFilter = el("fd-company-filter")?.value || "all";
+    const scoped = (_fdData.fds || []).filter((x) => {
+      if (fyFilter !== "all" && (x.financial_year || "") !== fyFilter) return false;
+      if (coFilter !== "all" && (x.company_name || "") !== coFilter) return false;
+      return true;
+    });
+    const byBank = {};
+    scoped.forEach((x) => {
+      const b = (x.bank_name || "Unspecified").trim();
+      if (!byBank[b]) byBank[b] = { cnt: 0, p: 0, i: 0, t: 0, m: 0, companies: new Set() };
+      byBank[b].cnt += 1;
+      byBank[b].p += Number(x.principal_amount) || 0;
+      byBank[b].i += Number(x.interest_earned) || 0;
+      byBank[b].t += Number(x.tds_deducted) || 0;
+      byBank[b].m += Number(x.maturity_amount) || 0;
+      if (x.company_name) byBank[b].companies.add(x.company_name);
+    });
+    const entries = Object.entries(byBank).sort((a, b) => b[1].p - a[1].p);
+    let totCnt = 0, totP = 0, totI = 0, totT = 0, totM = 0;
+    const rowsHtml = entries.map(([bank, b], idx) => {
+      totCnt += b.cnt; totP += b.p; totI += b.i; totT += b.t; totM += b.m;
+      const yieldPct = b.p > 0 ? ((b.i / b.p) * 100).toFixed(2) + "%" : "—";
+      return `<tr>
+        <td class="center" style="padding:6px 5px;color:#64748b;">${idx + 1}</td>
+        <td style="padding:6px 8px;">
+          <a href="javascript:void(0)" class="fdbw-pick-bank" data-bank="${escapeHtml(bank)}" style="color:#0f766e;font-weight:700;text-decoration:none;border-bottom:1px dashed #14b8a6;">${escapeHtml(bank)}</a>
+          <div style="font-size:10px;color:#64748b;">${b.companies.size} company(s)</div>
+        </td>
+        <td class="center" style="padding:6px 6px;font-weight:700;">${b.cnt}</td>
+        <td class="right" style="padding:6px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(b.p)}</td>
+        <td class="center" style="padding:6px 6px;color:#1e3a8a;font-weight:700;">${yieldPct}</td>
+        <td class="right" style="padding:6px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;">₹${fmtAmount(b.i)}<div style="font-size:9.5px;color:#64748b;font-weight:500;">TDS ₹${fmtAmount(b.t)}</div></td>
+        <td class="right" style="padding:6px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;">₹${fmtAmount(b.m)}</td>
+      </tr>`;
+    }).join("");
+    const subTxt = `${entries.length} Bank(s)  •  ${totCnt} FD(s)  •  ${fyFilter === "all" ? "All FYs" : `FY ${fyFilter}`}  •  ${coFilter === "all" ? "All Companies" : coFilter}`;
+    if (el("fdbw-sub")) el("fdbw-sub").textContent = subTxt;
+    if (el("fdbw-clear-btn")) el("fdbw-clear-btn").textContent = "Show All Banks";
+    if (el("fdbw-body")) {
+      el("fdbw-body").innerHTML = entries.length
+        ? `<table class="gst-summary-table" style="width:100%;border-collapse:collapse;font-size:11.5px;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0;">
+            <thead>
+              <tr>
+                <th class="center" style="padding:7px 5px;width:36px;">#</th>
+                <th style="padding:7px 8px;">Bank Name (click to view FDs inside popup)</th>
+                <th class="center" style="padding:7px 6px;width:62px;">FDs</th>
+                <th class="right" style="padding:7px 8px;">Total Principal</th>
+                <th class="center" style="padding:7px 6px;width:72px;">Yield %</th>
+                <th class="right" style="padding:7px 8px;">Total Interest</th>
+                <th class="right" style="padding:7px 8px;">Maturity / Bal</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+            <tfoot>
+              <tr style="background:#f0fdfa;font-weight:800;border-top:2px solid #99f6e4;">
+                <td colspan="2" class="right" style="padding:8px;">GRAND TOTAL</td>
+                <td class="center" style="padding:8px 6px;">${totCnt}</td>
+                <td class="right" style="padding:8px;white-space:nowrap;">₹${fmtAmount(totP)}</td>
+                <td class="center" style="padding:8px 6px;color:#1e3a8a;">${totP > 0 ? ((totI / totP) * 100).toFixed(2) + "%" : "—"}</td>
+                <td class="right" style="padding:8px;color:#047857;white-space:nowrap;">₹${fmtAmount(totI)}<div style="font-size:9.5px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(totT)}</div></td>
+                <td class="right" style="padding:8px;white-space:nowrap;">₹${fmtAmount(totM)}</td>
+              </tr>
+            </tfoot>
+          </table>`
+        : `<div class="center" style="padding:24px;color:#64748b;">No Fixed Deposit data found for current filters.</div>`;
+      el("fdbw-body").querySelectorAll(".fdbw-pick-bank").forEach((a) => {
+        a.addEventListener("click", () => renderBankDetailInModal(a.dataset.bank || ""));
+      });
+    }
+  };
+
+  const renderBankDetailInModal = (bankName) => {
+    const fyFilter = el("fd-fy-filter")?.value || "all";
+    const coFilter = el("fd-company-filter")?.value || "all";
+    const bankRows = (_fdData.fds || []).filter((x) => {
+      if ((x.bank_name || "Unspecified").trim() !== bankName) return false;
+      if (fyFilter !== "all" && (x.financial_year || "") !== fyFilter) return false;
+      if (coFilter !== "all" && (x.company_name || "") !== coFilter) return false;
+      return true;
+    });
+    let totP = 0, totI = 0, totT = 0, totM = 0;
+    const rowsHtml = bankRows.map((x, idx) => {
+      totP += Number(x.principal_amount) || 0;
+      totI += Number(x.interest_earned) || 0;
+      totT += Number(x.tds_deducted) || 0;
+      totM += Number(x.maturity_amount) || 0;
+      const statusShort = x.computed_status === "Closed / Redeemed" ? "Closed" : (x.computed_status === "Maturing Soon" ? "Soon" : x.computed_status);
+      return `<tr>
+        <td class="center" style="padding:5px 4px;color:#64748b;">${idx + 1}</td>
+        <td style="padding:5px 7px;">
+          <a href="javascript:void(0)" class="fdbw-open-deep" data-fdid="${escapeHtml(x.fd_id)}" style="color:#0f172a;font-weight:700;text-decoration:none;border-bottom:1px dashed #cbd5e1;">${escapeHtml(x.company_name)}</a>
+          ${x.cid ? `<div style="font-size:9.5px;color:#64748b;">CID ${escapeHtml(x.cid)}</div>` : ""}
+        </td>
+        <td style="padding:5px 6px;font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:#1d4ed8;font-weight:600;white-space:nowrap;">${escapeHtml(x.fd_number || "—")}</td>
+        <td class="right" style="padding:5px 7px;white-space:nowrap;font-variant-numeric:tabular-nums;">₹${fmtAmount(x.principal_amount)}</td>
+        <td class="center" style="padding:5px 5px;color:#1e3a8a;font-weight:700;white-space:nowrap;">${Number(x.interest_rate || 0).toFixed(2)}%${x.effective_yield_pct && Math.abs(x.effective_yield_pct - x.interest_rate) > 0.01 ? `<div style="font-size:9px;color:#475569;">Eff ${Number(x.effective_yield_pct).toFixed(2)}%</div>` : ""}</td>
+        <td class="right" style="padding:5px 7px;color:#047857;font-weight:600;white-space:nowrap;">₹${fmtAmount(x.interest_earned)}<div style="font-size:9px;color:#64748b;font-weight:500;">TDS ₹${fmtAmount(x.tds_deducted)}</div></td>
+        <td class="right" style="padding:5px 7px;font-weight:700;white-space:nowrap;">₹${fmtAmount(x.maturity_amount)}</td>
+        <td class="center" style="padding:5px 5px;white-space:nowrap;"><span class="badge ${fdBadgeClass(x.computed_status)}" style="font-size:9.5px;padding:2px 6px;">${escapeHtml(statusShort)}</span></td>
+      </tr>`;
+    }).join("");
+    if (el("fdbw-sub")) el("fdbw-sub").textContent = `${bankName}  •  ${bankRows.length} FD(s)  •  ${fyFilter === "all" ? "All FYs" : `FY ${fyFilter}`}`;
+    if (el("fdbw-clear-btn")) el("fdbw-clear-btn").textContent = "← Back to All Banks";
+    if (el("fdbw-body")) {
+      el("fdbw-body").innerHTML = `
+        <table class="gst-summary-table" style="width:100%;border-collapse:collapse;font-size:11px;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0;">
+          <thead>
+            <tr>
+              <th class="center" style="padding:6px 4px;width:32px;">#</th>
+              <th style="padding:6px 7px;">Company</th>
+              <th style="padding:6px 6px;">FD No.</th>
+              <th class="right" style="padding:6px 7px;">Principal (₹)</th>
+              <th class="center" style="padding:6px 5px;">Rate %</th>
+              <th class="right" style="padding:6px 7px;">Interest (₹)</th>
+              <th class="right" style="padding:6px 7px;">Maturity / Bal (₹)</th>
+              <th class="center" style="padding:6px 5px;">Status</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+          <tfoot>
+            <tr style="background:#f0fdfa;font-weight:800;border-top:2px solid #99f6e4;">
+              <td colspan="3" class="right" style="padding:7px;">TOTAL (${bankRows.length})</td>
+              <td class="right" style="padding:7px;white-space:nowrap;">₹${fmtAmount(totP)}</td>
+              <td class="center" style="padding:7px 5px;color:#1e3a8a;">${totP > 0 ? ((totI / totP) * 100).toFixed(2) + "%" : "—"}</td>
+              <td class="right" style="padding:7px;color:#047857;white-space:nowrap;">₹${fmtAmount(totI)}<div style="font-size:9px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(totT)}</div></td>
+              <td class="right" style="padding:7px;white-space:nowrap;">₹${fmtAmount(totM)}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>`;
+      el("fdbw-body").querySelectorAll(".fdbw-open-deep").forEach((a) => {
+        a.addEventListener("click", () => openFdDeepView(a.dataset.fdid));
+      });
+    }
+  };
+
   if (el("fd-bankwise-btn")) {
     el("fd-bankwise-btn").addEventListener("click", () => {
-      const fyFilter = el("fd-fy-filter")?.value || "all";
-      const coFilter = el("fd-company-filter")?.value || "all";
-      const scoped = (_fdData.fds || []).filter((x) => {
-        if (fyFilter !== "all" && (x.financial_year || "") !== fyFilter) return false;
-        if (coFilter !== "all" && (x.company_name || "") !== coFilter) return false;
-        return true;
-      });
-      const byBank = {};
-      scoped.forEach((x) => {
-        const b = (x.bank_name || "Unspecified").trim();
-        if (!byBank[b]) byBank[b] = { cnt: 0, p: 0, i: 0, t: 0, m: 0, companies: new Set() };
-        byBank[b].cnt += 1;
-        byBank[b].p += Number(x.principal_amount) || 0;
-        byBank[b].i += Number(x.interest_earned) || 0;
-        byBank[b].t += Number(x.tds_deducted) || 0;
-        byBank[b].m += Number(x.maturity_amount) || 0;
-        if (x.company_name) byBank[b].companies.add(x.company_name);
-      });
-      const entries = Object.entries(byBank).sort((a, b) => b[1].p - a[1].p);
-      let totCnt = 0, totP = 0, totI = 0, totT = 0, totM = 0;
-      const rowsHtml = entries.map(([bank, b], idx) => {
-        totCnt += b.cnt; totP += b.p; totI += b.i; totT += b.t; totM += b.m;
-        const yieldPct = b.p > 0 ? ((b.i / b.p) * 100).toFixed(2) + "%" : "—";
-        return `<tr>
-          <td class="center" style="padding:6px 5px;color:#64748b;">${idx + 1}</td>
-          <td style="padding:6px 8px;">
-            <a href="javascript:void(0)" class="fdbw-pick-bank" data-bank="${escapeHtml(bank)}" style="color:#0f766e;font-weight:700;text-decoration:none;border-bottom:1px dashed #14b8a6;">${escapeHtml(bank)}</a>
-            <div style="font-size:10px;color:#64748b;">${b.companies.size} company(s)</div>
-          </td>
-          <td class="center" style="padding:6px 6px;font-weight:700;">${b.cnt}</td>
-          <td class="right" style="padding:6px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;">₹${fmtAmount(b.p)}</td>
-          <td class="center" style="padding:6px 6px;color:#1e3a8a;font-weight:700;">${yieldPct}</td>
-          <td class="right" style="padding:6px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#047857;font-weight:600;">₹${fmtAmount(b.i)}<div style="font-size:9.5px;color:#64748b;font-weight:500;">TDS ₹${fmtAmount(b.t)}</div></td>
-          <td class="right" style="padding:6px 8px;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;">₹${fmtAmount(b.m)}</td>
-        </tr>`;
-      }).join("");
-      const subTxt = `${entries.length} Bank(s)  •  ${totCnt} FD(s)  •  ${fyFilter === "all" ? "All FYs" : `FY ${fyFilter}`}  •  ${coFilter === "all" ? "All Companies" : coFilter}`;
-      if (el("fdbw-sub")) el("fdbw-sub").textContent = subTxt;
-      if (el("fdbw-body")) {
-        el("fdbw-body").innerHTML = entries.length
-          ? `<table class="gst-summary-table" style="width:100%;border-collapse:collapse;font-size:11.5px;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0;">
-              <thead>
-                <tr>
-                  <th class="center" style="padding:7px 5px;width:36px;">#</th>
-                  <th style="padding:7px 8px;">Bank Name (click to filter)</th>
-                  <th class="center" style="padding:7px 6px;width:62px;">FDs</th>
-                  <th class="right" style="padding:7px 8px;">Total Principal</th>
-                  <th class="center" style="padding:7px 6px;width:72px;">Yield %</th>
-                  <th class="right" style="padding:7px 8px;">Total Interest</th>
-                  <th class="right" style="padding:7px 8px;">Maturity / Bal</th>
-                </tr>
-              </thead>
-              <tbody>${rowsHtml}</tbody>
-              <tfoot>
-                <tr style="background:#f0fdfa;font-weight:800;border-top:2px solid #99f6e4;">
-                  <td colspan="2" class="right" style="padding:8px;">GRAND TOTAL</td>
-                  <td class="center" style="padding:8px 6px;">${totCnt}</td>
-                  <td class="right" style="padding:8px;white-space:nowrap;">₹${fmtAmount(totP)}</td>
-                  <td class="center" style="padding:8px 6px;color:#1e3a8a;">${totP > 0 ? ((totI / totP) * 100).toFixed(2) + "%" : "—"}</td>
-                  <td class="right" style="padding:8px;color:#047857;white-space:nowrap;">₹${fmtAmount(totI)}<div style="font-size:9.5px;color:#64748b;font-weight:600;">TDS ₹${fmtAmount(totT)}</div></td>
-                  <td class="right" style="padding:8px;white-space:nowrap;">₹${fmtAmount(totM)}</td>
-                </tr>
-              </tfoot>
-            </table>`
-          : `<div class="center" style="padding:24px;color:#64748b;">No Fixed Deposit data found for current filters.</div>`;
-        el("fdbw-body").querySelectorAll(".fdbw-pick-bank").forEach((a) => {
-          a.addEventListener("click", () => {
-            if (el("fd-search")) el("fd-search").value = a.dataset.bank || "";
-            el("fd-bankwise-modal")?.classList.add("hidden");
-            renderFds();
-          });
-        });
-      }
+      renderBankwiseSummaryInModal();
       el("fd-bankwise-modal")?.classList.remove("hidden");
     });
   }
@@ -6346,11 +6412,7 @@
     if (el(id)) el(id).addEventListener("click", () => el("fd-bankwise-modal")?.classList.add("hidden"));
   });
   if (el("fdbw-clear-btn")) {
-    el("fdbw-clear-btn").addEventListener("click", () => {
-      if (el("fd-search")) el("fd-search").value = "";
-      el("fd-bankwise-modal")?.classList.add("hidden");
-      renderFds();
-    });
+    el("fdbw-clear-btn").addEventListener("click", () => renderBankwiseSummaryInModal());
   }
 
   ["fd-fy-filter", "fd-company-filter", "fd-status-filter"].forEach((id) => {

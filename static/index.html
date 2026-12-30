@@ -1567,16 +1567,16 @@
                   <option value="all">All Companies</option>
                 </select>
                 <input type="file" id="fd-ai-scan-input" accept=".pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
-                <button id="fd-ai-scan-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;border-color:#7c3aed;color:#6d28d9;font-weight:700;">Scan FD Copy (AI)</button>
+                <button id="fd-ai-scan-btn" class="btn" type="button" style="padding:6px 12px;font-size:12.5px;background:linear-gradient(135deg,#7c3aed,#6d28d9);color:#ffffff;border:none;font-weight:700;">Scan FD Copy (AI)</button>
                 <input type="file" id="fd-upload-input" accept=".xlsx,.xlsm" class="hidden" />
-                <button id="fd-upload-btn" class="btn btn-secondary" type="button" style="padding:6px 12px;font-size:12.5px;border-color:#2563eb;color:#1d4ed8;font-weight:700;">Upload FD Excel (.xlsx)</button>
+                <button id="fd-upload-btn" class="btn" type="button" style="padding:6px 12px;font-size:12.5px;background:linear-gradient(135deg,#0284c7,#0369a1);color:#ffffff;border:none;font-weight:700;">Upload FD Excel (.xlsx)</button>
                 <button id="fd-add-toggle-btn" class="btn btn-primary" type="button" style="padding:6px 12px;font-size:12.5px;">+ Add Fixed Deposit</button>
                 <a href="/api/fds/download" target="_blank" class="btn btn-success" style="text-decoration:none;padding:6px 12px;font-size:12.5px;">Download Excel (.xlsx)</a>
               </div>
             </div>
             <div id="fd-upload-status" class="hidden" style="margin-bottom:10px;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;"></div>
 
-            <div class="kpi-grid gst-kpi-compact" style="margin-bottom:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+            <div class="kpi-grid gst-kpi-compact" style="margin-bottom:10px;grid-template-columns:repeat(4,minmax(0,1fr));">
               <div class="kpi-card kpi-dark">
                 <div class="kpi-label">Total Principal (Active)</div>
                 <div class="kpi-value" id="fd-kpi-principal">₹0.00</div>
@@ -2160,6 +2160,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=96"></script>
+  <script src="/static/app.js?v=97"></script>
 </body>
 </html>

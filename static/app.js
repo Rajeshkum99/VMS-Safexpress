@@ -6215,7 +6215,7 @@
             <td style="max-width:190px;white-space:normal;">${escapeHtml(noteTxt)}</td>
             <td class="center" style="white-space:nowrap;">
               ${x.scan_url ? `<a href="${escapeHtml(x.scan_url)}" target="_blank" class="btn btn-success btn-sm" style="text-decoration:none;padding:2px 7px;font-size:10.5px;margin-right:3px;" title="View stored bank scan: ${escapeHtml(x.scan_filename || "Scan")}">View Scan</a>` : ""}
-              <button type="button" class="btn btn-secondary btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 7px;font-size:10.5px;margin-right:3px;border-color:#7c3aed;color:#6d28d9;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
+              <button type="button" class="btn btn-sm fd-row-scan-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 7px;font-size:10.5px;margin-right:3px;background:#7c3aed;color:#ffffff;border:none;font-weight:600;" title="Attach bank FD scan copy & auto-extract figures via AI">Scan</button>
               <button type="button" class="btn btn-secondary btn-sm fd-edit-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 8px;font-size:10.5px;">Edit</button>
               <button type="button" class="btn btn-danger btn-sm fd-del-btn" data-fdid="${escapeHtml(x.fd_id)}" style="padding:2px 8px;font-size:10.5px;margin-left:3px;">Delete</button>
             </td>

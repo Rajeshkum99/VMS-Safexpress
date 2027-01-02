@@ -137,11 +137,32 @@
     btn.addEventListener("click", () => setCfShellTab(btn.dataset.cfShell));
   });
 
+  const setVdShellTab = (sub) => {
+    const allowed = ["dashboard", "review", "master", "comparison"];
+    const target = allowed.includes(sub) ? sub : "dashboard";
+    document.querySelectorAll(".vd-shell-tab").forEach((b) => {
+      const isAct = b.dataset.vdShell === target;
+      b.classList.toggle("active", isAct);
+      b.classList.toggle("btn-primary", isAct);
+      b.classList.toggle("btn-secondary", !isAct);
+    });
+    allowed.forEach((k) => {
+      el(`vd-shell-${k}`)?.classList.toggle("hidden", k !== target);
+    });
+  };
+  document.querySelectorAll(".vd-shell-tab").forEach((btn) => {
+    btn.addEventListener("click", () => setVdShellTab(btn.dataset.vdShell));
+  });
+
   const switchView = (viewName) => {
     let targetSub = null;
+    let targetVdSub = null;
     if (viewName === "payment-master") {
       viewName = "cashflow";
       targetSub = "payment-master";
+    } else if (viewName === "review" || viewName === "master" || viewName === "comparison") {
+      targetVdSub = viewName;
+      viewName = "dashboard";
     }
     try {
       sessionStorage.setItem("vms_active_view", viewName);
@@ -152,6 +173,9 @@
     document.querySelectorAll(".view-panel").forEach((panel) => {
       panel.classList.toggle("hidden", panel.id !== `view-${viewName}`);
     });
+    if (viewName === "dashboard") {
+      setVdShellTab(targetVdSub || "dashboard");
+    }
     if (targetSub) {
       setCfShellTab(targetSub);
     }

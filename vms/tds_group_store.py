@@ -865,13 +865,27 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ws_obj.page_setup.fitToHeight = fit_h
         ws_obj.sheet_properties.pageSetUpPr.fitToPage = True
 
-    def _write_format_sheet(ws: Any, rows: list[dict[str, Any]], total_label: str) -> None:
+    def _write_format_sheet(
+        ws: Any,
+        rows: list[dict[str, Any]],
+        total_label: str,
+        company_link_map: dict[str, str] | None = None,
+        add_back_link: bool = True,
+    ) -> None:
         for ci, h in enumerate(headers, start=1):
             c = ws.cell(row=1, column=ci, value=h)
             c.fill = navy
             c.font = Font(bold=True, color="FFFFFF", size=10.5)
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             c.border = THIN_BORDER
+        if add_back_link:
+            bk = ws.cell(row=1, column=11, value="← Summary")
+            bk.hyperlink = "#'Yearly Summary'!A1"
+            bk.fill = PatternFill("solid", fgColor="1E3A8A")
+            bk.font = Font(bold=True, color="FFFFFF", underline="single", size=9.5)
+            bk.alignment = Alignment(horizontal="center", vertical="center")
+            bk.border = THIN_BORDER
+            ws.column_dimensions["K"].width = 13
         ws.row_dimensions[1].height = 24
         for idx, r in enumerate(rows, start=2):
             vals = [
@@ -897,6 +911,12 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
                     c.alignment = Alignment(horizontal="right", vertical="center")
                 else:
                     c.alignment = Alignment(horizontal="left", vertical="center")
+                if ci == 1 and company_link_map:
+                    key = str(v or "").strip() or "Unassigned"
+                    tab = company_link_map.get(key)
+                    if tab:
+                        c.hyperlink = f"#'{tab.replace(chr(39), chr(39)*2)}'!A1"
+                        c.font = Font(color="2563EB", underline="single", size=10)
                 if ci == 3 and str(v or "").strip().upper() in {"", "NA", "N/A", "-"}:
                     c.fill = warn_fill
                     c.font = Font(bold=True, color="991B1B", size=10)
@@ -989,7 +1009,9 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         safe_name = tab.replace("'", "''")
         m_last = max(2, 1 + len(by_month[m]))
         ws_sum.cell(row=sr, column=1, value=idx).alignment = Alignment(horizontal="center")
-        ws_sum.cell(row=sr, column=2, value=m).font = Font(bold=True)
+        mcell = ws_sum.cell(row=sr, column=2, value=m)
+        mcell.hyperlink = f"#'{safe_name}'!A1"
+        mcell.font = Font(bold=True, color="2563EB", underline="single")
         ws_sum.cell(row=sr, column=3, value=f"=COUNTA('{safe_name}'!A2:A{m_last})").alignment = Alignment(horizontal="center")
         ca = ws_sum.cell(row=sr, column=4, value=f"=SUM('{safe_name}'!I2:I{m_last})")
         ca.number_format = INDIAN_FMT
@@ -1040,7 +1062,9 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         safe_co = ctab.replace("'", "''")
         c_last = max(2, 1 + len(by_company[co]))
         ws_sum.cell(row=cr, column=1, value=idx).alignment = Alignment(horizontal="center")
-        ws_sum.cell(row=cr, column=2, value=co)
+        ccell = ws_sum.cell(row=cr, column=2, value=co)
+        ccell.hyperlink = f"#'{safe_co}'!A1"
+        ccell.font = Font(bold=True, color="2563EB", underline="single")
         ws_sum.cell(row=cr, column=3, value=f"=COUNTA('{safe_co}'!A2:A{c_last})").alignment = Alignment(horizontal="center")
         ca = ws_sum.cell(row=cr, column=4, value=f"=SUM('{safe_co}'!I2:I{c_last})")
         ca.number_format = INDIAN_FMT
@@ -1072,16 +1096,16 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ws_sum.column_dimensions[get_column_letter(ci)].width = w
     _style_page(ws_sum, fit_h=0)
 
-    # Sheet 2: Yearly (All) with exact 10 columns
+    # Sheet 2: Yearly (All) with exact 10 columns (+ hyperlinks to Company sheets)
     ws_all = wb.create_sheet("Yearly (All)")
-    _write_format_sheet(ws_all, sorted_recs, "YEARLY TOTAL")
+    _write_format_sheet(ws_all, sorted_recs, "YEARLY TOTAL", company_link_map=company_tabs)
 
-    # Sheet 3+: One sheet per month present (exact 10 columns)
+    # Sheet 3+: One sheet per month present (exact 10 columns + hyperlinks to Company sheets)
     for m in ordered_months:
         ws_mo = wb.create_sheet(month_tabs[m])
-        _write_format_sheet(ws_mo, by_month[m], f"{m.upper()} TOTAL")
+        _write_format_sheet(ws_mo, by_month[m], f"{m.upper()} TOTAL", company_link_map=company_tabs)
 
-    # Company-wise sheets: One sheet per company (exact 10 columns)
+    # Company-wise sheets: One sheet per company (exact 10 columns + back link to Summary)
     for co in companies:
         ws_co = wb.create_sheet(company_tabs[co])
         _write_format_sheet(ws_co, by_company[co], f"{co.upper()} TOTAL")

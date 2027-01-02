@@ -940,19 +940,44 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         m for m in by_month if m not in fy_order
     )
 
+    def _safe_tab(raw_name: str, used: set[str]) -> str:
+        cleaned = re.sub(r'[:\\/?*\[\]]', ' ', str(raw_name or 'Sheet')).strip()
+        cleaned = re.sub(r'\s+', ' ', cleaned) or "Sheet"
+        cand = cleaned[:31].rstrip()
+        if cand.lower() not in used:
+            used.add(cand.lower())
+            return cand
+        n = 2
+        while True:
+            sfx = f" ({n})"
+            alt = cleaned[: 31 - len(sfx)].rstrip() + sfx
+            if alt.lower() not in used:
+                used.add(alt.lower())
+                return alt
+            n += 1
+
+    used_tabs: set[str] = {"yearly summary", "yearly (all)"}
+    month_tabs: dict[str, str] = {m: _safe_tab(m, used_tabs) for m in ordered_months}
+    by_company: dict[str, list[dict[str, Any]]] = {}
+    for r in sorted_recs:
+        co = str(r.get("company_name") or "").strip() or "Unassigned"
+        by_company.setdefault(co, []).append(r)
+    companies = sorted(by_company.keys(), key=lambda s: s.lower())
+    company_tabs: dict[str, str] = {co: _safe_tab(co, used_tabs) for co in companies}
+
     wb = Workbook()
 
-    # Sheet 1: Yearly Summary (formula-linked to each monthly sheet & Yearly (All))
+    # Sheet 1: Yearly Summary (formula-linked to each monthly sheet & company sheet)
     ws_sum = wb.active
     ws_sum.title = "Yearly Summary"
-    ws_sum.merge_cells("A1:E1")
-    t1 = ws_sum.cell(row=1, column=1, value="TDS GROUP COMPANIES — MONTHLY & YEARLY SUMMARY")
+    ws_sum.merge_cells("A1:F1")
+    t1 = ws_sum.cell(row=1, column=1, value="TDS GROUP COMPANIES — MONTHLY, YEARLY & COMPANY-WISE SUMMARY")
     t1.fill = navy
     t1.font = Font(bold=True, color="FFFFFF", size=13)
     t1.alignment = Alignment(horizontal="left", vertical="center")
     ws_sum.row_dimensions[1].height = 28
 
-    for ci, h in enumerate(["S.No.", "Month / Sheet", "Entries", "Amount of credited (₹)", "TDS Amount (₹)"], start=1):
+    for ci, h in enumerate(["S.No.", "Month / Sheet", "Entries", "Amount of credited (₹)", "TDS Amount (₹)", "Open Sheet"], start=1):
         c = ws_sum.cell(row=3, column=ci, value=h)
         c.fill = hdr_fill
         c.font = Font(bold=True, color="FFFFFF", size=10.5)
@@ -960,7 +985,8 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         c.border = THIN_BORDER
     sr = 4
     for idx, m in enumerate(ordered_months, start=1):
-        safe_name = m[:31].replace("'", "''")
+        tab = month_tabs[m]
+        safe_name = tab.replace("'", "''")
         m_last = max(2, 1 + len(by_month[m]))
         ws_sum.cell(row=sr, column=1, value=idx).alignment = Alignment(horizontal="center")
         ws_sum.cell(row=sr, column=2, value=m).font = Font(bold=True)
@@ -971,7 +997,11 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ct = ws_sum.cell(row=sr, column=5, value=f"=SUM('{safe_name}'!J2:J{m_last})")
         ct.number_format = INDIAN_FMT
         ct.alignment = Alignment(horizontal="right")
-        for ci in range(1, 6):
+        lnk = ws_sum.cell(row=sr, column=6, value="View")
+        lnk.hyperlink = f"#'{safe_name}'!A1"
+        lnk.font = Font(color="2563EB", underline="single", bold=True, size=9.5)
+        lnk.alignment = Alignment(horizontal="center")
+        for ci in range(1, 7):
             c = ws_sum.cell(row=sr, column=ci)
             c.border = THIN_BORDER
             if idx % 2 == 0:
@@ -985,39 +1015,44 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ws_sum.cell(row=sr, column=4).alignment = Alignment(horizontal="right")
         ws_sum.cell(row=sr, column=5, value=f"=SUM(E4:E{sr-1})").number_format = INDIAN_FMT
         ws_sum.cell(row=sr, column=5).alignment = Alignment(horizontal="right")
-        for ci in range(1, 6):
+        for ci in range(1, 7):
             c = ws_sum.cell(row=sr, column=ci)
             c.fill = tot_fill
             c.font = Font(bold=True, size=10.5)
             c.border = TOTAL_BORDER
 
-    # Company-wise summary linked to Yearly (All)
-    last_y = max(2, 1 + len(sorted_recs))
+    # Company-wise summary linked directly to each Company sheet
     co_hdr = sr + 2
-    ws_sum.merge_cells(start_row=co_hdr, start_column=1, end_row=co_hdr, end_column=5)
-    ch = ws_sum.cell(row=co_hdr, column=1, value="COMPANY-WISE YEARLY TOTALS (LINKED TO 'Yearly (All)')")
+    ws_sum.merge_cells(start_row=co_hdr, start_column=1, end_row=co_hdr, end_column=6)
+    ch = ws_sum.cell(row=co_hdr, column=1, value="COMPANY-WISE YEARLY TOTALS (LINKED TO INDIVIDUAL COMPANY SHEETS)")
     ch.fill = hdr_fill
     ch.font = Font(bold=True, color="FFFFFF", size=10.5)
     ch.alignment = Alignment(horizontal="left", vertical="center")
-    for ci, h in enumerate(["S.No.", "Company Name", "Entries", "Amount of credited (₹)", "TDS Amount (₹)"], start=1):
+    for ci, h in enumerate(["S.No.", "Company Name", "Entries", "Amount of credited (₹)", "TDS Amount (₹)", "Open Sheet"], start=1):
         c = ws_sum.cell(row=co_hdr + 1, column=ci, value=h)
         c.fill = kpi_fill
         c.font = Font(bold=True, color="0F172A", size=10)
         c.alignment = Alignment(horizontal="center", vertical="center")
         c.border = THIN_BORDER
-    companies = sorted({str(r.get("company_name") or "").strip() for r in sorted_recs if str(r.get("company_name") or "").strip()})
     cr = co_hdr + 2
     for idx, co in enumerate(companies, start=1):
+        ctab = company_tabs[co]
+        safe_co = ctab.replace("'", "''")
+        c_last = max(2, 1 + len(by_company[co]))
         ws_sum.cell(row=cr, column=1, value=idx).alignment = Alignment(horizontal="center")
         ws_sum.cell(row=cr, column=2, value=co)
-        ws_sum.cell(row=cr, column=3, value=f"=COUNTIF('Yearly (All)'!$A$2:$A${last_y},B{cr})").alignment = Alignment(horizontal="center")
-        ca = ws_sum.cell(row=cr, column=4, value=f"=SUMIF('Yearly (All)'!$A$2:$A${last_y},B{cr},'Yearly (All)'!$I$2:$I${last_y})")
+        ws_sum.cell(row=cr, column=3, value=f"=COUNTA('{safe_co}'!A2:A{c_last})").alignment = Alignment(horizontal="center")
+        ca = ws_sum.cell(row=cr, column=4, value=f"=SUM('{safe_co}'!I2:I{c_last})")
         ca.number_format = INDIAN_FMT
         ca.alignment = Alignment(horizontal="right")
-        ct = ws_sum.cell(row=cr, column=5, value=f"=SUMIF('Yearly (All)'!$A$2:$A${last_y},B{cr},'Yearly (All)'!$J$2:$J${last_y})")
+        ct = ws_sum.cell(row=cr, column=5, value=f"=SUM('{safe_co}'!J2:J{c_last})")
         ct.number_format = INDIAN_FMT
         ct.alignment = Alignment(horizontal="right")
-        for ci in range(1, 6):
+        lnk = ws_sum.cell(row=cr, column=6, value="View")
+        lnk.hyperlink = f"#'{safe_co}'!A1"
+        lnk.font = Font(color="2563EB", underline="single", bold=True, size=9.5)
+        lnk.alignment = Alignment(horizontal="center")
+        for ci in range(1, 7):
             ws_sum.cell(row=cr, column=ci).border = THIN_BORDER
         cr += 1
     if companies:
@@ -1028,12 +1063,12 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ws_sum.cell(row=cr, column=4).alignment = Alignment(horizontal="right")
         ws_sum.cell(row=cr, column=5, value=f"=SUM(E{co_hdr+2}:E{cr-1})").number_format = INDIAN_FMT
         ws_sum.cell(row=cr, column=5).alignment = Alignment(horizontal="right")
-        for ci in range(1, 6):
+        for ci in range(1, 7):
             c = ws_sum.cell(row=cr, column=ci)
             c.fill = tot_fill
             c.font = Font(bold=True, size=10.5)
             c.border = TOTAL_BORDER
-    for ci, w in enumerate([8, 42, 12, 22, 18], start=1):
+    for ci, w in enumerate([8, 42, 12, 22, 18, 12], start=1):
         ws_sum.column_dimensions[get_column_letter(ci)].width = w
     _style_page(ws_sum, fit_h=0)
 
@@ -1043,8 +1078,13 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
 
     # Sheet 3+: One sheet per month present (exact 10 columns)
     for m in ordered_months:
-        ws_mo = wb.create_sheet(m[:31])
+        ws_mo = wb.create_sheet(month_tabs[m])
         _write_format_sheet(ws_mo, by_month[m], f"{m.upper()} TOTAL")
+
+    # Company-wise sheets: One sheet per company (exact 10 columns)
+    for co in companies:
+        ws_co = wb.create_sheet(company_tabs[co])
+        _write_format_sheet(ws_co, by_company[co], f"{co.upper()} TOTAL")
 
     buf = io.BytesIO()
     wb.save(buf)

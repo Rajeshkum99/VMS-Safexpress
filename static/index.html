@@ -1565,6 +1565,7 @@
                 <button type="button" class="pill grg-subtab" data-tab="input" style="padding:6px 14px;font-size:12.5px;font-weight:700;">INPUT</button>
                 <button type="button" class="pill grg-subtab" data-tab="itc-invoices" style="padding:6px 14px;font-size:12.5px;font-weight:700;">ITC Invoices</button>
                 <button type="button" class="pill grg-subtab" data-tab="audit" style="padding:6px 14px;font-size:12.5px;font-weight:700;">Statutory 3-Way Audit</button>
+                <button type="button" class="pill grg-subtab" data-tab="logins" style="padding:6px 14px;font-size:12.5px;font-weight:700;">GST Logins</button>
               </div>
               <div id="grg-monthly-controls" style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
                 <select id="grm-company" style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:700;min-width:190px;background:#fff;"></select>
@@ -1574,8 +1575,11 @@
                   <option value="2024-25">FY 2024-25</option>
                   <option value="2023-24">FY 2023-24</option>
                 </select>
-                <button id="grm-save-btn" type="button" class="btn btn-primary" style="padding:5px 12px;font-size:12px;font-weight:700;">Save</button>
-                <a id="grm-download-btn" href="#" target="_blank" class="btn btn-success" style="text-decoration:none;padding:5px 12px;font-size:12px;font-weight:700;">Excel (.xlsx)</a>
+                <button id="grm-add-btn" type="button" class="btn btn-primary" style="padding:5px 10px;font-size:12px;font-weight:700;">+ Add</button>
+                <button id="grm-edit-btn" type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;font-weight:700;">Edit</button>
+                <button id="grm-remove-btn" type="button" class="btn btn-danger" style="padding:5px 10px;font-size:12px;font-weight:700;">Remove</button>
+                <button id="grm-save-btn" type="button" class="btn btn-success" style="padding:5px 11px;font-size:12px;font-weight:700;">Save</button>
+                <a id="grm-download-btn" href="#" target="_blank" class="btn" style="text-decoration:none;padding:5px 11px;font-size:12px;font-weight:700;background:#0f766e;color:#fff;border:none;">Excel (.xlsx)</a>
                 <span id="grm-save-status" class="hint" style="font-size:11px;font-weight:600;color:#059669;"></span>
               </div>
             </div>
@@ -1597,6 +1601,7 @@
                       <th colspan="4" style="background:#0f766e;color:#fff;">OUTPUT AS PER BOOK — GSTR-1</th>
                       <th colspan="4" style="background:#c2410c;color:#fff;">DIFFERENCE (3B − 1)</th>
                       <th rowspan="2" style="background:#b91c1c;color:#fff;width:86px;">TOTAL</th>
+                      <th rowspan="2" style="background:#0f172a;color:#fff;width:62px;">Action</th>
                     </tr>
                     <tr class="grm-subhdr">
                       <th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th>
@@ -1618,6 +1623,7 @@
                       <th colspan="4" style="background:#1e3a8a;color:#fff;">OUTPUT AS PER GST PORTAL — GSTR-1</th>
                       <th colspan="4" style="background:#c2410c;color:#fff;">DIFFERENCE (3B − 1)</th>
                       <th rowspan="2" style="background:#b91c1c;color:#fff;width:86px;">TOTAL</th>
+                      <th rowspan="2" style="background:#0f172a;color:#fff;width:62px;">Action</th>
                     </tr>
                     <tr class="grm-subhdr">
                       <th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th>
@@ -1648,6 +1654,7 @@
                       <th colspan="3" style="background:#1e3a8a;color:#fff;">INPUT AS PER BOOKS (TALLY)</th>
                       <th colspan="3" style="background:#c2410c;color:#fff;">DIFFERENCE (PORTAL − BOOK)</th>
                       <th rowspan="2" style="background:#b91c1c;color:#fff;width:98px;">TOTAL</th>
+                      <th rowspan="2" style="background:#0f172a;color:#fff;width:68px;">Action</th>
                     </tr>
                     <tr class="grm-subhdr">
                       <th>CGST</th><th>SGST</th><th>IGST</th>
@@ -1692,6 +1699,94 @@
                   <tbody id="grm-inv-tbody"></tbody>
                   <tfoot id="grm-inv-tfoot"></tfoot>
                 </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 5: GST Portal Logins & Password Vault -->
+          <div id="grg-tab-logins" class="grg-tab-pane hidden">
+            <div class="card" style="padding:12px 14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                <div>
+                  <h3 style="margin:0;font-size:14.5px;color:#0f172a;">GST Portal Login ID &amp; Password Vault</h3>
+                  <span class="hint" style="font-size:11px;">Stored locally only (excluded from Git). Click Copy for ID/Password or <strong>Use in Reco</strong> to jump straight into GST Reco.</span>
+                </div>
+                <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+                  <button id="gl-toggle-pw-btn" type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:11.5px;">Show Passwords</button>
+                  <a href="https://services.gst.gov.in/services/login" target="_blank" class="btn btn-success" style="text-decoration:none;padding:5px 11px;font-size:11.5px;font-weight:700;">Open GST Portal ↗</a>
+                  <button id="gl-add-btn" type="button" class="btn btn-primary" style="padding:5px 12px;font-size:12px;font-weight:700;">+ Add / Update Login</button>
+                </div>
+              </div>
+              <div class="toolbar" style="margin-bottom:8px;gap:8px;">
+                <div class="search-wrap" style="flex:1;min-width:220px;">
+                  <input type="search" id="gl-search" placeholder="Search Company, State, GSTIN, Login ID, or Remarks..." />
+                </div>
+                <select id="gl-state-filter" style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;background:#fff;">
+                  <option value="all">All States</option>
+                </select>
+                <span id="gl-meta" class="hint" style="font-weight:700;">0 login(s)</span>
+              </div>
+              <div class="table-wrap" style="max-height:64vh;overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
+                <table class="gst-summary-table" style="width:100%;font-size:12px;border-collapse:collapse;">
+                  <thead>
+                    <tr>
+                      <th class="center" style="width:36px;">#</th>
+                      <th>Company Name</th>
+                      <th style="width:125px;">State</th>
+                      <th style="width:155px;">GSTIN</th>
+                      <th style="width:145px;">GST Login ID</th>
+                      <th style="width:150px;">Password</th>
+                      <th style="width:90px;">Status</th>
+                      <th class="center" style="width:168px;">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="gl-tbody">
+                    <tr><td colspan="8" class="center">Loading GST logins...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- GST Login Add/Edit Modal -->
+          <div id="gl-modal" class="modal-backdrop hidden" style="z-index:1280;">
+            <div class="modal-card" style="width:94vw;max-width:600px;border-radius:14px;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.35);">
+              <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+                <strong id="gl-modal-title" style="color:#fff;font-size:14.5px;">Add / Edit GST Portal Login</strong>
+                <button id="gl-modal-close" type="button" style="background:rgba(255,255,255,0.15);border:none;color:#fff;border-radius:8px;padding:3px 9px;cursor:pointer;font-weight:700;">✕</button>
+              </div>
+              <div style="padding:14px 16px;background:#f8fafc;">
+                <input type="hidden" id="gl-edit-id" value="" />
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
+                  <div style="grid-column:1 / -1;">
+                    <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Company Name *</label>
+                    <input type="text" id="gl-company" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                  </div>
+                  <div>
+                    <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">State</label>
+                    <input type="text" id="gl-state" placeholder="e.g. DELHI" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;text-transform:uppercase;" />
+                  </div>
+                  <div>
+                    <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">GSTIN</label>
+                    <input type="text" id="gl-gstin" placeholder="15-digit GSTIN" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;text-transform:uppercase;" />
+                  </div>
+                  <div>
+                    <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">GST Login ID</label>
+                    <input type="text" id="gl-username" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                  </div>
+                  <div>
+                    <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Password</label>
+                    <input type="text" id="gl-password" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                  </div>
+                  <div style="grid-column:1 / -1;">
+                    <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Status / Remarks</label>
+                    <input type="text" id="gl-remarks" placeholder="e.g. done / pending / active" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                  </div>
+                </div>
+              </div>
+              <div style="background:#fff;border-top:1px solid #e2e8f0;padding:10px 16px;display:flex;justify-content:flex-end;gap:8px;">
+                <button id="gl-modal-cancel" type="button" class="btn btn-secondary" style="padding:5px 12px;font-size:12px;">Cancel</button>
+                <button id="gl-modal-save" type="button" class="btn btn-success" style="padding:5px 14px;font-size:12px;font-weight:700;">Save Login</button>
               </div>
             </div>
           </div>
@@ -2564,6 +2659,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=111"></script>
+  <script src="/static/app.js?v=113"></script>
 </body>
 </html>

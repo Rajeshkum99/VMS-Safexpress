@@ -6925,7 +6925,8 @@
       document.querySelectorAll(".grg-subtab").forEach((b) => b.classList.toggle("active", b === btn));
       document.querySelectorAll(".grg-tab-pane").forEach((p) => p.classList.toggle("hidden", p.id !== `grg-tab-${tab}`));
       const ctrl = el("grg-monthly-controls");
-      if (ctrl) ctrl.classList.toggle("hidden", tab === "audit");
+      if (ctrl) ctrl.classList.toggle("hidden", tab === "audit" || tab === "logins");
+      if (tab === "logins") loadGstLogins();
     });
   });
 
@@ -6961,9 +6962,9 @@
       sums[12] += taxDiff;
       const inputs = GRM_OUT_FIELDS.map((k, idx) => `<td><input type="number" step="0.01" class="grm-in grm-out-inp" data-kind="${kind}" data-idx="${i}" data-field="${k}" value="${vals[idx] ? vals[idx] : ""}" placeholder="-" /></td>`).join("");
       const diffs = d.map((v) => `<td class="grm-calc ${Math.abs(v) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(v)}</td>`).join("");
-      return `<tr><td class="grm-mo">${mo.toUpperCase()}</td>${inputs}${diffs}<td class="grm-tot ${Math.abs(taxDiff) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(taxDiff)}</td></tr>`;
+      return `<tr><td class="grm-mo">${mo.toUpperCase()}</td>${inputs}${diffs}<td class="grm-tot ${Math.abs(taxDiff) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(taxDiff)}</td><td class="center" style="white-space:nowrap;"><button type="button" class="btn btn-danger btn-sm grm-out-clr" data-kind="${kind}" data-idx="${i}" title="Clear ${mo} row" style="padding:1px 6px;font-size:10px;">✕</button></td></tr>`;
     }).join("");
-    tfoot.innerHTML = `<tr><td class="grm-mo">TOTAL</td>${sums.map((s, idx) => `<td class="${idx >= 8 && Math.abs(s) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(s)}</td>`).join("")}</tr>`;
+    tfoot.innerHTML = `<tr><td class="grm-mo">TOTAL</td>${sums.map((s, idx) => `<td class="${idx >= 8 && Math.abs(s) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(s)}</td>`).join("")}<td></td></tr>`;
   };
 
   const grmRenderInputMatrix = () => {
@@ -6982,9 +6983,9 @@
       sums[9] += taxDiff;
       const inputs = GRM_IN_FIELDS.map((k, idx) => `<td><input type="number" step="0.01" class="grm-in grm-in-inp" data-idx="${i}" data-field="${k}" value="${vals[idx] ? vals[idx] : ""}" placeholder="-" /></td>`).join("");
       const diffs = d.map((v) => `<td class="grm-calc ${Math.abs(v) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(v)}</td>`).join("");
-      return `<tr><td class="grm-mo">${mo.toUpperCase()}</td>${inputs}${diffs}<td class="grm-tot ${Math.abs(taxDiff) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(taxDiff)}</td></tr>`;
+      return `<tr><td class="grm-mo">${mo.toUpperCase()}</td>${inputs}${diffs}<td class="grm-tot ${Math.abs(taxDiff) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(taxDiff)}</td><td class="center" style="white-space:nowrap;"><button type="button" class="btn btn-danger btn-sm grm-in-clr" data-idx="${i}" title="Clear ${mo} row" style="padding:1px 6px;font-size:10px;">✕</button></td></tr>`;
     }).join("");
-    tfoot.innerHTML = `<tr><td class="grm-mo">TOTAL</td>${sums.map((s, idx) => `<td class="${idx >= 6 && Math.abs(s) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(s)}</td>`).join("")}</tr>`;
+    tfoot.innerHTML = `<tr><td class="grm-mo">TOTAL</td>${sums.map((s, idx) => `<td class="${idx >= 6 && Math.abs(s) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(s)}</td>`).join("")}<td></td></tr>`;
   };
 
   const grmRenderItcInvoices = () => {
@@ -7076,7 +7077,58 @@
       }
     } catch (_) {}
   };
+  // Always render all 12 months immediately so the grid is never blank
+  _grmActive.book_rows = GRM_MONTHS.map((m) => ({ month: m }));
+  _grmActive.portal_rows = GRM_MONTHS.map((m) => ({ month: m }));
+  _grmActive.input_rows = GRM_MONTHS.map((m) => ({ month: m }));
+  grmRenderAll();
   loadGrm();
+
+  if (el("grm-add-btn")) {
+    el("grm-add-btn").addEventListener("click", () => {
+      const name = prompt("Enter new Group Company Name to add:");
+      if (!name || !name.trim()) return;
+      const clean = name.trim();
+      const sel = el("grm-company");
+      if (sel && !Array.from(sel.options).some((o) => o.value.toLowerCase() === clean.toLowerCase())) {
+        const opt = document.createElement("option");
+        opt.value = clean; opt.textContent = clean;
+        sel.appendChild(opt);
+      }
+      if (sel) sel.value = clean;
+      _grmActive = {
+        company_name: clean,
+        fy: el("grm-fy")?.value || "2026-27",
+        gstin: "",
+        book_rows: GRM_MONTHS.map((m) => ({ month: m })),
+        portal_rows: GRM_MONTHS.map((m) => ({ month: m })),
+        input_rows: GRM_MONTHS.map((m) => ({ month: m })),
+        itc_invoices: [],
+      };
+      grmRenderAll();
+      grmSaveNow();
+    });
+  }
+  if (el("grm-edit-btn")) {
+    el("grm-edit-btn").addEventListener("click", () => {
+      const firstInput = document.querySelector("#grg-tab-output .grm-out-inp, #grg-tab-input .grm-in-inp");
+      if (firstInput) { firstInput.focus(); firstInput.select(); }
+      if (typeof showAutoSaveToast === "function") showAutoSaveToast("Edit mode active — type in any cell (auto-saves)");
+    });
+  }
+  if (el("grm-remove-btn")) {
+    el("grm-remove-btn").addEventListener("click", () => {
+      const co = el("grm-company")?.value || "this company";
+      const fy = el("grm-fy")?.value || "";
+      if (!confirm(`Clear all figures for "${co}" (FY ${fy})?`)) return;
+      _grmActive.book_rows = GRM_MONTHS.map((m) => ({ month: m }));
+      _grmActive.portal_rows = GRM_MONTHS.map((m) => ({ month: m }));
+      _grmActive.input_rows = GRM_MONTHS.map((m) => ({ month: m }));
+      _grmActive.itc_invoices = [];
+      grmRenderAll();
+      grmSaveNow();
+    });
+  }
 
   if (el("grm-company")) el("grm-company").addEventListener("change", () => loadGrm(el("grm-company").value, el("grm-fy")?.value));
   if (el("grm-fy")) el("grm-fy").addEventListener("change", () => loadGrm(el("grm-company")?.value, el("grm-fy").value));
@@ -7096,6 +7148,16 @@
       grmRenderOutputMatrix(kind, kind === "book" ? "grm-book-tbody" : "grm-portal-tbody", kind === "book" ? "grm-book-tfoot" : "grm-portal-tfoot");
       grmScheduleSave();
     });
+    grmTabOut.addEventListener("click", (ev) => {
+      const clr = ev.target.closest(".grm-out-clr");
+      if (!clr) return;
+      const kind = clr.dataset.kind;
+      const idx = parseInt(clr.dataset.idx, 10);
+      const list = kind === "book" ? _grmActive.book_rows : _grmActive.portal_rows;
+      list[idx] = { month: GRM_MONTHS[idx] };
+      grmRenderOutputMatrix(kind, kind === "book" ? "grm-book-tbody" : "grm-portal-tbody", kind === "book" ? "grm-book-tfoot" : "grm-portal-tfoot");
+      grmScheduleSave();
+    });
   }
   const grmTabIn = el("grg-tab-input");
   if (grmTabIn) {
@@ -7106,6 +7168,14 @@
       const field = inp.dataset.field;
       if (!_grmActive.input_rows[idx]) _grmActive.input_rows[idx] = { month: GRM_MONTHS[idx] };
       _grmActive.input_rows[idx][field] = parseFloat(inp.value || "0") || 0;
+      grmRenderInputMatrix();
+      grmScheduleSave();
+    });
+    grmTabIn.addEventListener("click", (ev) => {
+      const clr = ev.target.closest(".grm-in-clr");
+      if (!clr) return;
+      const idx = parseInt(clr.dataset.idx, 10);
+      _grmActive.input_rows[idx] = { month: GRM_MONTHS[idx] };
       grmRenderInputMatrix();
       grmScheduleSave();
     });
@@ -7476,6 +7546,147 @@
           _grgStore = await res.json();
           renderGrgTracker();
         }
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // GST Portal Login ID & Password Vault (local only)
+  // ---------------------------------------------------------------------------
+  let _glData = { logins: [], states: [] };
+  let _glShowPw = false;
+
+  const copyText = (txt, label) => {
+    if (!txt) return;
+    navigator.clipboard?.writeText(txt).catch(() => {});
+    if (typeof showAutoSaveToast === "function") showAutoSaveToast(`${label} copied ✓`);
+  };
+
+  const renderGstLogins = () => {
+    const tb = el("gl-tbody");
+    if (!tb) return;
+    const stSel = el("gl-state-filter");
+    if (stSel) {
+      const prev = stSel.value || "all";
+      stSel.innerHTML = `<option value="all">All States (${(_glData.states || []).length})</option>` +
+        (_glData.states || []).map((s) => `<option value="${escapeHtml(s)}" ${s === prev ? "selected" : ""}>${escapeHtml(s)}</option>`).join("");
+    }
+    const q = (el("gl-search")?.value || "").trim().toLowerCase();
+    const sf = el("gl-state-filter")?.value || "all";
+    const rows = (_glData.logins || []).filter((r) => {
+      if (sf !== "all" && (r.state || "") !== sf) return false;
+      if (q) {
+        const blob = `${r.company_name} ${r.state} ${r.gstin} ${r.gst_username} ${r.remarks}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+    if (el("gl-meta")) el("gl-meta").textContent = `${rows.length} of ${(_glData.logins || []).length} login(s)`;
+    tb.innerHTML = rows.length
+      ? rows.map((r, idx) => `
+        <tr>
+          <td class="center">${idx + 1}</td>
+          <td><strong>${escapeHtml(r.company_name)}</strong></td>
+          <td>${escapeHtml(r.state || "—")}</td>
+          <td style="font-family:ui-monospace,Consolas,monospace;font-size:11.5px;"><a href="javascript:void(0)" class="gl-copy" data-val="${escapeHtml(r.gstin)}" data-lbl="GSTIN" style="color:#1d4ed8;text-decoration:none;font-weight:700;">${escapeHtml(r.gstin || "—")}</a></td>
+          <td><a href="javascript:void(0)" class="gl-copy" data-val="${escapeHtml(r.gst_username)}" data-lbl="Login ID" style="color:#0f172a;text-decoration:none;font-weight:600;border-bottom:1px dashed #94a3b8;">${escapeHtml(r.gst_username || "—")}</a></td>
+          <td style="font-family:ui-monospace,Consolas,monospace;">
+            <span style="margin-right:5px;">${_glShowPw ? escapeHtml(r.gst_password || "—") : (r.gst_password ? "••••••••" : "—")}</span>
+            ${r.gst_password ? `<button type="button" class="btn btn-secondary btn-sm gl-copy" data-val="${escapeHtml(r.gst_password)}" data-lbl="Password" style="padding:1px 6px;font-size:10px;">Copy</button>` : ""}
+          </td>
+          <td class="center">${r.remarks ? `<span class="badge badge-matched">${escapeHtml(r.remarks)}</span>` : "—"}</td>
+          <td class="center" style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm gl-use-btn" data-id="${escapeHtml(r.login_id)}" style="padding:2px 7px;font-size:10.5px;background:#0f766e;color:#fff;border:none;font-weight:700;margin-right:3px;">Use in Reco</button>
+            <button type="button" class="btn btn-secondary btn-sm gl-edit-btn" data-id="${escapeHtml(r.login_id)}" style="padding:2px 6px;font-size:10.5px;margin-right:3px;">Edit</button>
+            <button type="button" class="btn btn-danger btn-sm gl-del-btn" data-id="${escapeHtml(r.login_id)}" style="padding:2px 6px;font-size:10.5px;">Del</button>
+          </td>
+        </tr>`).join("")
+      : `<tr><td colspan="8" class="center">No GST logins found. Click <strong>+ Add / Update Login</strong> to add one.</td></tr>`;
+  };
+
+  const loadGstLogins = async () => {
+    try {
+      const res = await fetch("/api/gst-logins");
+      if (res.ok) {
+        _glData = await res.json();
+        renderGstLogins();
+      }
+    } catch (_) {}
+  };
+  loadGstLogins();
+
+  if (el("gl-toggle-pw-btn")) {
+    el("gl-toggle-pw-btn").addEventListener("click", () => {
+      _glShowPw = !_glShowPw;
+      el("gl-toggle-pw-btn").textContent = _glShowPw ? "Hide Passwords" : "Show Passwords";
+      renderGstLogins();
+    });
+  }
+  if (el("gl-search")) el("gl-search").addEventListener("input", renderGstLogins);
+  if (el("gl-state-filter")) el("gl-state-filter").addEventListener("change", renderGstLogins);
+
+  const openGlModal = (rec = null) => {
+    grgSet("gl-edit-id", rec?.login_id || "");
+    grgSet("gl-company", rec?.company_name || "");
+    grgSet("gl-state", rec?.state || "");
+    grgSet("gl-gstin", rec?.gstin || "");
+    grgSet("gl-username", rec?.gst_username || "");
+    grgSet("gl-password", rec?.gst_password || "");
+    grgSet("gl-remarks", rec?.remarks || "");
+    if (el("gl-modal-title")) el("gl-modal-title").textContent = rec ? `Edit Login — ${rec.company_name}` : "Add New GST Portal Login";
+    el("gl-modal")?.classList.remove("hidden");
+  };
+  if (el("gl-add-btn")) el("gl-add-btn").addEventListener("click", () => openGlModal(null));
+  ["gl-modal-close", "gl-modal-cancel"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("click", () => el("gl-modal")?.classList.add("hidden"));
+  });
+  if (el("gl-modal-save")) {
+    el("gl-modal-save").addEventListener("click", async () => {
+      const payload = {
+        login_id: el("gl-edit-id")?.value || "",
+        company_name: (el("gl-company")?.value || "").trim(),
+        state: (el("gl-state")?.value || "").trim().toUpperCase(),
+        gstin: (el("gl-gstin")?.value || "").trim().toUpperCase(),
+        gst_username: (el("gl-username")?.value || "").trim(),
+        gst_password: el("gl-password")?.value || "",
+        remarks: (el("gl-remarks")?.value || "").trim(),
+      };
+      const res = await fetch("/api/gst-logins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      if (!res.ok) { alert(data.detail || "Failed to save login"); return; }
+      _glData = data;
+      el("gl-modal")?.classList.add("hidden");
+      renderGstLogins();
+      if (typeof showAutoSaveToast === "function") showAutoSaveToast("GST login saved ✓");
+    });
+  }
+  if (el("gl-tbody")) {
+    el("gl-tbody").addEventListener("click", async (ev) => {
+      const cp = ev.target.closest(".gl-copy");
+      if (cp) { copyText(cp.dataset.val, cp.dataset.lbl || "Value"); return; }
+      const editBtn = ev.target.closest(".gl-edit-btn");
+      if (editBtn) {
+        const rec = (_glData.logins || []).find((x) => x.login_id === editBtn.dataset.id);
+        if (rec) openGlModal(rec);
+        return;
+      }
+      const delBtn = ev.target.closest(".gl-del-btn");
+      if (delBtn) {
+        if (!confirm("Delete this GST portal login?")) return;
+        const res = await fetch(`/api/gst-logins/${encodeURIComponent(delBtn.dataset.id)}`, { method: "DELETE" });
+        if (res.ok) { _glData = await res.json(); renderGstLogins(); }
+        return;
+      }
+      const useBtn = ev.target.closest(".gl-use-btn");
+      if (useBtn) {
+        const rec = (_glData.logins || []).find((x) => x.login_id === useBtn.dataset.id);
+        if (!rec) return;
+        grgSet("grg-company", rec.company_name || "");
+        grgSet("grg-gstin", rec.gstin || "");
+        const outTab = document.querySelector('.grg-subtab[data-tab="output"]');
+        if (outTab) outTab.click();
+        loadGrm(rec.company_name, el("grm-fy")?.value || "2026-27");
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast(`Loaded ${rec.company_name} into GST Reco`);
       }
     });
   }

@@ -24,6 +24,7 @@ from vms.fd_pdf_exporter import export_fixed_deposits_pdf
 from vms.gst_reco_group import GstRecoGroupStore, parse_gst_document
 from vms.gst_reco_group_exporter import export_gst_reco_excel
 from vms.gst_reco_monthly import GstRecoMonthlyStore, export_gst_reco_monthly_excel
+from vms.gst_login_store import GstLoginStore
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
@@ -77,6 +78,7 @@ report_store = ReportStore(base_dir=DATA_DIR / "reports")
 fd_store = FixedDepositStore(path=DATA_DIR / "fixed_deposits.json")
 gst_reco_group_store = GstRecoGroupStore(path=DATA_DIR / "gst_reco_group.json")
 gst_reco_monthly_store = GstRecoMonthlyStore(path=DATA_DIR / "gst_reco_monthly.json")
+gst_login_store = GstLoginStore(path=DATA_DIR / "gst_portal_logins.json")
 
 
 class LoginPayload(BaseModel):
@@ -2940,3 +2942,35 @@ def api_download_gst_reco_monthly_excel(company: str = "", fy: str = "2026-27") 
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="GST_RECO_{safe_co}_FY_{safe_fy}.xlsx"'},
     )
+
+
+class GstLoginPayload(BaseModel):
+    login_id: str = ""
+    company_name: str
+    state: str = ""
+    gstin: str = ""
+    gst_username: str = ""
+    gst_password: str = ""
+    remarks: str = ""
+
+
+@app.get("/api/gst-logins")
+def api_list_gst_logins() -> JSONResponse:
+    return JSONResponse(gst_login_store.list_all())
+
+
+@app.post("/api/gst-logins")
+def api_save_gst_login(payload: GstLoginPayload) -> JSONResponse:
+    try:
+        rec = gst_login_store.upsert(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse({"ok": True, "record": rec, **gst_login_store.list_all()})
+
+
+@app.delete("/api/gst-logins/{login_id}")
+def api_delete_gst_login(login_id: str) -> JSONResponse:
+    ok = gst_login_store.delete(login_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="GST login entry not found.")
+    return JSONResponse({"ok": True, **gst_login_store.list_all()})

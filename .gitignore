@@ -21,3 +21,5 @@ data/
 Thumbs.db
 .vscode/
 .idea/
+
+data/gst_portal_logins.json

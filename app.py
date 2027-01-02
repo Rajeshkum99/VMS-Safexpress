@@ -23,6 +23,7 @@ from vms.fd_ai_extractor import extract_fd_from_scan
 from vms.fd_pdf_exporter import export_fixed_deposits_pdf
 from vms.gst_reco_group import GstRecoGroupStore, parse_gst_document
 from vms.gst_reco_group_exporter import export_gst_reco_excel
+from vms.gst_reco_monthly import GstRecoMonthlyStore, export_gst_reco_monthly_excel
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
@@ -75,6 +76,7 @@ auth_store = AuthStore(path=DATA_DIR / "users.json")
 report_store = ReportStore(base_dir=DATA_DIR / "reports")
 fd_store = FixedDepositStore(path=DATA_DIR / "fixed_deposits.json")
 gst_reco_group_store = GstRecoGroupStore(path=DATA_DIR / "gst_reco_group.json")
+gst_reco_monthly_store = GstRecoMonthlyStore(path=DATA_DIR / "gst_reco_monthly.json")
 
 
 class LoginPayload(BaseModel):
@@ -2894,4 +2896,47 @@ def api_download_gst_reco_excel(reco_id: str) -> Response:
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="GST_Reco_{safe_co}_{safe_per}.xlsx"'},
+    )
+
+
+class GstRecoMonthlyPayload(BaseModel):
+    company_name: str
+    fy: str = "2026-27"
+    gstin: str = ""
+    book_rows: list[dict[str, Any]] = []
+    portal_rows: list[dict[str, Any]] = []
+    input_rows: list[dict[str, Any]] = []
+    itc_invoices: list[dict[str, Any]] = []
+
+
+@app.get("/api/gst-reco-monthly")
+def api_get_gst_reco_monthly(company: str = "", fy: str = "2026-27") -> JSONResponse:
+    fd_companies = fd_store.list_fds().get("companies") or []
+    meta = gst_reco_monthly_store.list_companies_and_keys(extra_companies=fd_companies)
+    target_co = company.strip() or (meta["companies"][0] if meta["companies"] else "")
+    rec = gst_reco_monthly_store.get(target_co, fy) if target_co else None
+    return JSONResponse({**meta, "active": rec})
+
+
+@app.post("/api/gst-reco-monthly/save")
+def api_save_gst_reco_monthly(payload: GstRecoMonthlyPayload) -> JSONResponse:
+    try:
+        rec = gst_reco_monthly_store.upsert(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    fd_companies = fd_store.list_fds().get("companies") or []
+    meta = gst_reco_monthly_store.list_companies_and_keys(extra_companies=fd_companies)
+    return JSONResponse({"ok": True, **meta, "active": rec})
+
+
+@app.get("/api/gst-reco-monthly/download")
+def api_download_gst_reco_monthly_excel(company: str = "", fy: str = "2026-27") -> Response:
+    rec = gst_reco_monthly_store.get(company, fy)
+    xlsx_bytes = export_gst_reco_monthly_excel(rec)
+    safe_co = re.sub(r"[^A-Za-z0-9_-]+", "_", company or "Company")[:30]
+    safe_fy = re.sub(r"[^A-Za-z0-9_-]+", "_", fy or "FY")[:16]
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="GST_RECO_{safe_co}_FY_{safe_fy}.xlsx"'},
     )

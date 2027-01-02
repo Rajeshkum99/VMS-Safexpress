@@ -1555,8 +1555,149 @@
           </div>
         </section>
 
-        <!-- VIEW 10B: GST RECO - GROUP COMPANIES (STATUTORY AUDITOR) -->
+        <!-- VIEW 10B: GST RECO - GROUP COMPANIES (OUTPUT / INPUT / ITC INVOICES / STATUTORY AUDIT) -->
         <section id="view-gst-reco-group" class="view-panel hidden">
+          <!-- Sub-heading Tab Switcher under GST Reco -->
+          <div class="card" style="padding:10px 14px;margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;" id="grg-subtabs">
+                <button type="button" class="pill active grg-subtab" data-tab="output" style="padding:6px 14px;font-size:12.5px;font-weight:700;">OUTPUT</button>
+                <button type="button" class="pill grg-subtab" data-tab="input" style="padding:6px 14px;font-size:12.5px;font-weight:700;">INPUT</button>
+                <button type="button" class="pill grg-subtab" data-tab="itc-invoices" style="padding:6px 14px;font-size:12.5px;font-weight:700;">ITC Invoices</button>
+                <button type="button" class="pill grg-subtab" data-tab="audit" style="padding:6px 14px;font-size:12.5px;font-weight:700;">Statutory 3-Way Audit</button>
+              </div>
+              <div id="grg-monthly-controls" style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+                <select id="grm-company" style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:700;min-width:190px;background:#fff;"></select>
+                <select id="grm-fy" style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;font-weight:700;background:#fff;">
+                  <option value="2026-27">FY 2026-27</option>
+                  <option value="2025-26">FY 2025-26</option>
+                  <option value="2024-25">FY 2024-25</option>
+                  <option value="2023-24">FY 2023-24</option>
+                </select>
+                <button id="grm-save-btn" type="button" class="btn btn-primary" style="padding:5px 12px;font-size:12px;font-weight:700;">Save</button>
+                <a id="grm-download-btn" href="#" target="_blank" class="btn btn-success" style="text-decoration:none;padding:5px 12px;font-size:12px;font-weight:700;">Excel (.xlsx)</a>
+                <span id="grm-save-status" class="hint" style="font-size:11px;font-weight:600;color:#059669;"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 1: OUTPUT (Book & Portal GSTR-3B vs GSTR-1 Monthly Matrix) -->
+          <div id="grg-tab-output" class="grg-tab-pane">
+            <div class="card" style="padding:12px 14px;margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <h3 style="margin:0;font-size:14px;color:#0f172a;">OUTPUT — Book &amp; Portal Monthly Reconciliation (<span id="grm-out-title">—</span>)</h3>
+                <span class="hint" style="font-size:11px;">Auto-calculates Difference (3B − 1) &amp; Total Tax Diff • Auto-saves</span>
+              </div>
+              <div class="table-wrap" style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;">
+                <table class="grm-table" id="grm-book-table">
+                  <thead>
+                    <tr>
+                      <th rowspan="2" style="background:#0f172a;color:#fff;width:82px;">MONTH</th>
+                      <th colspan="4" style="background:#1e3a8a;color:#fff;">OUTPUT AS PER BOOK — GSTR-3B</th>
+                      <th colspan="4" style="background:#0f766e;color:#fff;">OUTPUT AS PER BOOK — GSTR-1</th>
+                      <th colspan="4" style="background:#c2410c;color:#fff;">DIFFERENCE (3B − 1)</th>
+                      <th rowspan="2" style="background:#b91c1c;color:#fff;width:86px;">TOTAL</th>
+                    </tr>
+                    <tr class="grm-subhdr">
+                      <th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th>
+                      <th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th>
+                      <th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th>
+                    </tr>
+                  </thead>
+                  <tbody id="grm-book-tbody"></tbody>
+                  <tfoot id="grm-book-tfoot"></tfoot>
+                </table>
+              </div>
+
+              <div class="table-wrap" style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
+                <table class="grm-table" id="grm-portal-table">
+                  <thead>
+                    <tr>
+                      <th rowspan="2" style="background:#0f172a;color:#fff;width:82px;">MONTH</th>
+                      <th colspan="4" style="background:#0f766e;color:#fff;">OUTPUT AS PER GST PORTAL — GSTR-3B</th>
+                      <th colspan="4" style="background:#1e3a8a;color:#fff;">OUTPUT AS PER GST PORTAL — GSTR-1</th>
+                      <th colspan="4" style="background:#c2410c;color:#fff;">DIFFERENCE (3B − 1)</th>
+                      <th rowspan="2" style="background:#b91c1c;color:#fff;width:86px;">TOTAL</th>
+                    </tr>
+                    <tr class="grm-subhdr">
+                      <th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th>
+                      <th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th>
+                      <th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th>
+                    </tr>
+                  </thead>
+                  <tbody id="grm-portal-tbody"></tbody>
+                  <tfoot id="grm-portal-tfoot"></tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: INPUT (Portal GSTR-3B vs Books Monthly Matrix) -->
+          <div id="grg-tab-input" class="grg-tab-pane hidden">
+            <div class="card" style="padding:12px 14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <h3 style="margin:0;font-size:14px;color:#0f172a;">INPUT ITC — Portal GSTR-3B vs Books (<span id="grm-in-title">—</span>)</h3>
+                <span class="hint" style="font-size:11px;">Auto-calculates Difference (Portal − Book) &amp; Total Diff • Auto-saves</span>
+              </div>
+              <div class="table-wrap" style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;">
+                <table class="grm-table" id="grm-input-table">
+                  <thead>
+                    <tr>
+                      <th rowspan="2" style="background:#0f172a;color:#fff;width:96px;">MONTH</th>
+                      <th colspan="3" style="background:#0f766e;color:#fff;">INPUT AS PER GST PORTAL-3B</th>
+                      <th colspan="3" style="background:#1e3a8a;color:#fff;">INPUT AS PER BOOKS (TALLY)</th>
+                      <th colspan="3" style="background:#c2410c;color:#fff;">DIFFERENCE (PORTAL − BOOK)</th>
+                      <th rowspan="2" style="background:#b91c1c;color:#fff;width:98px;">TOTAL</th>
+                    </tr>
+                    <tr class="grm-subhdr">
+                      <th>CGST</th><th>SGST</th><th>IGST</th>
+                      <th>CGST</th><th>SGST</th><th>IGST</th>
+                      <th>CGST</th><th>SGST</th><th>IGST</th>
+                    </tr>
+                  </thead>
+                  <tbody id="grm-input-tbody"></tbody>
+                  <tfoot id="grm-input-tfoot"></tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: ITC Invoices Register -->
+          <div id="grg-tab-itc-invoices" class="grg-tab-pane hidden">
+            <div class="card" style="padding:12px 14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+                <div>
+                  <h3 style="margin:0;font-size:14px;color:#0f172a;">ITC Invoices Register (<span id="grm-inv-title">—</span>)</h3>
+                  <span class="hint" style="font-size:11px;">Add purchase ITC invoices month-wise — stored per Company &amp; FY and included in Excel export</span>
+                </div>
+                <button id="grm-inv-add-btn" type="button" class="btn btn-primary" style="padding:5px 12px;font-size:12px;font-weight:700;">+ Add ITC Invoice</button>
+              </div>
+              <div class="table-wrap" style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;max-height:62vh;">
+                <table class="grm-table" style="min-width:920px;">
+                  <thead>
+                    <tr style="background:#0f766e;color:#fff;">
+                      <th style="width:90px;">Month</th>
+                      <th style="width:105px;">Inv Date</th>
+                      <th style="width:120px;">Invoice No.</th>
+                      <th style="width:200px;">Supplier Name</th>
+                      <th style="width:135px;">GSTIN</th>
+                      <th style="width:96px;">Taxable (₹)</th>
+                      <th style="width:82px;">CGST (₹)</th>
+                      <th style="width:82px;">SGST (₹)</th>
+                      <th style="width:82px;">IGST (₹)</th>
+                      <th style="width:140px;">Remarks</th>
+                      <th style="width:50px;">Del</th>
+                    </tr>
+                  </thead>
+                  <tbody id="grm-inv-tbody"></tbody>
+                  <tfoot id="grm-inv-tfoot"></tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: Statutory 3-Way Audit (4 Checks) -->
+          <div id="grg-tab-audit" class="grg-tab-pane hidden">
           <div class="card">
             <div class="section-header" style="flex-wrap:wrap;gap:10px;">
               <div>
@@ -1748,6 +1889,7 @@
                 </tbody>
               </table>
             </div>
+          </div>
           </div>
         </section>
 
@@ -2408,7 +2550,20 @@
   <style>
     .grg-num { width: 100%; padding: 3px 5px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; background: #f8fafc; box-sizing: border-box; }
     .grg-num:focus { outline: none; border-color: #2563eb; background: #fff; }
+    .grm-table { width: 100%; border-collapse: collapse; font-size: 11px; background: #fff; }
+    .grm-table th, .grm-table td { border: 1px solid #cbd5e1; padding: 3px 4px; vertical-align: middle; }
+    .grm-table .grm-subhdr th { background: #dbeafe; color: #0f172a; font-size: 10px; font-weight: 700; text-align: center; }
+    .grm-table td.grm-mo { font-weight: 700; color: #0f172a; font-size: 10.5px; background: #f8fafc; padding-left: 6px; white-space: nowrap; }
+    .grm-table input.grm-in { width: 100%; border: none; background: transparent; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; padding: 2px 3px; box-sizing: border-box; min-width: 68px; }
+    .grm-table input.grm-in:focus { outline: 1.5px solid #2563eb; background: #eff6ff; border-radius: 3px; }
+    .grm-table input.grm-txt { width: 100%; border: none; background: transparent; font-size: 11px; padding: 2px 3px; box-sizing: border-box; }
+    .grm-table input.grm-txt:focus { outline: 1.5px solid #2563eb; background: #eff6ff; border-radius: 3px; }
+    .grm-table td.grm-calc { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; background: #fff7ed; color: #0f172a; white-space: nowrap; padding-right: 5px; }
+    .grm-table td.grm-calc-nz { background: #fee2e2; color: #991b1b; font-weight: 800; }
+    .grm-table td.grm-tot { text-align: right; font-variant-numeric: tabular-nums; font-weight: 800; background: #f1f5f9; color: #0f172a; white-space: nowrap; padding-right: 5px; }
+    .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
+    .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=110"></script>
+  <script src="/static/app.js?v=111"></script>
 </body>
 </html>

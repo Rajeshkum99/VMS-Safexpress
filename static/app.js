@@ -6911,6 +6911,236 @@
     });
   }
   // ---------------------------------------------------------------------------
+  // GST Reco — Sub-tabs: OUTPUT | INPUT | ITC Invoices | Statutory 3-Way Audit
+  // ---------------------------------------------------------------------------
+  const GRM_MONTHS = ["April","May","June","July","August","September","October","November","December","January","February","March"];
+  const GRM_OUT_FIELDS = ["b3_taxable","b3_cgst","b3_sgst","b3_igst","b1_taxable","b1_cgst","b1_sgst","b1_igst"];
+  const GRM_IN_FIELDS = ["p3_cgst","p3_sgst","p3_igst","bk_cgst","bk_sgst","bk_igst"];
+  let _grmActive = { company_name: "", fy: "2026-27", book_rows: [], portal_rows: [], input_rows: [], itc_invoices: [] };
+  let _grmSaveTimer = null;
+
+  document.querySelectorAll(".grg-subtab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.tab;
+      document.querySelectorAll(".grg-subtab").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".grg-tab-pane").forEach((p) => p.classList.toggle("hidden", p.id !== `grg-tab-${tab}`));
+      const ctrl = el("grg-monthly-controls");
+      if (ctrl) ctrl.classList.toggle("hidden", tab === "audit");
+    });
+  });
+
+  const grmFmt = (n) => {
+    const v = Number(n || 0);
+    if (Math.abs(v) < 0.005) return "-";
+    return fmtAmount(v);
+  };
+
+  const grmUpdateTitles = () => {
+    const co = el("grm-company")?.value || _grmActive.company_name || "—";
+    const fy = el("grm-fy")?.value || _grmActive.fy || "2026-27";
+    const lbl = `${co} • FY ${fy}`;
+    if (el("grm-out-title")) el("grm-out-title").textContent = lbl;
+    if (el("grm-in-title")) el("grm-in-title").textContent = lbl;
+    if (el("grm-inv-title")) el("grm-inv-title").textContent = lbl;
+    if (el("grm-download-btn")) el("grm-download-btn").href = `/api/gst-reco-monthly/download?company=${encodeURIComponent(co)}&fy=${encodeURIComponent(fy)}`;
+  };
+
+  const grmRenderOutputMatrix = (kind, tbodyId, tfootId) => {
+    const tbody = el(tbodyId);
+    const tfoot = el(tfootId);
+    if (!tbody || !tfoot) return;
+    const rows = kind === "book" ? _grmActive.book_rows : _grmActive.portal_rows;
+    const sums = new Array(13).fill(0);
+    tbody.innerHTML = GRM_MONTHS.map((mo, i) => {
+      const r = rows[i] || { month: mo };
+      const vals = GRM_OUT_FIELDS.map((k) => Number(r[k] || 0));
+      const d = [vals[0] - vals[4], vals[1] - vals[5], vals[2] - vals[6], vals[3] - vals[7]];
+      const taxDiff = d[1] + d[2] + d[3];
+      vals.forEach((v, idx) => { sums[idx] += v; });
+      d.forEach((v, idx) => { sums[8 + idx] += v; });
+      sums[12] += taxDiff;
+      const inputs = GRM_OUT_FIELDS.map((k, idx) => `<td><input type="number" step="0.01" class="grm-in grm-out-inp" data-kind="${kind}" data-idx="${i}" data-field="${k}" value="${vals[idx] ? vals[idx] : ""}" placeholder="-" /></td>`).join("");
+      const diffs = d.map((v) => `<td class="grm-calc ${Math.abs(v) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(v)}</td>`).join("");
+      return `<tr><td class="grm-mo">${mo.toUpperCase()}</td>${inputs}${diffs}<td class="grm-tot ${Math.abs(taxDiff) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(taxDiff)}</td></tr>`;
+    }).join("");
+    tfoot.innerHTML = `<tr><td class="grm-mo">TOTAL</td>${sums.map((s, idx) => `<td class="${idx >= 8 && Math.abs(s) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(s)}</td>`).join("")}</tr>`;
+  };
+
+  const grmRenderInputMatrix = () => {
+    const tbody = el("grm-input-tbody");
+    const tfoot = el("grm-input-tfoot");
+    if (!tbody || !tfoot) return;
+    const rows = _grmActive.input_rows || [];
+    const sums = new Array(10).fill(0);
+    tbody.innerHTML = GRM_MONTHS.map((mo, i) => {
+      const r = rows[i] || { month: mo };
+      const vals = GRM_IN_FIELDS.map((k) => Number(r[k] || 0));
+      const d = [vals[0] - vals[3], vals[1] - vals[4], vals[2] - vals[5]];
+      const taxDiff = d[0] + d[1] + d[2];
+      vals.forEach((v, idx) => { sums[idx] += v; });
+      d.forEach((v, idx) => { sums[6 + idx] += v; });
+      sums[9] += taxDiff;
+      const inputs = GRM_IN_FIELDS.map((k, idx) => `<td><input type="number" step="0.01" class="grm-in grm-in-inp" data-idx="${i}" data-field="${k}" value="${vals[idx] ? vals[idx] : ""}" placeholder="-" /></td>`).join("");
+      const diffs = d.map((v) => `<td class="grm-calc ${Math.abs(v) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(v)}</td>`).join("");
+      return `<tr><td class="grm-mo">${mo.toUpperCase()}</td>${inputs}${diffs}<td class="grm-tot ${Math.abs(taxDiff) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(taxDiff)}</td></tr>`;
+    }).join("");
+    tfoot.innerHTML = `<tr><td class="grm-mo">TOTAL</td>${sums.map((s, idx) => `<td class="${idx >= 6 && Math.abs(s) > 0.5 ? "grm-calc-nz" : ""}">${grmFmt(s)}</td>`).join("")}</tr>`;
+  };
+
+  const grmRenderItcInvoices = () => {
+    const tbody = el("grm-inv-tbody");
+    const tfoot = el("grm-inv-tfoot");
+    if (!tbody || !tfoot) return;
+    const invs = _grmActive.itc_invoices || [];
+    let sTax = 0, sC = 0, sS = 0, sI = 0;
+    tbody.innerHTML = invs.length
+      ? invs.map((iv, i) => {
+          sTax += Number(iv.taxable || 0); sC += Number(iv.cgst || 0); sS += Number(iv.sgst || 0); sI += Number(iv.igst || 0);
+          const moOpts = GRM_MONTHS.map((m) => `<option value="${m}" ${(iv.month || "") === m ? "selected" : ""}>${m}</option>`).join("");
+          return `<tr>
+            <td><select class="grm-txt grm-inv-inp" data-idx="${i}" data-field="month">${moOpts}</select></td>
+            <td><input type="date" class="grm-txt grm-inv-inp" data-idx="${i}" data-field="inv_date" value="${escapeHtml(iv.inv_date || "")}" /></td>
+            <td><input type="text" class="grm-txt grm-inv-inp" data-idx="${i}" data-field="inv_no" value="${escapeHtml(iv.inv_no || "")}" placeholder="INV-001" /></td>
+            <td><input type="text" class="grm-txt grm-inv-inp" data-idx="${i}" data-field="supplier_name" value="${escapeHtml(iv.supplier_name || "")}" placeholder="Supplier Name" /></td>
+            <td><input type="text" class="grm-txt grm-inv-inp" data-idx="${i}" data-field="gstin" value="${escapeHtml(iv.gstin || "")}" placeholder="GSTIN" style="text-transform:uppercase;" /></td>
+            <td><input type="number" step="0.01" class="grm-in grm-inv-inp" data-idx="${i}" data-field="taxable" value="${iv.taxable || ""}" placeholder="0" /></td>
+            <td><input type="number" step="0.01" class="grm-in grm-inv-inp" data-idx="${i}" data-field="cgst" value="${iv.cgst || ""}" placeholder="0" /></td>
+            <td><input type="number" step="0.01" class="grm-in grm-inv-inp" data-idx="${i}" data-field="sgst" value="${iv.sgst || ""}" placeholder="0" /></td>
+            <td><input type="number" step="0.01" class="grm-in grm-inv-inp" data-idx="${i}" data-field="igst" value="${iv.igst || ""}" placeholder="0" /></td>
+            <td><input type="text" class="grm-txt grm-inv-inp" data-idx="${i}" data-field="remarks" value="${escapeHtml(iv.remarks || "")}" placeholder="Notes" /></td>
+            <td class="center"><button type="button" class="btn btn-danger btn-sm grm-inv-del" data-idx="${i}" style="padding:1px 6px;font-size:10px;">✕</button></td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="11" class="center" style="padding:18px;color:#64748b;">No ITC invoices added yet. Click <strong>+ Add ITC Invoice</strong> to begin.</td></tr>`;
+    tfoot.innerHTML = invs.length
+      ? `<tr><td colspan="5" class="grm-mo" style="text-align:right;">TOTAL (${invs.length} invoice${invs.length === 1 ? "" : "s"})</td><td>${grmFmt(sTax)}</td><td>${grmFmt(sC)}</td><td>${grmFmt(sS)}</td><td>${grmFmt(sI)}</td><td colspan="2"></td></tr>`
+      : "";
+  };
+
+  const grmRenderAll = () => {
+    grmUpdateTitles();
+    grmRenderOutputMatrix("book", "grm-book-tbody", "grm-book-tfoot");
+    grmRenderOutputMatrix("portal", "grm-portal-tbody", "grm-portal-tfoot");
+    grmRenderInputMatrix();
+    grmRenderItcInvoices();
+  };
+
+  const grmSaveNow = async () => {
+    const co = (el("grm-company")?.value || "").trim();
+    const fy = (el("grm-fy")?.value || "2026-27").trim();
+    if (!co) return;
+    if (el("grm-save-status")) el("grm-save-status").textContent = "Saving...";
+    try {
+      const res = await fetch("/api/gst-reco-monthly/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          company_name: co,
+          fy,
+          gstin: _grmActive.gstin || "",
+          book_rows: _grmActive.book_rows,
+          portal_rows: _grmActive.portal_rows,
+          input_rows: _grmActive.input_rows,
+          itc_invoices: _grmActive.itc_invoices,
+        }),
+      });
+      if (!res.ok) throw new Error("Save failed");
+      if (el("grm-save-status")) el("grm-save-status").textContent = "Saved ✓";
+      setTimeout(() => { if (el("grm-save-status")?.textContent === "Saved ✓") el("grm-save-status").textContent = ""; }, 2000);
+    } catch (_) {
+      if (el("grm-save-status")) el("grm-save-status").textContent = "Save error";
+    }
+  };
+  const grmScheduleSave = () => {
+    clearTimeout(_grmSaveTimer);
+    if (el("grm-save-status")) el("grm-save-status").textContent = "Unsaved...";
+    _grmSaveTimer = setTimeout(grmSaveNow, 750);
+  };
+
+  const loadGrm = async (company = "", fy = "") => {
+    const targetFy = fy || el("grm-fy")?.value || "2026-27";
+    const targetCo = company || el("grm-company")?.value || "";
+    try {
+      const res = await fetch(`/api/gst-reco-monthly?company=${encodeURIComponent(targetCo)}&fy=${encodeURIComponent(targetFy)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const cos = data.companies || [];
+      const sel = el("grm-company");
+      if (sel) {
+        const chosen = targetCo || (data.active?.company_name || cos[0] || "");
+        sel.innerHTML = cos.map((c) => `<option value="${escapeHtml(c)}" ${c === chosen ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+      }
+      if (data.active) {
+        _grmActive = data.active;
+        grmRenderAll();
+      }
+    } catch (_) {}
+  };
+  loadGrm();
+
+  if (el("grm-company")) el("grm-company").addEventListener("change", () => loadGrm(el("grm-company").value, el("grm-fy")?.value));
+  if (el("grm-fy")) el("grm-fy").addEventListener("change", () => loadGrm(el("grm-company")?.value, el("grm-fy").value));
+  if (el("grm-save-btn")) el("grm-save-btn").addEventListener("click", grmSaveNow);
+
+  const grmTabOut = el("grg-tab-output");
+  if (grmTabOut) {
+    grmTabOut.addEventListener("change", (ev) => {
+      const inp = ev.target.closest(".grm-out-inp");
+      if (!inp) return;
+      const kind = inp.dataset.kind;
+      const idx = parseInt(inp.dataset.idx, 10);
+      const field = inp.dataset.field;
+      const list = kind === "book" ? _grmActive.book_rows : _grmActive.portal_rows;
+      if (!list[idx]) list[idx] = { month: GRM_MONTHS[idx] };
+      list[idx][field] = parseFloat(inp.value || "0") || 0;
+      grmRenderOutputMatrix(kind, kind === "book" ? "grm-book-tbody" : "grm-portal-tbody", kind === "book" ? "grm-book-tfoot" : "grm-portal-tfoot");
+      grmScheduleSave();
+    });
+  }
+  const grmTabIn = el("grg-tab-input");
+  if (grmTabIn) {
+    grmTabIn.addEventListener("change", (ev) => {
+      const inp = ev.target.closest(".grm-in-inp");
+      if (!inp) return;
+      const idx = parseInt(inp.dataset.idx, 10);
+      const field = inp.dataset.field;
+      if (!_grmActive.input_rows[idx]) _grmActive.input_rows[idx] = { month: GRM_MONTHS[idx] };
+      _grmActive.input_rows[idx][field] = parseFloat(inp.value || "0") || 0;
+      grmRenderInputMatrix();
+      grmScheduleSave();
+    });
+  }
+  if (el("grm-inv-add-btn")) {
+    el("grm-inv-add-btn").addEventListener("click", () => {
+      _grmActive.itc_invoices = _grmActive.itc_invoices || [];
+      _grmActive.itc_invoices.push({ month: "April", inv_date: "", inv_no: "", supplier_name: "", gstin: "", taxable: 0, cgst: 0, sgst: 0, igst: 0, remarks: "" });
+      grmRenderItcInvoices();
+      grmScheduleSave();
+    });
+  }
+  const grmInvPane = el("grg-tab-itc-invoices");
+  if (grmInvPane) {
+    grmInvPane.addEventListener("change", (ev) => {
+      const inp = ev.target.closest(".grm-inv-inp");
+      if (!inp) return;
+      const idx = parseInt(inp.dataset.idx, 10);
+      const field = inp.dataset.field;
+      if (!_grmActive.itc_invoices[idx]) return;
+      _grmActive.itc_invoices[idx][field] = ["taxable", "cgst", "sgst", "igst"].includes(field) ? (parseFloat(inp.value || "0") || 0) : inp.value;
+      grmRenderItcInvoices();
+      grmScheduleSave();
+    });
+    grmInvPane.addEventListener("click", (ev) => {
+      const del = ev.target.closest(".grm-inv-del");
+      if (!del) return;
+      const idx = parseInt(del.dataset.idx, 10);
+      _grmActive.itc_invoices.splice(idx, 1);
+      grmRenderItcInvoices();
+      grmScheduleSave();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // GST Reco - Group Companies (TallyPrime vs GSTR-1 vs GSTR-3B Statutory Audit)
   // ---------------------------------------------------------------------------
   let _grgStore = { records: [], companies: [] };

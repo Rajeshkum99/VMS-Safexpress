@@ -7965,6 +7965,11 @@
       coSel.innerHTML = `<option value="all">All Companies (${cos.length})</option>` + cos.map((c) => `<option value="${escapeHtml(c)}" ${c === prev ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
     }
     if (dl) dl.innerHTML = (_tdsData.companies || []).map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
+    const dedDl = el("tds-deductee-list");
+    if (dedDl) {
+      const deds = [...new Set((_tdsData.records || []).map((r) => String(r.deductee_name || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      dedDl.innerHTML = deds.map((d) => `<option value="${escapeHtml(d)}"></option>`).join("");
+    }
     if (moSel) {
       const prev = moSel.value || "all";
       moSel.innerHTML = `<option value="all">All Months</option>` + (_tdsData.months || []).map((m) => `<option value="${escapeHtml(m)}" ${m === prev ? "selected" : ""}>${escapeHtml(m)}</option>`).join("");
@@ -8120,6 +8125,28 @@
   };
   if (el("tds-f-amt")) el("tds-f-amt").addEventListener("input", autoCalcTdsField);
   if (el("tds-f-rate")) el("tds-f-rate").addEventListener("input", autoCalcTdsField);
+  const autoFillTdsByDeductee = () => {
+    const name = (el("tds-f-deductee")?.value || "").trim().toLowerCase();
+    if (!name) return;
+    const match = (_tdsData.records || []).find((r) => String(r.deductee_name || "").trim().toLowerCase() === name);
+    if (!match) return;
+    const isEdit = Boolean((el("tds-edit-id")?.value || "").trim());
+    const setIf = (id, val) => {
+      const inp = el(id);
+      if (!inp || !val) return;
+      if (!isEdit || !inp.value.trim()) inp.value = val;
+    };
+    setIf("tds-f-pan", match.pan);
+    setIf("tds-f-code", match.payment_code);
+    setIf("tds-f-sec", match.section_code);
+    setIf("tds-f-nature", match.nature);
+    setIf("tds-f-rate", match.tds_rate);
+    autoCalcTdsField();
+  };
+  if (el("tds-f-deductee")) {
+    el("tds-f-deductee").addEventListener("change", autoFillTdsByDeductee);
+    el("tds-f-deductee").addEventListener("blur", autoFillTdsByDeductee);
+  }
   if (el("tds-add-btn")) el("tds-add-btn").addEventListener("click", () => openTdsModal(null));
   ["tds-modal-close", "tds-modal-cancel"].forEach((id) => {
     if (el(id)) el(id).addEventListener("click", () => el("tds-modal")?.classList.add("hidden"));

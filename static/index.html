@@ -2360,7 +2360,8 @@
                 </div>
                 <div style="grid-column:span 2;">
                   <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Deductee Name *</label>
-                  <input type="text" id="tds-f-deductee" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <input type="text" id="tds-f-deductee" list="tds-deductee-list" placeholder="Type or select existing Deductee..." style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <datalist id="tds-deductee-list"></datalist>
                 </div>
                 <div>
                   <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Date of Credited</label>
@@ -2848,6 +2849,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=124"></script>
+  <script src="/static/app.js?v=125"></script>
 </body>
 </html>

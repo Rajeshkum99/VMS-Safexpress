@@ -2941,6 +2941,26 @@ def api_save_gst_reco_monthly(payload: GstRecoMonthlyPayload) -> JSONResponse:
     return JSONResponse({"ok": True, **meta, "active": rec})
 
 
+@app.post("/api/gst-reco-monthly/upload")
+async def api_upload_gst_reco_monthly(
+    file: UploadFile = File(...),
+    company: str = Form(""),
+    fy: str = Form("2026-27"),
+) -> JSONResponse:
+    """Upload a GST-RECO Excel workbook (.xlsx/.xls/.csv) to auto-fill OUTPUT, INPUT & ITC Invoices."""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    try:
+        res = gst_reco_monthly_store.import_from_excel(content, file.filename or "gst_reco.xlsx", company=company, fy=fy)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse Excel: {exc}") from exc
+    meta = gst_reco_monthly_store.list_companies_and_keys(extra_companies=_all_group_companies())
+    return JSONResponse({"ok": True, **meta, "active": res["record"], "parsed_counts": res["parsed_counts"]})
+
+
 @app.get("/api/gst-reco-monthly/download")
 def api_download_gst_reco_monthly_excel(company: str = "", fy: str = "2026-27") -> Response:
     rec = gst_reco_monthly_store.get(company, fy)

@@ -7153,6 +7153,48 @@
   grmRenderAll();
   loadGrm();
 
+  if (el("grm-upload-btn") && el("grm-upload-input")) {
+    el("grm-upload-btn").addEventListener("click", () => { el("grm-upload-input").value = ""; el("grm-upload-input").click(); });
+    el("grm-upload-input").addEventListener("change", async (ev) => {
+      const f = ev.target.files?.[0];
+      if (!f) return;
+      const btn = el("grm-upload-btn");
+      btn.disabled = true;
+      btn.textContent = "Reading...";
+      if (el("grm-save-status")) el("grm-save-status").textContent = "Parsing Excel...";
+      try {
+        const fd = new FormData();
+        fd.append("file", f);
+        fd.append("company", el("grm-company")?.value || "");
+        fd.append("fy", el("grm-fy")?.value || "2026-27");
+        const res = await fetch("/api/gst-reco-monthly/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+        if (data.active) {
+          _grmActive = data.active;
+          const sel = el("grm-company");
+          if (sel && _grmActive.company_name) {
+            if (!Array.from(sel.options).some((o) => o.value === _grmActive.company_name)) {
+              const opt = document.createElement("option");
+              opt.value = _grmActive.company_name; opt.textContent = _grmActive.company_name;
+              sel.appendChild(opt);
+            }
+            sel.value = _grmActive.company_name;
+          }
+          grmRenderAll();
+        }
+        const pc = data.parsed_counts || {};
+        if (el("grm-save-status")) el("grm-save-status").textContent = `Loaded: Book ${pc.output_book || 0}m, Portal ${pc.output_portal || 0}m, Input ${pc.input || 0}m, ITC ${pc.itc_invoices || 0} inv ✓`;
+      } catch (err) {
+        if (el("grm-save-status")) el("grm-save-status").textContent = `Error: ${err.message}`;
+        alert(`Upload failed: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload Excel";
+      }
+    });
+  }
+
   if (el("grm-add-btn")) {
     el("grm-add-btn").addEventListener("click", () => {
       const name = prompt("Enter new Group Company Name to add:");

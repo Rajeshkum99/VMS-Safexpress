@@ -205,6 +205,129 @@ class GstRecoMonthlyStore:
         self._save()
         return {**rec, "exists": True}
 
+    def import_from_excel(self, file_bytes: bytes, filename: str, company: str = "", fy: str = "2026-27") -> dict[str, Any]:
+        """Parse a GST-RECO Excel workbook (.xlsx/.xls/.csv) with OUTPUT, INPUT, and ITC Invoices sheets."""
+        import csv as _csv
+        low = (filename or "").lower()
+        sheets: list[tuple[str, list[list[Any]]]] = []
+        if low.endswith((".xlsx", ".xlsm")):
+            from openpyxl import load_workbook as _lwb
+            wb = _lwb(io.BytesIO(file_bytes), data_only=True)
+            for sn in wb.sheetnames:
+                sheets.append((sn, [list(r) for r in wb[sn].iter_rows(values_only=True)]))
+        elif low.endswith(".xls"):
+            import xlrd
+            wb = xlrd.open_workbook(file_contents=file_bytes)
+            for si in range(wb.nsheets):
+                sh = wb.sheet_by_index(si)
+                sheets.append((sh.name, [[sh.cell_value(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)]))
+        elif low.endswith(".csv"):
+            sheets.append((Path(filename).stem, [r for r in _csv.reader(io.StringIO(file_bytes.decode("utf-8-sig", errors="replace")))]))
+        else:
+            raise ValueError("Unsupported format. Please upload .xlsx, .xlsm, .xls, or .csv.")
+
+        mo_lookup = {m.lower(): i for i, m in enumerate(MONTHS)}
+        book_rows = _normalize_rows([])
+        portal_rows = _normalize_rows([])
+        input_rows = _normalize_input_rows([])
+        itc_invoices: list[dict[str, Any]] = []
+        detected_co = company.strip()
+        parsed_counts = {"output_book": 0, "output_portal": 0, "input": 0, "itc_invoices": 0}
+
+        for sname, rows in sheets:
+            sn_low = sname.strip().lower()
+            # Try extracting company name from row 1 title like "GST-RECO (BLA Textiles)"
+            if not detected_co and rows:
+                tline = " ".join(str(c or "") for c in rows[0])
+                m = re.search(r"GST[-\s]*RECO\s*\(([^)]+)\)", tline, re.I)
+                if m:
+                    detected_co = m.group(1).strip()
+
+            if "output" in sn_low:
+                section = "book"
+                for r in rows:
+                    joined = " ".join(str(c or "") for c in r).lower()
+                    if "portal" in joined:
+                        section = "portal"
+                        continue
+                    if "book" in joined and "gstr" in joined:
+                        section = "book"
+                        continue
+                    first = str(r[0] or "").strip().lower() if r else ""
+                    if first in mo_lookup:
+                        idx = mo_lookup[first]
+                        target = book_rows if section == "book" else portal_rows
+                        vals = [_f(r[c]) if c < len(r) else 0.0 for c in range(1, 9)]
+                        for fi, fk in enumerate(FIELDS):
+                            target[idx][fk] = vals[fi]
+                        if any(v != 0 for v in vals):
+                            parsed_counts["output_book" if section == "book" else "output_portal"] += 1
+
+            elif "input" in sn_low:
+                for r in rows:
+                    first = str(r[0] or "").strip().lower() if r else ""
+                    if first in mo_lookup:
+                        idx = mo_lookup[first]
+                        vals = [_f(r[c]) if c < len(r) else 0.0 for c in range(1, 7)]
+                        for fi, fk in enumerate(INPUT_FIELDS):
+                            input_rows[idx][fk] = vals[fi]
+                        if any(v != 0 for v in vals):
+                            parsed_counts["input"] += 1
+
+            elif "itc" in sn_low or "invoice" in sn_low:
+                hdr_idx = None
+                cols: dict[str, int] = {}
+                for ri in range(min(10, len(rows))):
+                    hv = [str(c or "").strip().lower() for c in rows[ri]]
+                    hj = " | ".join(hv)
+                    if "supplier" in hj or "gstin" in hj or "invoice" in hj:
+                        hdr_idx = ri
+                        for ci, h in enumerate(hv):
+                            if "month" in h: cols["month"] = ci
+                            elif "date" in h: cols["inv_date"] = ci
+                            elif "inv" in h and "no" in h: cols["inv_no"] = ci
+                            elif "supplier" in h or "party" in h or "name" in h: cols["supplier_name"] = ci
+                            elif "gstin" in h: cols["gstin"] = ci
+                            elif "taxable" in h: cols["taxable"] = ci
+                            elif "cgst" in h: cols["cgst"] = ci
+                            elif "sgst" in h: cols["sgst"] = ci
+                            elif "igst" in h: cols["igst"] = ci
+                            elif "remark" in h: cols["remarks"] = ci
+                        break
+                if hdr_idx is not None:
+                    for r in rows[hdr_idx + 1:]:
+                        def _gv(k: str) -> str:
+                            ci = cols.get(k)
+                            return "" if ci is None or ci >= len(r) or r[ci] is None else str(r[ci]).strip()
+                        sup = _gv("supplier_name")
+                        if not sup or sup.lower() in {"total", "grand total"}:
+                            continue
+                        itc_invoices.append({
+                            "month": _gv("month") or "April",
+                            "inv_date": _gv("inv_date"),
+                            "inv_no": _gv("inv_no"),
+                            "supplier_name": sup,
+                            "gstin": _gv("gstin").upper(),
+                            "taxable": _f(_gv("taxable")),
+                            "cgst": _f(_gv("cgst")),
+                            "sgst": _f(_gv("sgst")),
+                            "igst": _f(_gv("igst")),
+                            "remarks": _gv("remarks"),
+                        })
+                        parsed_counts["itc_invoices"] += 1
+
+        if not detected_co:
+            detected_co = Path(filename).stem
+        rec = self.upsert({
+            "company_name": detected_co,
+            "fy": fy or "2026-27",
+            "book_rows": book_rows,
+            "portal_rows": portal_rows,
+            "input_rows": input_rows,
+            "itc_invoices": itc_invoices,
+        })
+        return {"record": rec, "parsed_counts": parsed_counts}
+
 
 def export_gst_reco_monthly_excel(rec: dict[str, Any]) -> bytes:
     """Export Monthly GST-RECO matrix matching Book & Portal GSTR-3B vs GSTR-1 layout with live formulas."""

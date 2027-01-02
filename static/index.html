@@ -125,6 +125,9 @@
         <button class="nav-item" data-view="fds" type="button">
           <span>Fixed Deposit (FD)</span>
         </button>
+        <button class="nav-item" data-view="tds-group" type="button">
+          <span>TDS (Group)</span>
+        </button>
         <button class="nav-item" data-view="reports" type="button">
           <span>Reports &amp; Excel Export</span>
         </button>
@@ -2237,6 +2240,153 @@
           </div>
         </div>
 
+        <!-- VIEW 11B: TDS OF GROUP COMPANIES -->
+        <section id="view-tds-group" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>TDS of Group Companies — Master Data</h2>
+                <span class="hint">Store, filter, update, AI-extract &amp; export TDS deductions across all group companies (Sections 392, 393, 393(1))</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="file" id="tds-upload-input" accept=".xlsx,.xlsm,.xls,.csv,.pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
+                <button id="tds-upload-btn" type="button" class="btn" style="padding:6px 12px;font-size:12px;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;border:none;font-weight:700;" title="Upload Excel, CSV, PDF, or image — AI auto-extracts rows">Upload / AI Fill</button>
+                <button id="tds-add-btn" type="button" class="btn btn-primary" style="padding:6px 12px;font-size:12px;font-weight:700;">+ Add TDS Entry</button>
+                <a id="tds-download-btn" href="/api/tds-group/download" target="_blank" class="btn btn-success" style="text-decoration:none;padding:6px 12px;font-size:12px;font-weight:700;">Download Excel (.xlsx)</a>
+              </div>
+            </div>
+            <div id="tds-status-banner" class="hidden" style="margin-bottom:10px;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:600;"></div>
+
+            <div class="kpi-grid" style="margin-bottom:10px;">
+              <div class="kpi-card kpi-dark">
+                <div class="kpi-label">Total Entries</div>
+                <div class="kpi-value" id="tds-kpi-count">0</div>
+                <div class="kpi-sub" id="tds-kpi-cos">0 companies</div>
+              </div>
+              <div class="kpi-card kpi-green">
+                <div class="kpi-label">Amount Credited</div>
+                <div class="kpi-value" id="tds-kpi-amt">₹0.00</div>
+                <div class="kpi-sub">Gross credited value</div>
+              </div>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-label">Total TDS Amount</div>
+                <div class="kpi-value" id="tds-kpi-tds">₹0.00</div>
+                <div class="kpi-sub" id="tds-kpi-eff">Eff. Rate: 0.00%</div>
+              </div>
+              <div class="kpi-card kpi-red">
+                <div class="kpi-label">PAN Missing (NA)</div>
+                <div class="kpi-value" id="tds-kpi-pan">0</div>
+                <div class="kpi-sub">Needs PAN follow-up</div>
+              </div>
+            </div>
+
+            <div class="toolbar" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+              <div class="search-wrap" style="min-width:200px;flex:1;">
+                <input type="search" id="tds-search" placeholder="Search Company, Deductee, PAN, Nature, Code, Section..." />
+              </div>
+              <select id="tds-co-filter" style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;max-width:220px;background:#fff;">
+                <option value="all">All Companies</option>
+              </select>
+              <select id="tds-mo-filter" style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;background:#fff;">
+                <option value="all">All Months</option>
+              </select>
+              <select id="tds-sec-filter" style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;background:#fff;">
+                <option value="all">All Sections</option>
+              </select>
+            </div>
+
+            <div class="table-wrap" style="max-height:62vh;overflow:auto;border:1px solid #cbd5e1;border-radius:9px;">
+              <table class="gst-summary-table" style="width:100%;font-size:11.5px;border-collapse:collapse;">
+                <thead>
+                  <tr>
+                    <th class="center" style="width:36px;">#</th>
+                    <th>Company Name</th>
+                    <th>Deductee Name</th>
+                    <th class="center" style="width:105px;">PAN</th>
+                    <th class="right" style="width:110px;">Amount (₹)</th>
+                    <th class="center" style="width:92px;">Date</th>
+                    <th class="center" style="width:60px;">Month</th>
+                    <th class="center" style="width:64px;">Code</th>
+                    <th>Nature</th>
+                    <th class="center" style="width:64px;">Rate</th>
+                    <th class="right" style="width:98px;">TDS (₹)</th>
+                    <th class="center" style="width:68px;">Section</th>
+                    <th class="center" style="width:86px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="tds-tbody">
+                  <tr><td colspan="13" class="center">Loading TDS Group Companies data...</td></tr>
+                </tbody>
+                <tfoot id="tds-tfoot"></tfoot>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TDS Add/Edit Modal -->
+        <div id="tds-modal" class="modal-backdrop hidden" style="z-index:1280;">
+          <div class="modal-card" style="width:94vw;max-width:740px;border-radius:14px;overflow:hidden;box-shadow:0 24px 60px rgba(15,23,42,0.35);">
+            <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+              <strong id="tds-modal-title" style="color:#fff;font-size:14.5px;">Add TDS Deduction Entry</strong>
+              <button id="tds-modal-close" type="button" style="background:rgba(255,255,255,0.15);border:none;color:#fff;border-radius:8px;padding:3px 9px;cursor:pointer;font-weight:700;">✕</button>
+            </div>
+            <div style="padding:14px 16px;background:#f8fafc;">
+              <input type="hidden" id="tds-edit-id" value="" />
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;">
+                <div style="grid-column:span 2;">
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Company Name *</label>
+                  <input type="text" id="tds-f-company" list="tds-company-list" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <datalist id="tds-company-list"></datalist>
+                </div>
+                <div>
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">PAN</label>
+                  <input type="text" id="tds-f-pan" placeholder="ABCDE1234F or NA" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;text-transform:uppercase;" />
+                </div>
+                <div style="grid-column:span 2;">
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Deductee Name *</label>
+                  <input type="text" id="tds-f-deductee" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+                <div>
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Date of Credited</label>
+                  <input type="text" id="tds-f-date" placeholder="DD/MMM/YYYY" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+                <div>
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Amount Credited (₹)</label>
+                  <input type="number" step="0.01" id="tds-f-amt" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+                <div>
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">TDS Rate (e.g. 1.00% or Slab)</label>
+                  <input type="text" id="tds-f-rate" placeholder="1.00% / 2.00% / 10.00% / Slab" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+                <div>
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">TDS Amount (blank = auto)</label>
+                  <input type="number" step="0.01" id="tds-f-tds" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+                <div>
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Month</label>
+                  <input type="text" id="tds-f-month" placeholder="April / May / June..." style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+                <div>
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Payment Code</label>
+                  <input type="text" id="tds-f-code" placeholder="1023 / 1027 / 1002" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+                <div>
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Section Code</label>
+                  <input type="text" id="tds-f-sec" placeholder="393 (1) / 392" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+                <div style="grid-column:span 3;">
+                  <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Nature of Deduction</label>
+                  <input type="text" id="tds-f-nature" placeholder="Contractor / Professional / Salary / Commission / Brokerage" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                </div>
+              </div>
+            </div>
+            <div style="background:#fff;border-top:1px solid #e2e8f0;padding:10px 16px;display:flex;justify-content:flex-end;gap:8px;">
+              <button id="tds-modal-cancel" type="button" class="btn btn-secondary" style="padding:5px 12px;font-size:12px;">Cancel</button>
+              <button id="tds-modal-save" type="button" class="btn btn-success" style="padding:5px 14px;font-size:12px;font-weight:700;">Save Entry</button>
+            </div>
+          </div>
+        </div>
+
         <!-- VIEW 10: VENDOR STATEMENTS (Any Format, Listed by Vendor) -->
         <section id="view-vendor-statements" class="view-panel hidden">
           <div class="card">
@@ -2682,6 +2832,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=122"></script>
+  <script src="/static/app.js?v=123"></script>
 </body>
 </html>

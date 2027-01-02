@@ -25,6 +25,7 @@ from vms.gst_reco_group import GstRecoGroupStore, parse_gst_document
 from vms.gst_reco_group_exporter import export_gst_reco_excel
 from vms.gst_reco_monthly import GstRecoMonthlyStore, export_gst_reco_monthly_excel
 from vms.gst_login_store import GstLoginStore
+from vms.tds_group_store import TdsGroupStore, export_tds_group_excel
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
@@ -79,6 +80,7 @@ fd_store = FixedDepositStore(path=DATA_DIR / "fixed_deposits.json")
 gst_reco_group_store = GstRecoGroupStore(path=DATA_DIR / "gst_reco_group.json")
 gst_reco_monthly_store = GstRecoMonthlyStore(path=DATA_DIR / "gst_reco_monthly.json")
 gst_login_store = GstLoginStore(path=DATA_DIR / "gst_portal_logins.json")
+tds_group_store = TdsGroupStore(path=DATA_DIR / "tds_group.json")
 
 
 class LoginPayload(BaseModel):
@@ -3039,3 +3041,85 @@ def api_delete_gst_login(login_id: str) -> JSONResponse:
     if not ok:
         raise HTTPException(status_code=404, detail="GST login entry not found.")
     return JSONResponse({"ok": True, **gst_login_store.list_all()})
+
+
+# ---------------------------------------------------------------------------
+# TDS of Group Companies (Master Data, AI Upload & Excel Export)
+# ---------------------------------------------------------------------------
+
+class TdsGroupPayload(BaseModel):
+    company_name: str
+    deductee_name: str
+    pan: str = "NA"
+    amount_credited: float = 0.0
+    date_credited: str = ""
+    month: str = ""
+    payment_code: str = ""
+    nature: str = ""
+    tds_rate: str = ""
+    tds_amount: float = 0.0
+    section_code: str = ""
+
+
+@app.get("/api/tds-group")
+def api_list_tds_group() -> JSONResponse:
+    return JSONResponse(tds_group_store.list_all(extra_companies=_all_group_companies()))
+
+
+@app.post("/api/tds-group")
+def api_add_tds_group(payload: TdsGroupPayload) -> JSONResponse:
+    try:
+        rec = tds_group_store.add(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse({"ok": True, "record": rec, **tds_group_store.list_all(extra_companies=_all_group_companies())})
+
+
+@app.put("/api/tds-group/{tds_id}")
+def api_update_tds_group(tds_id: str, payload: TdsGroupPayload) -> JSONResponse:
+    try:
+        rec = tds_group_store.update(tds_id, payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not rec:
+        raise HTTPException(status_code=404, detail="TDS entry not found.")
+    return JSONResponse({"ok": True, "record": rec, **tds_group_store.list_all(extra_companies=_all_group_companies())})
+
+
+@app.delete("/api/tds-group/{tds_id}")
+def api_delete_tds_group(tds_id: str) -> JSONResponse:
+    ok = tds_group_store.delete(tds_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="TDS entry not found.")
+    return JSONResponse({"ok": True, **tds_group_store.list_all(extra_companies=_all_group_companies())})
+
+
+@app.post("/api/tds-group/upload")
+async def api_upload_tds_group(file: UploadFile = File(...), replace: bool = Form(False)) -> JSONResponse:
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    try:
+        data = tds_group_store.import_from_file(content, file.filename or "tds.xlsx", replace=replace)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse TDS file: {exc}") from exc
+    return JSONResponse({"ok": True, **data})
+
+
+@app.get("/api/tds-group/download")
+def api_download_tds_group_excel(company: str = "all", month: str = "all", section: str = "all") -> Response:
+    recs = tds_group_store.items
+    if company and company != "all":
+        recs = [x for x in recs if (x.get("company_name") or "") == company]
+    if month and month != "all":
+        recs = [x for x in recs if (x.get("month") or "") == month]
+    if section and section != "all":
+        recs = [x for x in recs if (x.get("section_code") or "") == section]
+    xlsx_bytes = export_tds_group_excel(recs)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="VMS_TDS_Group_Companies.xlsx"'},
+    )

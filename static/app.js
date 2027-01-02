@@ -7926,6 +7926,225 @@
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // TDS of Group Companies (Master Data, AI Upload & Excel Export)
+  // ---------------------------------------------------------------------------
+  let _tdsData = { records: [], companies: [], months: [], sections: [] };
+  const tdsBanner = (msg, kind = "ok") => {
+    const b = el("tds-status-banner");
+    if (!b) return;
+    if (!msg) { b.classList.add("hidden"); return; }
+    b.classList.remove("hidden");
+    const pal = kind === "err" ? ["#fef2f2", "#991b1b", "#fecaca"] : ["#ecfdf5", "#065f46", "#a7f3d0"];
+    b.style.background = pal[0]; b.style.color = pal[1]; b.style.border = `1px solid ${pal[2]}`;
+    b.textContent = msg;
+  };
+
+  const renderTdsGroup = () => {
+    const tb = el("tds-tbody");
+    const tf = el("tds-tfoot");
+    if (!tb) return;
+    const coSel = el("tds-co-filter");
+    const moSel = el("tds-mo-filter");
+    const secSel = el("tds-sec-filter");
+    const dl = el("tds-company-list");
+    if (coSel) {
+      const prev = coSel.value || "all";
+      const cos = _tdsData.companies || [];
+      coSel.innerHTML = `<option value="all">All Companies (${cos.length})</option>` + cos.map((c) => `<option value="${escapeHtml(c)}" ${c === prev ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+    }
+    if (dl) dl.innerHTML = (_tdsData.companies || []).map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
+    if (moSel) {
+      const prev = moSel.value || "all";
+      moSel.innerHTML = `<option value="all">All Months</option>` + (_tdsData.months || []).map((m) => `<option value="${escapeHtml(m)}" ${m === prev ? "selected" : ""}>${escapeHtml(m)}</option>`).join("");
+    }
+    if (secSel) {
+      const prev = secSel.value || "all";
+      secSel.innerHTML = `<option value="all">All Sections</option>` + (_tdsData.sections || []).map((s) => `<option value="${escapeHtml(s)}" ${s === prev ? "selected" : ""}>${escapeHtml(s)}</option>`).join("");
+    }
+
+    const cf = el("tds-co-filter")?.value || "all";
+    const mf = el("tds-mo-filter")?.value || "all";
+    const sf = el("tds-sec-filter")?.value || "all";
+    const q = (el("tds-search")?.value || "").trim().toLowerCase();
+
+    if (el("tds-download-btn")) {
+      el("tds-download-btn").href = `/api/tds-group/download?company=${encodeURIComponent(cf)}&month=${encodeURIComponent(mf)}&section=${encodeURIComponent(sf)}`;
+    }
+
+    const rows = (_tdsData.records || []).filter((x) => {
+      if (cf !== "all" && (x.company_name || "") !== cf) return false;
+      if (mf !== "all" && (x.month || "") !== mf) return false;
+      if (sf !== "all" && (x.section_code || "") !== sf) return false;
+      if (q) {
+        const blob = `${x.company_name} ${x.deductee_name} ${x.pan} ${x.nature} ${x.payment_code} ${x.section_code} ${x.month} ${x.date_credited}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const sumAmt = rows.reduce((a, x) => a + (Number(x.amount_credited) || 0), 0);
+    const sumTds = rows.reduce((a, x) => a + (Number(x.tds_amount) || 0), 0);
+    const panMissing = rows.filter((x) => ["", "NA", "N/A", "NONE", "-"].includes(String(x.pan || "").trim().toUpperCase())).length;
+    const uniqueCos = new Set(rows.map((x) => x.company_name)).size;
+    if (el("tds-kpi-count")) el("tds-kpi-count").textContent = String(rows.length);
+    if (el("tds-kpi-cos")) el("tds-kpi-cos").textContent = `${uniqueCos} company(s)`;
+    if (el("tds-kpi-amt")) el("tds-kpi-amt").textContent = `₹${fmtAmount(sumAmt)}`;
+    if (el("tds-kpi-tds")) el("tds-kpi-tds").textContent = `₹${fmtAmount(sumTds)}`;
+    if (el("tds-kpi-eff")) el("tds-kpi-eff").textContent = `Eff. Rate: ${sumAmt > 0 ? ((sumTds / sumAmt) * 100).toFixed(2) : "0.00"}%`;
+    if (el("tds-kpi-pan")) el("tds-kpi-pan").textContent = String(panMissing);
+
+    tb.innerHTML = rows.length
+      ? rows.map((x, idx) => {
+          const isNaPan = ["", "NA", "N/A", "NONE", "-"].includes(String(x.pan || "").trim().toUpperCase());
+          return `<tr>
+            <td class="center">${idx + 1}</td>
+            <td style="font-size:11px;"><strong>${escapeHtml(x.company_name)}</strong></td>
+            <td style="font-size:11px;">${escapeHtml(x.deductee_name)}</td>
+            <td class="center" style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;${isNaPan ? "background:#fee2e2;color:#991b1b;font-weight:800;" : ""}">${escapeHtml(x.pan || "NA")}</td>
+            <td class="right" style="font-variant-numeric:tabular-nums;white-space:nowrap;">${fmtAmount(x.amount_credited)}</td>
+            <td class="center" style="white-space:nowrap;font-size:10.5px;">${escapeHtml(x.date_credited || "—")}</td>
+            <td class="center">${escapeHtml(x.month || "—")}</td>
+            <td class="center">${escapeHtml(x.payment_code || "—")}</td>
+            <td style="font-size:11px;">${escapeHtml(x.nature || "—")}</td>
+            <td class="center" style="font-weight:700;color:#1e3a8a;">${escapeHtml(x.tds_rate || "—")}</td>
+            <td class="right" style="font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;color:#047857;">${fmtAmount(x.tds_amount)}</td>
+            <td class="center"><span class="badge badge-mismatch" style="font-size:10px;padding:2px 6px;">${escapeHtml(x.section_code || "—")}</span></td>
+            <td class="center" style="white-space:nowrap;">
+              <button type="button" class="btn btn-secondary btn-sm tds-edit-btn" data-id="${escapeHtml(x.tds_id)}" style="padding:2px 6px;font-size:10px;">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm tds-del-btn" data-id="${escapeHtml(x.tds_id)}" style="padding:2px 6px;font-size:10px;margin-left:2px;">Del</button>
+            </td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="13" class="center" style="padding:18px;color:#64748b;">No TDS entries match the current filter.</td></tr>`;
+
+    if (tf) {
+      tf.innerHTML = rows.length
+        ? `<tr style="background:#f1f5f9;font-weight:800;border-top:2px solid #cbd5e1;position:sticky;bottom:0;font-size:11.5px;">
+            <td colspan="4" class="right" style="padding:7px 8px;">TOTAL (${rows.length})</td>
+            <td class="right" style="padding:7px 6px;white-space:nowrap;">₹${fmtAmount(sumAmt)}</td>
+            <td colspan="5"></td>
+            <td class="right" style="padding:7px 6px;color:#047857;white-space:nowrap;">₹${fmtAmount(sumTds)}</td>
+            <td colspan="2"></td>
+          </tr>`
+        : "";
+    }
+  };
+
+  const loadTdsGroup = async () => {
+    try {
+      const res = await fetch("/api/tds-group");
+      if (res.ok) {
+        _tdsData = await res.json();
+        renderTdsGroup();
+      }
+    } catch (_) {}
+  };
+  loadTdsGroup();
+
+  ["tds-co-filter", "tds-mo-filter", "tds-sec-filter"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("change", renderTdsGroup);
+  });
+  if (el("tds-search")) el("tds-search").addEventListener("input", renderTdsGroup);
+
+  const openTdsModal = (rec = null) => {
+    grgSet("tds-edit-id", rec?.tds_id || "");
+    grgSet("tds-f-company", rec?.company_name || "");
+    grgSet("tds-f-deductee", rec?.deductee_name || "");
+    grgSet("tds-f-pan", rec?.pan || "");
+    grgSet("tds-f-amt", rec?.amount_credited ?? "");
+    grgSet("tds-f-date", rec?.date_credited || "");
+    grgSet("tds-f-month", rec?.month || "");
+    grgSet("tds-f-code", rec?.payment_code || "");
+    grgSet("tds-f-nature", rec?.nature || "");
+    grgSet("tds-f-rate", rec?.tds_rate || "");
+    grgSet("tds-f-tds", rec?.tds_amount ?? "");
+    grgSet("tds-f-sec", rec?.section_code || "");
+    if (el("tds-modal-title")) el("tds-modal-title").textContent = rec ? `Edit TDS Entry — ${rec.deductee_name}` : "Add TDS Deduction Entry";
+    el("tds-modal")?.classList.remove("hidden");
+  };
+  const autoCalcTdsField = () => {
+    const amt = parseFloat(el("tds-f-amt")?.value || "0") || 0;
+    const rateRaw = (el("tds-f-rate")?.value || "").trim().toLowerCase().replace("%", "");
+    const pct = parseFloat(rateRaw);
+    if (amt > 0 && !isNaN(pct) && pct > 0 && rateRaw !== "slab") {
+      if (el("tds-f-tds")) el("tds-f-tds").value = Math.round(amt * (pct / 100));
+    }
+  };
+  if (el("tds-f-amt")) el("tds-f-amt").addEventListener("input", autoCalcTdsField);
+  if (el("tds-f-rate")) el("tds-f-rate").addEventListener("input", autoCalcTdsField);
+  if (el("tds-add-btn")) el("tds-add-btn").addEventListener("click", () => openTdsModal(null));
+  ["tds-modal-close", "tds-modal-cancel"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("click", () => el("tds-modal")?.classList.add("hidden"));
+  });
+  if (el("tds-modal-save")) {
+    el("tds-modal-save").addEventListener("click", async () => {
+      const id = (el("tds-edit-id")?.value || "").trim();
+      const payload = {
+        company_name: (el("tds-f-company")?.value || "").trim(),
+        deductee_name: (el("tds-f-deductee")?.value || "").trim(),
+        pan: (el("tds-f-pan")?.value || "NA").trim().toUpperCase(),
+        amount_credited: parseFloat(el("tds-f-amt")?.value || "0") || 0,
+        date_credited: (el("tds-f-date")?.value || "").trim(),
+        month: (el("tds-f-month")?.value || "").trim(),
+        payment_code: (el("tds-f-code")?.value || "").trim(),
+        nature: (el("tds-f-nature")?.value || "").trim(),
+        tds_rate: (el("tds-f-rate")?.value || "").trim(),
+        tds_amount: parseFloat(el("tds-f-tds")?.value || "0") || 0,
+        section_code: (el("tds-f-sec")?.value || "").trim(),
+      };
+      const res = await fetch(id ? `/api/tds-group/${encodeURIComponent(id)}` : "/api/tds-group", {
+        method: id ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.detail || "Failed to save TDS entry"); return; }
+      _tdsData = data;
+      el("tds-modal")?.classList.add("hidden");
+      renderTdsGroup();
+      tdsBanner(id ? "TDS entry updated ✓" : "TDS entry added ✓", "ok");
+    });
+  }
+  if (el("tds-tbody")) {
+    el("tds-tbody").addEventListener("click", async (ev) => {
+      const eb = ev.target.closest(".tds-edit-btn");
+      const db = ev.target.closest(".tds-del-btn");
+      if (eb) {
+        const rec = (_tdsData.records || []).find((x) => x.tds_id === eb.dataset.id);
+        if (rec) openTdsModal(rec);
+      } else if (db) {
+        if (!confirm("Delete this TDS entry?")) return;
+        const res = await fetch(`/api/tds-group/${encodeURIComponent(db.dataset.id)}`, { method: "DELETE" });
+        if (res.ok) { _tdsData = await res.json(); renderTdsGroup(); tdsBanner("TDS entry deleted ✓", "ok"); }
+      }
+    });
+  }
+  if (el("tds-upload-btn") && el("tds-upload-input")) {
+    el("tds-upload-btn").addEventListener("click", () => { el("tds-upload-input").value = ""; el("tds-upload-input").click(); });
+    el("tds-upload-input").addEventListener("change", async (ev) => {
+      const f = ev.target.files?.[0];
+      if (!f) return;
+      const btn = el("tds-upload-btn");
+      btn.disabled = true; btn.textContent = "Reading...";
+      try {
+        const fd = new FormData();
+        fd.append("file", f);
+        const res = await fetch("/api/tds-group/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+        _tdsData = data;
+        renderTdsGroup();
+        const sm = data.import_summary || {};
+        tdsBanner(`Imported ${sm.added || 0} new TDS entries from "${sm.filename}" (${sm.skipped_dupes || 0} duplicates skipped) ✓`, "ok");
+      } catch (err) {
+        tdsBanner(`Upload failed: ${err.message}`, "err");
+      } finally {
+        btn.disabled = false; btn.textContent = "Upload / AI Fill";
+      }
+    });
+  }
+
   if (el("btn-refresh-data")) {
     el("btn-refresh-data").addEventListener("click", async () => {
       const btn = el("btn-refresh-data");

@@ -94,9 +94,6 @@
         <button class="nav-item active" data-view="dashboard" type="button">
           <span>Vendor Dashboard</span>
         </button>
-        <button class="nav-item" data-view="creditors" type="button">
-          <span>Sundry Creditors Report</span>
-        </button>
         <button class="nav-item" data-view="cashflow" type="button">
           <span>Cashflow Report</span>
         </button>
@@ -186,6 +183,7 @@
             <button type="button" class="btn btn-secondary vd-shell-tab" data-vd-shell="review" style="padding:6px 14px;font-size:12px;font-weight:700;">AI Vendor Matching <span class="nav-badge hidden" id="nav-pending-badge" style="margin-left:5px;">0</span></button>
             <button type="button" class="btn btn-secondary vd-shell-tab" data-vd-shell="master" style="padding:6px 14px;font-size:12px;font-weight:700;">Vendor Master Management</button>
             <button type="button" class="btn btn-secondary vd-shell-tab" data-vd-shell="comparison" style="padding:6px 14px;font-size:12px;font-weight:700;">SafeXpress vs Assetmax Comparison</button>
+            <button type="button" class="btn btn-secondary vd-shell-tab" data-vd-shell="creditors" style="padding:6px 14px;font-size:12px;font-weight:700;">Sundry Creditors Report</button>
           </div>
           <div id="vd-shell-dashboard">
           <div id="dashboard-empty" class="card empty-banner">
@@ -502,151 +500,7 @@
             </div>
           </div>
           </div>
-        </section>
-
-        <!-- MODULE 2: VENDOR DATA UPLOAD -->
-        <section id="view-upload" class="view-panel hidden">
-          <div class="card">
-            <div class="section-header">
-              <h2>Vendor Data Upload</h2>
-              <span class="hint">Drag &amp; drop or browse Excel (.xlsx, .xls) and CSV (.csv)</span>
-            </div>
-
-            <div id="reconcile-progress-wrap" class="progress-wrap hidden" style="margin-top:0;margin-bottom:14px;">
-              <div class="progress-head">
-                <span id="reconcile-progress-label">Starting reconciliation...</span>
-                <strong id="reconcile-progress-pct">0%</strong>
-              </div>
-              <div class="bar-track" style="height:12px;">
-                <div id="reconcile-progress-bar" class="bar-fill" style="width:0%;background:#2563eb;transition:width 0.25s ease;"></div>
-              </div>
-            </div>
-
-            <div class="upload-grid">
-              <div class="source-box">
-                <div class="source-title">
-                  <span class="dot dot-sx"></span>
-                  <h3>SafeXpress Oracle Excel</h3>
-                  <a href="/api/sample/safexpress" class="sample-link">Download sample</a>
-                </div>
-                <label class="dropzone" for="sx-file" id="sx-dropzone">
-                  <input type="file" id="sx-file" accept=".xlsx,.xls,.csv" hidden />
-                  <span class="dropzone-title" id="sx-file-label">Drop SafeXpress Excel / CSV here or browse</span>
-                  <span class="dropzone-sub">Oracle: Vendor Number, Vendor Name, Vendor Type, Invoice/Prepayment/Applied/Balance Amount</span>
-                </label>
-                <div class="mapping-panel hidden" id="sx-mapping-panel">
-                  <div class="mapping-row hidden" id="sx-sheet-row">
-                    <label for="sx-sheet">Sheet</label>
-                    <select id="sx-sheet"></select>
-                  </div>
-                  <div class="mapping-row">
-                    <label for="sx-col-num">Vendor Number</label>
-                    <select id="sx-col-num"></select>
-                  </div>
-                  <div class="mapping-row">
-                    <label for="sx-col-name">Vendor Name *</label>
-                    <select id="sx-col-name"></select>
-                  </div>
-                  <div class="mapping-row">
-                    <label for="sx-col-amt">Balance Amount *</label>
-                    <select id="sx-col-amt"></select>
-                  </div>
-                </div>
-                <div id="sx-validation" class="validation-box hidden"></div>
-                <div id="sx-convert-bar" class="hidden" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                  <span class="hint" id="sx-convert-status">Auto-converted to SFX Balance</span>
-                  <a href="/api/safexpress/download-converted" class="btn btn-secondary" style="text-decoration:none;font-size:12px;padding:6px 10px;">
-                    Download SFX Balance (.xlsx)
-                  </a>
-                </div>
-              </div>
-
-              <div class="source-box">
-                <div class="source-title">
-                  <span class="dot dot-am"></span>
-                  <h3>Assetmax Tally Excel</h3>
-                  <a href="/api/sample/assetmax" class="sample-link">Download sample</a>
-                </div>
-                <label class="dropzone" for="am-file" id="am-dropzone">
-                  <input type="file" id="am-file" accept=".xlsx,.xls,.csv" hidden />
-                  <span class="dropzone-title" id="am-file-label">Drop Assetmax Tally Excel / CSV here or browse</span>
-                  <span class="dropzone-sub">Tally (summarized): Vendor Name / Ledger Name, Closing Balance</span>
-                </label>
-                <div class="mapping-panel hidden" id="am-mapping-panel">
-                  <div class="mapping-row hidden" id="am-sheet-row">
-                    <label for="am-sheet">Sheet</label>
-                    <select id="am-sheet"></select>
-                  </div>
-                  <div class="mapping-row">
-                    <label for="am-col-num">Vendor Number (opt.)</label>
-                    <select id="am-col-num"></select>
-                  </div>
-                  <div class="mapping-row">
-                    <label for="am-col-name">Vendor Name *</label>
-                    <select id="am-col-name"></select>
-                  </div>
-                  <div class="mapping-row">
-                    <label for="am-col-amt">Closing Balance *</label>
-                    <select id="am-col-amt"></select>
-                  </div>
-                </div>
-                <div id="am-validation" class="validation-box hidden"></div>
-                <div id="am-convert-bar" class="hidden" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                  <span class="hint" id="am-convert-status">Auto-converted to AMWPL Balance</span>
-                  <a href="/api/assetmax/download-converted" class="btn btn-secondary" style="text-decoration:none;font-size:12px;padding:6px 10px;">
-                    Download AMWPL Balance (.xlsx)
-                  </a>
-                </div>
-                <div style="margin-top:12px;padding-top:10px;border-top:1px dashed #cbd5e1;">
-                  <div class="hint" style="font-weight:700;margin-bottom:6px;color:#0f172a;">Or Auto-Fetch Live from TallyPrime (Port 9000)</div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
-                    <select id="tally-fy" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
-                      <option value="">Current Tally Period</option>
-                      <option value="2026-04-01|2027-03-31">FY 2026-27 (Apr 26 – Mar 27)</option>
-                      <option value="2025-04-01|2026-03-31">FY 2025-26 (Apr 25 – Mar 26)</option>
-                      <option value="2024-04-01|2025-03-31">FY 2024-25 (Apr 24 – Mar 25)</option>
-                      <option value="2023-04-01|2024-03-31">FY 2023-24 (Apr 23 – Mar 24)</option>
-                    </select>
-                    <button id="btn-tally-fetch-all" class="btn btn-primary" type="button" style="padding:5px 10px;font-size:12px;" title="Fetch all Sundry Creditors data without FY/date filter">All Data</button>
-                    <label class="hint" style="font-size:11.5px;">From: <input type="date" id="tally-from-date" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>
-                    <label class="hint" style="font-size:11.5px;">To: <input type="date" id="tally-to-date" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>
-                  </div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                    <input type="text" id="tally-url" value="http://localhost:9000" placeholder="http://localhost:9000" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;width:155px;" />
-                    <input type="text" id="tally-company" placeholder="Company Name (optional)" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;flex:1;min-width:130px;" />
-                    <button id="btn-tally-fetch" class="btn btn-secondary" type="button" style="padding:6px 10px;font-size:12px;">Fetch from TallyPrime</button>
-                  </div>
-                  <div id="tally-fetch-status" class="hint" style="margin-top:4px;"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="reconcile-bar">
-              <span class="hint" style="margin-right:auto;">
-                SafeXpress Vendor Names &amp; Vendor Numbers are automatically stored in Vendor Master Management.
-              </span>
-              <button id="btn-reconcile" class="btn btn-primary btn-lg" type="button" disabled>
-                Run AI Reconciliation
-              </button>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="section-header">
-              <h2>Source Interpretation &amp; Reconciliation Assumptions</h2>
-              <span class="hint">Active column mapping &amp; AI matching rules</span>
-            </div>
-            <div id="assumptions-list">
-              <div class="muted-empty">Upload both source files to view detected column mappings and assumptions.</div>
-            </div>
-          </div>
-        </section>
-
-
-
-
-        <!-- MODULE 6: SUNDRY CREDITORS REPORT -->
-        <section id="view-creditors" class="view-panel hidden">
+          <div id="vd-shell-creditors" class="hidden">
           <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
             <a href="/api/creditors/download" target="_blank" class="btn btn-primary" style="text-decoration:none;padding:7px 14px;font-size:12.5px;">Download Sundry Creditors Excel (.xlsx)</a>
           </div>
@@ -897,7 +751,150 @@
               </table>
             </div>
           </div>
+          </div>
         </section>
+
+        <!-- MODULE 2: VENDOR DATA UPLOAD -->
+        <section id="view-upload" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header">
+              <h2>Vendor Data Upload</h2>
+              <span class="hint">Drag &amp; drop or browse Excel (.xlsx, .xls) and CSV (.csv)</span>
+            </div>
+
+            <div id="reconcile-progress-wrap" class="progress-wrap hidden" style="margin-top:0;margin-bottom:14px;">
+              <div class="progress-head">
+                <span id="reconcile-progress-label">Starting reconciliation...</span>
+                <strong id="reconcile-progress-pct">0%</strong>
+              </div>
+              <div class="bar-track" style="height:12px;">
+                <div id="reconcile-progress-bar" class="bar-fill" style="width:0%;background:#2563eb;transition:width 0.25s ease;"></div>
+              </div>
+            </div>
+
+            <div class="upload-grid">
+              <div class="source-box">
+                <div class="source-title">
+                  <span class="dot dot-sx"></span>
+                  <h3>SafeXpress Oracle Excel</h3>
+                  <a href="/api/sample/safexpress" class="sample-link">Download sample</a>
+                </div>
+                <label class="dropzone" for="sx-file" id="sx-dropzone">
+                  <input type="file" id="sx-file" accept=".xlsx,.xls,.csv" hidden />
+                  <span class="dropzone-title" id="sx-file-label">Drop SafeXpress Excel / CSV here or browse</span>
+                  <span class="dropzone-sub">Oracle: Vendor Number, Vendor Name, Vendor Type, Invoice/Prepayment/Applied/Balance Amount</span>
+                </label>
+                <div class="mapping-panel hidden" id="sx-mapping-panel">
+                  <div class="mapping-row hidden" id="sx-sheet-row">
+                    <label for="sx-sheet">Sheet</label>
+                    <select id="sx-sheet"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="sx-col-num">Vendor Number</label>
+                    <select id="sx-col-num"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="sx-col-name">Vendor Name *</label>
+                    <select id="sx-col-name"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="sx-col-amt">Balance Amount *</label>
+                    <select id="sx-col-amt"></select>
+                  </div>
+                </div>
+                <div id="sx-validation" class="validation-box hidden"></div>
+                <div id="sx-convert-bar" class="hidden" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="hint" id="sx-convert-status">Auto-converted to SFX Balance</span>
+                  <a href="/api/safexpress/download-converted" class="btn btn-secondary" style="text-decoration:none;font-size:12px;padding:6px 10px;">
+                    Download SFX Balance (.xlsx)
+                  </a>
+                </div>
+              </div>
+
+              <div class="source-box">
+                <div class="source-title">
+                  <span class="dot dot-am"></span>
+                  <h3>Assetmax Tally Excel</h3>
+                  <a href="/api/sample/assetmax" class="sample-link">Download sample</a>
+                </div>
+                <label class="dropzone" for="am-file" id="am-dropzone">
+                  <input type="file" id="am-file" accept=".xlsx,.xls,.csv" hidden />
+                  <span class="dropzone-title" id="am-file-label">Drop Assetmax Tally Excel / CSV here or browse</span>
+                  <span class="dropzone-sub">Tally (summarized): Vendor Name / Ledger Name, Closing Balance</span>
+                </label>
+                <div class="mapping-panel hidden" id="am-mapping-panel">
+                  <div class="mapping-row hidden" id="am-sheet-row">
+                    <label for="am-sheet">Sheet</label>
+                    <select id="am-sheet"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="am-col-num">Vendor Number (opt.)</label>
+                    <select id="am-col-num"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="am-col-name">Vendor Name *</label>
+                    <select id="am-col-name"></select>
+                  </div>
+                  <div class="mapping-row">
+                    <label for="am-col-amt">Closing Balance *</label>
+                    <select id="am-col-amt"></select>
+                  </div>
+                </div>
+                <div id="am-validation" class="validation-box hidden"></div>
+                <div id="am-convert-bar" class="hidden" style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span class="hint" id="am-convert-status">Auto-converted to AMWPL Balance</span>
+                  <a href="/api/assetmax/download-converted" class="btn btn-secondary" style="text-decoration:none;font-size:12px;padding:6px 10px;">
+                    Download AMWPL Balance (.xlsx)
+                  </a>
+                </div>
+                <div style="margin-top:12px;padding-top:10px;border-top:1px dashed #cbd5e1;">
+                  <div class="hint" style="font-weight:700;margin-bottom:6px;color:#0f172a;">Or Auto-Fetch Live from TallyPrime (Port 9000)</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+                    <select id="tally-fy" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+                      <option value="">Current Tally Period</option>
+                      <option value="2026-04-01|2027-03-31">FY 2026-27 (Apr 26 – Mar 27)</option>
+                      <option value="2025-04-01|2026-03-31">FY 2025-26 (Apr 25 – Mar 26)</option>
+                      <option value="2024-04-01|2025-03-31">FY 2024-25 (Apr 24 – Mar 25)</option>
+                      <option value="2023-04-01|2024-03-31">FY 2023-24 (Apr 23 – Mar 24)</option>
+                    </select>
+                    <button id="btn-tally-fetch-all" class="btn btn-primary" type="button" style="padding:5px 10px;font-size:12px;" title="Fetch all Sundry Creditors data without FY/date filter">All Data</button>
+                    <label class="hint" style="font-size:11.5px;">From: <input type="date" id="tally-from-date" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>
+                    <label class="hint" style="font-size:11.5px;">To: <input type="date" id="tally-to-date" style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;" /></label>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <input type="text" id="tally-url" value="http://localhost:9000" placeholder="http://localhost:9000" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;width:155px;" />
+                    <input type="text" id="tally-company" placeholder="Company Name (optional)" style="padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;flex:1;min-width:130px;" />
+                    <button id="btn-tally-fetch" class="btn btn-secondary" type="button" style="padding:6px 10px;font-size:12px;">Fetch from TallyPrime</button>
+                  </div>
+                  <div id="tally-fetch-status" class="hint" style="margin-top:4px;"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="reconcile-bar">
+              <span class="hint" style="margin-right:auto;">
+                SafeXpress Vendor Names &amp; Vendor Numbers are automatically stored in Vendor Master Management.
+              </span>
+              <button id="btn-reconcile" class="btn btn-primary btn-lg" type="button" disabled>
+                Run AI Reconciliation
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-header">
+              <h2>Source Interpretation &amp; Reconciliation Assumptions</h2>
+              <span class="hint">Active column mapping &amp; AI matching rules</span>
+            </div>
+            <div id="assumptions-list">
+              <div class="muted-empty">Upload both source files to view detected column mappings and assumptions.</div>
+            </div>
+          </div>
+        </section>
+
+
+
+
 
         <!-- MODULE 7: REPORTS & EXCEL EXPORT -->
         <section id="view-reports" class="view-panel hidden">
@@ -2878,6 +2875,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=131"></script>
+  <script src="/static/app.js?v=132"></script>
 </body>
 </html>

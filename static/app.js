@@ -138,7 +138,7 @@
   });
 
   const setVdShellTab = (sub) => {
-    const allowed = ["dashboard", "review", "master", "comparison"];
+    const allowed = ["dashboard", "review", "master", "comparison", "creditors"];
     const target = allowed.includes(sub) ? sub : "dashboard";
     document.querySelectorAll(".vd-shell-tab").forEach((b) => {
       const isAct = b.dataset.vdShell === target;
@@ -160,7 +160,7 @@
     if (viewName === "payment-master") {
       viewName = "cashflow";
       targetSub = "payment-master";
-    } else if (viewName === "review" || viewName === "master" || viewName === "comparison") {
+    } else if (viewName === "review" || viewName === "master" || viewName === "comparison" || viewName === "creditors") {
       targetVdSub = viewName;
       viewName = "dashboard";
     }

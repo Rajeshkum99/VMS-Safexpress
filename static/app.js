@@ -126,10 +126,10 @@
     });
     el("cf-shell-cashflow")?.classList.toggle("hidden", target !== "cashflow");
     el("cf-shell-payment-master")?.classList.toggle("hidden", target !== "payment-master");
-    if (target === "payment-master" && !_pmAutoFetched) {
+    if (target === "payment-master" && !_pmAutoFetched && !(_pmData && (_pmData.vouchers || []).length)) {
       _pmAutoFetched = true;
       setTimeout(() => {
-        if (el("pm-fetch-btn") && !el("pm-fetch-btn").disabled) el("pm-fetch-btn").click();
+        if (el("pm-fetch-btn") && !el("pm-fetch-btn").disabled && !(_pmData && (_pmData.vouchers || []).length)) el("pm-fetch-btn").click();
       }, 50);
     }
   };
@@ -179,10 +179,10 @@
     if (targetSub) {
       setCfShellTab(targetSub);
     }
-    if (viewName === "cashflow" && !_cfAutoFetched && !targetSub) {
+    if (viewName === "cashflow" && !_cfAutoFetched && !targetSub && !(_cfData && (_cfData.vouchers || []).length)) {
       _cfAutoFetched = true;
       setTimeout(() => {
-        if (el("cf-fetch-btn") && !el("cf-fetch-btn").disabled) {
+        if (el("cf-fetch-btn") && !el("cf-fetch-btn").disabled && !(_cfData && (_cfData.vouchers || []).length)) {
           el("cf-fetch-btn").click();
         }
       }, 50);

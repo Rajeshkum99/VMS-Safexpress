@@ -2462,10 +2462,19 @@ def api_save_payment_master() -> JSONResponse:
     pm_data = _ACTIVE_SESSION.get("payment_master")
     if not pm_data:
         raise HTTPException(status_code=400, detail="Fetch or upload Payment Master data first.")
+    if not (pm_data.get("vouchers") or []) and SAVED_PM_FILE.exists():
+        try:
+            existing = json.loads(SAVED_PM_FILE.read_text(encoding="utf-8"))
+            if existing.get("vouchers"):
+                return JSONResponse({"ok": True, "skipped_empty": True, "saved_at": existing.get("saved_at"), "voucher_count": len(existing.get("vouchers") or [])})
+        except Exception:
+            pass
     payload = dict(pm_data)
     payload["saved_at"] = datetime.now(timezone.utc).isoformat()
     SAVED_PM_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SAVED_PM_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    tmp = SAVED_PM_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, SAVED_PM_FILE)
     save_bank_ledger_cache(payload.get("ledger_name") or "Axis Bank Ltd ( Corporate Office )", payload)
     return JSONResponse({"ok": True, "saved_at": payload["saved_at"], "voucher_count": payload.get("voucher_count", 0)})
 
@@ -2489,10 +2498,19 @@ def api_save_cashflow() -> JSONResponse:
     cf_data = _ACTIVE_SESSION.get("cashflow")
     if not cf_data:
         raise HTTPException(status_code=400, detail="Fetch Cashflow data first.")
+    if not (cf_data.get("vouchers") or []) and SAVED_CF_FILE.exists():
+        try:
+            existing = json.loads(SAVED_CF_FILE.read_text(encoding="utf-8"))
+            if existing.get("vouchers"):
+                return JSONResponse({"ok": True, "skipped_empty": True, "saved_at": existing.get("saved_at"), "voucher_count": len(existing.get("vouchers") or [])})
+        except Exception:
+            pass
     payload = dict(cf_data)
     payload["saved_at"] = datetime.now(timezone.utc).isoformat()
     SAVED_CF_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SAVED_CF_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    tmp = SAVED_CF_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, SAVED_CF_FILE)
     return JSONResponse({"ok": True, "saved_at": payload["saved_at"], "voucher_count": payload.get("voucher_count", 0)})
 
 

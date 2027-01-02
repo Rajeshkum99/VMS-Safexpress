@@ -1590,9 +1590,22 @@
           <!-- TAB 1: OUTPUT (Book & Portal GSTR-3B vs GSTR-1 Monthly Matrix) -->
           <div id="grg-tab-output" class="grg-tab-pane">
             <div class="card" style="padding:12px 14px;margin-bottom:10px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
                 <h3 style="margin:0;font-size:14px;color:#0f172a;">OUTPUT — Book &amp; Portal Monthly Reconciliation (<span id="grm-out-title">—</span>)</h3>
-                <span class="hint" style="font-size:11px;">Auto-calculates Difference (3B − 1) &amp; Total Tax Diff • Auto-saves</span>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <label class="hint" style="font-size:11px;font-weight:700;">Auto GST:</label>
+                  <select id="grm-gst-rate" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:5px;font-size:11px;font-weight:700;background:#fff;">
+                    <option value="18" selected>18%</option>
+                    <option value="12">12%</option>
+                    <option value="5">5%</option>
+                    <option value="28">28%</option>
+                    <option value="0">Off (Manual)</option>
+                  </select>
+                  <select id="grm-gst-mode" style="padding:3px 6px;border:1px solid #cbd5e1;border-radius:5px;font-size:11px;font-weight:700;background:#fff;">
+                    <option value="intra" selected>CGST + SGST</option>
+                    <option value="inter">IGST</option>
+                  </select>
+                </div>
               </div>
               <div class="table-wrap" style="overflow:auto;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:12px;">
                 <table class="grm-table" id="grm-book-table">
@@ -2665,6 +2678,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=120"></script>
+  <script src="/static/app.js?v=121"></script>
 </body>
 </html>

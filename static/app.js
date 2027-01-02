@@ -7255,7 +7255,26 @@
       const field = inp.dataset.field;
       const list = kind === "book" ? _grmActive.book_rows : _grmActive.portal_rows;
       if (!list[idx]) list[idx] = { month: GRM_MONTHS[idx] };
-      list[idx][field] = parseFloat(inp.value || "0") || 0;
+      const val = parseFloat(inp.value || "0") || 0;
+      list[idx][field] = val;
+      // Auto-calculate GST (CGST+SGST or IGST) when Taxable is entered
+      if (field === "b3_taxable" || field === "b1_taxable") {
+        const rate = parseFloat(el("grm-gst-rate")?.value || "18");
+        const mode = el("grm-gst-mode")?.value || "intra";
+        const pfx = field === "b3_taxable" ? "b3_" : "b1_";
+        if (rate > 0) {
+          if (mode === "inter") {
+            list[idx][`${pfx}cgst`] = 0;
+            list[idx][`${pfx}sgst`] = 0;
+            list[idx][`${pfx}igst`] = Number((val * (rate / 100)).toFixed(2));
+          } else {
+            const half = Number((val * (rate / 200)).toFixed(2));
+            list[idx][`${pfx}cgst`] = half;
+            list[idx][`${pfx}sgst`] = half;
+            list[idx][`${pfx}igst`] = 0;
+          }
+        }
+      }
       grmRenderOutputMatrix(kind, kind === "book" ? "grm-book-tbody" : "grm-portal-tbody", kind === "book" ? "grm-book-tfoot" : "grm-portal-tfoot");
       grmScheduleSave();
     });
@@ -7307,7 +7326,24 @@
       const idx = parseInt(inp.dataset.idx, 10);
       const field = inp.dataset.field;
       if (!_grmActive.itc_invoices[idx]) return;
-      _grmActive.itc_invoices[idx][field] = ["taxable", "cgst", "sgst", "igst"].includes(field) ? (parseFloat(inp.value || "0") || 0) : inp.value;
+      const parsedVal = ["taxable", "cgst", "sgst", "igst"].includes(field) ? (parseFloat(inp.value || "0") || 0) : inp.value;
+      _grmActive.itc_invoices[idx][field] = parsedVal;
+      if (field === "taxable") {
+        const rate = parseFloat(el("grm-gst-rate")?.value || "18");
+        const mode = el("grm-gst-mode")?.value || "intra";
+        if (rate > 0) {
+          if (mode === "inter") {
+            _grmActive.itc_invoices[idx].cgst = 0;
+            _grmActive.itc_invoices[idx].sgst = 0;
+            _grmActive.itc_invoices[idx].igst = Number((parsedVal * (rate / 100)).toFixed(2));
+          } else {
+            const half = Number((parsedVal * (rate / 200)).toFixed(2));
+            _grmActive.itc_invoices[idx].cgst = half;
+            _grmActive.itc_invoices[idx].sgst = half;
+            _grmActive.itc_invoices[idx].igst = 0;
+          }
+        }
+      }
       grmRenderItcInvoices();
       grmScheduleSave();
     });

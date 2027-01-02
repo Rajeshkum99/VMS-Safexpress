@@ -7712,6 +7712,13 @@
   const renderGstLogins = () => {
     const tb = el("gl-tbody");
     if (!tb) return;
+    const coSel = el("gl-company-filter");
+    if (coSel) {
+      const prevCo = coSel.value || "all";
+      const coList = _glData.companies || [];
+      coSel.innerHTML = `<option value="all">All Companies (${coList.length})</option>` +
+        coList.map((c) => `<option value="${escapeHtml(c)}" ${c === prevCo ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
+    }
     const stSel = el("gl-state-filter");
     if (stSel) {
       const prev = stSel.value || "all";
@@ -7719,8 +7726,10 @@
         (_glData.states || []).map((s) => `<option value="${escapeHtml(s)}" ${s === prev ? "selected" : ""}>${escapeHtml(s)}</option>`).join("");
     }
     const q = (el("gl-search")?.value || "").trim().toLowerCase();
+    const cf = el("gl-company-filter")?.value || "all";
     const sf = el("gl-state-filter")?.value || "all";
     const rows = (_glData.logins || []).filter((r) => {
+      if (cf !== "all" && (r.company_name || "") !== cf) return false;
       if (sf !== "all" && (r.state || "") !== sf) return false;
       if (q) {
         const blob = `${r.company_name} ${r.state} ${r.gstin} ${r.gst_username} ${r.remarks}`.toLowerCase();
@@ -7805,7 +7814,39 @@
       renderGstLogins();
     });
   }
+  if (el("gl-save-all-btn")) {
+    el("gl-save-all-btn").addEventListener("click", async () => {
+      const btn = el("gl-save-all-btn");
+      const st = el("gl-upload-status");
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      try {
+        const res = await fetch("/api/gst-logins");
+        if (!res.ok) throw new Error("Failed to sync saved logins.");
+        _glData = await res.json();
+        renderGstLogins();
+        if (st) {
+          st.classList.remove("hidden");
+          st.style.background = "#ecfdf5"; st.style.color = "#065f46"; st.style.border = "1px solid #a7f3d0";
+          st.textContent = `All ${_glData.count || 0} GST login(s) saved & synced locally ✓`;
+          setTimeout(() => st.classList.add("hidden"), 2500);
+        }
+        if (typeof showAutoSaveToast === "function") showAutoSaveToast("All GST Logins saved ✓");
+      } catch (err) {
+        if (st) {
+          st.classList.remove("hidden");
+          st.style.background = "#fef2f2"; st.style.color = "#991b1b"; st.style.border = "1px solid #fecaca";
+          st.textContent = `Save error: ${err.message}`;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save";
+      }
+    });
+  }
+
   if (el("gl-search")) el("gl-search").addEventListener("input", renderGstLogins);
+  if (el("gl-company-filter")) el("gl-company-filter").addEventListener("change", renderGstLogins);
   if (el("gl-state-filter")) el("gl-state-filter").addEventListener("change", renderGstLogins);
 
   const openGlModal = async (rec = null) => {

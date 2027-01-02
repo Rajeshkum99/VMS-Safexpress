@@ -1712,11 +1712,14 @@
                   <span class="hint" style="font-size:11px;">Stored locally only (excluded from Git). Click Copy for ID/Password or <strong>Use in Reco</strong> to jump straight into GST Reco.</span>
                 </div>
                 <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+                  <input type="file" id="gl-upload-input" accept=".xlsx,.xlsm,.xls,.csv" class="hidden" />
+                  <button id="gl-upload-btn" type="button" class="btn" style="padding:5px 11px;font-size:11.5px;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;border:none;font-weight:700;">Upload Excel</button>
                   <button id="gl-toggle-pw-btn" type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:11.5px;">Show Passwords</button>
                   <a href="https://services.gst.gov.in/services/login" target="_blank" class="btn btn-success" style="text-decoration:none;padding:5px 11px;font-size:11.5px;font-weight:700;">Open GST Portal ↗</a>
                   <button id="gl-add-btn" type="button" class="btn btn-primary" style="padding:5px 12px;font-size:12px;font-weight:700;">+ Add / Update Login</button>
                 </div>
               </div>
+              <div id="gl-upload-status" class="hidden" style="margin-bottom:8px;padding:7px 10px;border-radius:7px;font-size:11.5px;font-weight:600;"></div>
               <div class="toolbar" style="margin-bottom:8px;gap:8px;">
                 <div class="search-wrap" style="flex:1;min-width:220px;">
                   <input type="search" id="gl-search" placeholder="Search Company, State, GSTIN, Login ID, or Remarks..." />
@@ -2659,6 +2662,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=113"></script>
+  <script src="/static/app.js?v=114"></script>
 </body>
 </html>

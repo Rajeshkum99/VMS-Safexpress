@@ -7615,6 +7615,42 @@
   };
   loadGstLogins();
 
+  if (el("gl-upload-btn") && el("gl-upload-input")) {
+    el("gl-upload-btn").addEventListener("click", () => { el("gl-upload-input").value = ""; el("gl-upload-input").click(); });
+    el("gl-upload-input").addEventListener("change", async (ev) => {
+      const f = ev.target.files?.[0];
+      if (!f) return;
+      const btn = el("gl-upload-btn");
+      const st = el("gl-upload-status");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      try {
+        const fd = new FormData();
+        fd.append("file", f);
+        const res = await fetch("/api/gst-logins/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed.");
+        _glData = data;
+        renderGstLogins();
+        const sm = data.import_summary || {};
+        if (st) {
+          st.classList.remove("hidden");
+          st.style.background = "#ecfdf5"; st.style.color = "#065f46"; st.style.border = "1px solid #a7f3d0";
+          st.textContent = `Imported ${sm.total || 0} login(s) from "${sm.filename}" (${sm.added || 0} added, ${sm.updated || 0} updated).`;
+        }
+      } catch (err) {
+        if (st) {
+          st.classList.remove("hidden");
+          st.style.background = "#fef2f2"; st.style.color = "#991b1b"; st.style.border = "1px solid #fecaca";
+          st.textContent = `Upload failed: ${err.message}`;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload Excel";
+      }
+    });
+  }
+
   if (el("gl-toggle-pw-btn")) {
     el("gl-toggle-pw-btn").addEventListener("click", () => {
       _glShowPw = !_glShowPw;

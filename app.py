@@ -2968,6 +2968,21 @@ def api_save_gst_login(payload: GstLoginPayload) -> JSONResponse:
     return JSONResponse({"ok": True, "record": rec, **gst_login_store.list_all()})
 
 
+@app.post("/api/gst-logins/upload")
+async def api_upload_gst_logins(file: UploadFile = File(...)) -> JSONResponse:
+    """Import GST Portal Logins & Passwords from Excel (.xlsx/.xls) or CSV."""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    try:
+        data = gst_login_store.import_from_excel(content, file.filename or "logins.xlsx")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse Excel: {exc}") from exc
+    return JSONResponse({"ok": True, **data})
+
+
 @app.delete("/api/gst-logins/{login_id}")
 def api_delete_gst_login(login_id: str) -> JSONResponse:
     ok = gst_login_store.delete(login_id)

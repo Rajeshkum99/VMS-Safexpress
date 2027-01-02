@@ -94,3 +94,92 @@ class GstLoginStore:
             self._save()
             return True
         return False
+
+    def import_from_excel(self, file_bytes: bytes, filename: str) -> dict[str, Any]:
+        """Import GST Portal Logins from .xlsx, .xlsm, .xls, or .csv sheet."""
+        import csv
+        import io
+
+        low = (filename or "").lower()
+        rows: list[list[Any]] = []
+        if low.endswith((".xlsx", ".xlsm")):
+            from openpyxl import load_workbook
+            wb = load_workbook(io.BytesIO(file_bytes), data_only=True)
+            for sn in wb.sheetnames:
+                rows.extend([list(r) for r in wb[sn].iter_rows(values_only=True)])
+        elif low.endswith(".xls"):
+            import xlrd
+            wb = xlrd.open_workbook(file_contents=file_bytes)
+            for si in range(wb.nsheets):
+                sh = wb.sheet_by_index(si)
+                rows.extend([[sh.cell_value(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)])
+        elif low.endswith(".csv"):
+            rows = [r for r in csv.reader(io.StringIO(file_bytes.decode("utf-8-sig", errors="replace")))]
+        else:
+            raise ValueError("Unsupported file format. Please upload .xlsx, .xlsm, .xls, or .csv.")
+
+        hdr_idx = None
+        cols: dict[str, int] = {}
+        for r_idx in range(min(15, len(rows))):
+            vals = [str(c or "").strip().lower() for c in rows[r_idx]]
+            joined = " | ".join(vals)
+            if ("gstin" in joined or "login" in joined) and ("name" in joined or "company" in joined):
+                hdr_idx = r_idx
+                for ci, h in enumerate(vals):
+                    if not h:
+                        continue
+                    if "company" in h or h == "name":
+                        cols["company_name"] = ci
+                    elif "state" in h:
+                        cols["state"] = ci
+                    elif "gstin" in h:
+                        cols["gstin"] = ci
+                    elif "login" in h or "user" in h or "id" == h:
+                        cols["gst_username"] = ci
+                    elif "password" in h or "pwd" in h or "pass" in h:
+                        cols["gst_password"] = ci
+                    elif "remark" in h or "status" in h or "done" in h:
+                        cols["remarks"] = ci
+                break
+
+        if hdr_idx is None or "company_name" not in cols:
+            raise ValueError("Could not detect columns. Ensure sheet has Name/Company, State, GSTIN, GST Login ID, and Password headers.")
+
+        added = 0
+        updated = 0
+        for r_idx in range(hdr_idx + 1, len(rows)):
+            r = rows[r_idx]
+            def _g(k: str) -> str:
+                ci = cols.get(k)
+                if ci is None or ci >= len(r) or r[ci] is None:
+                    return ""
+                return str(r[ci]).strip()
+            comp = _g("company_name")
+            gstin = _g("gstin").upper()
+            uname = _g("gst_username")
+            if not comp or (not gstin and not uname):
+                continue
+            rem = _g("remarks")
+            if not rem:
+                # Capture trailing 'done' note outside mapped columns if present
+                for ci, v in enumerate(r):
+                    if ci not in cols.values() and v and str(v).strip().lower() in {"done", "ok", "active", "verified"}:
+                        rem = str(v).strip()
+                        break
+            existed = any(gstin and (x.get("gstin") or "").upper() == gstin for x in self.items)
+            self.upsert({
+                "company_name": comp,
+                "state": _g("state"),
+                "gstin": gstin,
+                "gst_username": uname,
+                "gst_password": _g("gst_password"),
+                "remarks": rem,
+            })
+            if existed:
+                updated += 1
+            else:
+                added += 1
+
+        data = self.list_all()
+        data["import_summary"] = {"filename": filename, "added": added, "updated": updated, "total": added + updated}
+        return data

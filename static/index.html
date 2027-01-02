@@ -2293,6 +2293,7 @@
               <select id="tds-sec-filter" style="padding:5px 9px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;background:#fff;">
                 <option value="all">All Sections</option>
               </select>
+              <button id="tds-clear-filters-btn" type="button" class="btn btn-secondary" style="padding:5px 10px;font-size:11.5px;">Clear Filters</button>
             </div>
 
             <div class="table-wrap" style="max-height:62vh;overflow:auto;border:1px solid #cbd5e1;border-radius:9px;">
@@ -2312,6 +2313,21 @@
                     <th class="right" style="width:98px;">TDS (₹)</th>
                     <th class="center" style="width:68px;">Section</th>
                     <th class="center" style="width:86px;">Actions</th>
+                  </tr>
+                  <tr id="tds-col-filter-row" style="background:#f1f5f9;">
+                    <th></th>
+                    <th><select class="tds-col-flt" data-field="company_name" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th><select class="tds-col-flt" data-field="deductee_name" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th><select class="tds-col-flt" data-field="pan" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th><input type="text" class="tds-col-flt" data-field="amount_credited" placeholder="Filter..." style="width:100%;font-size:10px;padding:2px 3px;border:1px solid #cbd5e1;border-radius:4px;box-sizing:border-box;" /></th>
+                    <th><select class="tds-col-flt" data-field="date_credited" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th><select class="tds-col-flt" data-field="month" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th><select class="tds-col-flt" data-field="payment_code" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th><select class="tds-col-flt" data-field="nature" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th><select class="tds-col-flt" data-field="tds_rate" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th><input type="text" class="tds-col-flt" data-field="tds_amount" placeholder="Filter..." style="width:100%;font-size:10px;padding:2px 3px;border:1px solid #cbd5e1;border-radius:4px;box-sizing:border-box;" /></th>
+                    <th><select class="tds-col-flt" data-field="section_code" style="width:100%;font-size:10px;padding:2px;border:1px solid #cbd5e1;border-radius:4px;"><option value="">All</option></select></th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody id="tds-tbody">
@@ -2832,6 +2848,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=123"></script>
+  <script src="/static/app.js?v=124"></script>
 </body>
 </html>

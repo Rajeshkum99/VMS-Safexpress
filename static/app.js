@@ -7930,6 +7930,17 @@
   // TDS of Group Companies (Master Data, AI Upload & Excel Export)
   // ---------------------------------------------------------------------------
   let _tdsData = { records: [], companies: [], months: [], sections: [] };
+  const _tdsColFilters = {};
+  const _populateTdsColFilters = () => {
+    const recs = _tdsData.records || [];
+    document.querySelectorAll("#tds-col-filter-row select.tds-col-flt").forEach((sel) => {
+      const f = sel.dataset.field;
+      const cur = _tdsColFilters[f] || "";
+      const uniq = Array.from(new Set(recs.map((r) => String(r[f] ?? "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+      sel.innerHTML = `<option value="">All</option>` + uniq.map((v) => `<option value="${escapeHtml(v)}" ${v === cur ? "selected" : ""}>${escapeHtml(v)}</option>`).join("");
+      sel.value = cur;
+    });
+  };
   const tdsBanner = (msg, kind = "ok") => {
     const b = el("tds-status-banner");
     if (!b) return;
@@ -7972,10 +7983,21 @@
       el("tds-download-btn").href = `/api/tds-group/download?company=${encodeURIComponent(cf)}&month=${encodeURIComponent(mf)}&section=${encodeURIComponent(sf)}`;
     }
 
+    _populateTdsColFilters();
+
     const rows = (_tdsData.records || []).filter((x) => {
       if (cf !== "all" && (x.company_name || "") !== cf) return false;
       if (mf !== "all" && (x.month || "") !== mf) return false;
       if (sf !== "all" && (x.section_code || "") !== sf) return false;
+      for (const [k, fv] of Object.entries(_tdsColFilters)) {
+        if (!fv) continue;
+        if (k === "amount_credited" || k === "tds_amount") {
+          const clean = String(fv).replace(/,/g, "").trim();
+          if (!String(x[k] ?? "").includes(clean) && !fmtAmount(x[k]).replace(/,/g, "").includes(clean)) return false;
+        } else {
+          if (String(x[k] ?? "").trim() !== fv) return false;
+        }
+      }
       if (q) {
         const blob = `${x.company_name} ${x.deductee_name} ${x.pan} ${x.nature} ${x.payment_code} ${x.section_code} ${x.month} ${x.date_credited}`.toLowerCase();
         if (!blob.includes(q)) return false;
@@ -8046,6 +8068,31 @@
     if (el(id)) el(id).addEventListener("change", renderTdsGroup);
   });
   if (el("tds-search")) el("tds-search").addEventListener("input", renderTdsGroup);
+  if (el("tds-col-filter-row")) {
+    el("tds-col-filter-row").addEventListener("change", (ev) => {
+      const ctrl = ev.target.closest(".tds-col-flt");
+      if (!ctrl) return;
+      _tdsColFilters[ctrl.dataset.field] = ctrl.value.trim();
+      renderTdsGroup();
+    });
+    el("tds-col-filter-row").addEventListener("input", (ev) => {
+      const ctrl = ev.target.closest("input.tds-col-flt");
+      if (!ctrl) return;
+      _tdsColFilters[ctrl.dataset.field] = ctrl.value.trim();
+      renderTdsGroup();
+    });
+  }
+  if (el("tds-clear-filters-btn")) {
+    el("tds-clear-filters-btn").addEventListener("click", () => {
+      Object.keys(_tdsColFilters).forEach((k) => delete _tdsColFilters[k]);
+      document.querySelectorAll("#tds-col-filter-row .tds-col-flt").forEach((c) => { c.value = ""; });
+      if (el("tds-search")) el("tds-search").value = "";
+      if (el("tds-co-filter")) el("tds-co-filter").value = "all";
+      if (el("tds-mo-filter")) el("tds-mo-filter").value = "all";
+      if (el("tds-sec-filter")) el("tds-sec-filter").value = "all";
+      renderTdsGroup();
+    });
+  }
 
   const openTdsModal = (rec = null) => {
     grgSet("tds-edit-id", rec?.tds_id || "");

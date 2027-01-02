@@ -3086,6 +3086,17 @@ def api_update_tds_group(tds_id: str, payload: TdsGroupPayload) -> JSONResponse:
     return JSONResponse({"ok": True, "record": rec, **tds_group_store.list_all(extra_companies=_all_group_companies())})
 
 
+class TdsClearPayload(BaseModel):
+    ids: list[str] = []
+    clear_all: bool = False
+
+
+@app.post("/api/tds-group/clear")
+def api_clear_tds_group(payload: TdsClearPayload) -> JSONResponse:
+    removed = tds_group_store.delete_many(tds_ids=payload.ids, clear_all=payload.clear_all)
+    return JSONResponse({"ok": True, "removed": removed, **tds_group_store.list_all(extra_companies=_all_group_companies())})
+
+
 @app.delete("/api/tds-group/{tds_id}")
 def api_delete_tds_group(tds_id: str) -> JSONResponse:
     ok = tds_group_store.delete(tds_id)

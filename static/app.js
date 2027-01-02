@@ -8098,6 +8098,44 @@
       renderTdsGroup();
     });
   }
+  if (el("tds-clear-data-btn")) {
+    el("tds-clear-data-btn").addEventListener("click", async () => {
+      const total = (_tdsData.records || []).length;
+      if (!total) {
+        setTdsBanner("No TDS records to remove.", "error");
+        return;
+      }
+      const cf = el("tds-co-filter")?.value || "all";
+      const mf = el("tds-mo-filter")?.value || "all";
+      const sf = el("tds-sec-filter")?.value || "all";
+      const q = (el("tds-search")?.value || "").trim().toLowerCase();
+      const hasFilter = cf !== "all" || mf !== "all" || sf !== "all" || Boolean(q) || Object.values(_tdsColFilters).some(Boolean);
+      const visibleIds = Array.from(document.querySelectorAll("#tds-tbody .tds-del-btn")).map((b) => b.dataset.id).filter(Boolean);
+      let payload = null;
+      if (hasFilter && visibleIds.length > 0 && visibleIds.length < total) {
+        const okFiltered = confirm(`Filters are active.\n\nClick OK to remove the ${visibleIds.length} visible filtered TDS record(s).\nClick Cancel to keep them.`);
+        if (!okFiltered) return;
+        payload = { ids: visibleIds, clear_all: false };
+      } else {
+        const okAll = confirm(`Are you sure you want to permanently remove ALL ${total} TDS records from Master Data?`);
+        if (!okAll) return;
+        payload = { ids: [], clear_all: true };
+      }
+      const res = await fetch("/api/tds-group/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        _tdsData = data;
+        renderTdsGroup();
+        setTdsBanner(`Removed ${data.removed ?? 0} TDS record(s).`, "ok");
+      } else {
+        setTdsBanner("Failed to remove TDS data.", "error");
+      }
+    });
+  }
 
   const openTdsModal = (rec = null) => {
     grgSet("tds-edit-id", rec?.tds_id || "");

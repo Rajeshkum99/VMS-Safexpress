@@ -201,6 +201,18 @@ class TdsGroupStore:
             return True
         return False
 
+    def delete_many(self, tds_ids: list[str] | None = None, clear_all: bool = False) -> int:
+        before = len(self.items)
+        if clear_all:
+            self.items = []
+        elif tds_ids:
+            id_set = {str(x) for x in tds_ids if x}
+            self.items = [x for x in self.items if x.get("tds_id") not in id_set]
+        removed = before - len(self.items)
+        if removed > 0:
+            self._save()
+        return removed
+
     def import_from_file(self, file_bytes: bytes, filename: str, replace: bool = False) -> dict[str, Any]:
         """Parse TDS Master Data from .xlsx, .xlsm, .xls, .csv, .pdf, or image (with Gemini AI fallback)."""
         low = (filename or "").lower()

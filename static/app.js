@@ -7116,6 +7116,36 @@
     }
     grmRenderAll();
   };
+  // Editable Headings for Monthly GST-RECO (OUTPUT & INPUT) — persisted in localStorage
+  const _GRM_HDR_KEY = "vms_grm_custom_headings";
+  const _grmHeaderEls = () => Array.from(document.querySelectorAll("#grm-book-table thead th, #grm-portal-table thead th, #grm-input-table thead th"));
+  const _applyGrmSavedHeadings = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(_GRM_HDR_KEY) || "{}");
+      _grmHeaderEls().forEach((th, idx) => {
+        const key = `${th.closest("table")?.id || "t"}_${idx}`;
+        if (saved[key]) th.textContent = saved[key];
+        th.setAttribute("contenteditable", "true");
+        th.setAttribute("spellcheck", "false");
+        th.title = "Click to edit heading (auto-saved)";
+        th.style.cursor = "text";
+        th.addEventListener("click", (ev) => ev.stopPropagation());
+        th.addEventListener("blur", () => {
+          try {
+            const cur = JSON.parse(localStorage.getItem(_GRM_HDR_KEY) || "{}");
+            cur[key] = th.textContent.trim();
+            localStorage.setItem(_GRM_HDR_KEY, JSON.stringify(cur));
+            if (typeof showAutoSaveToast === "function") showAutoSaveToast("Heading saved ✓");
+          } catch (_) {}
+        });
+        th.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") { ev.preventDefault(); th.blur(); }
+        });
+      });
+    } catch (_) {}
+  };
+  _applyGrmSavedHeadings();
+
   // Always render all 12 months immediately so the grid is never blank
   _grmActive.book_rows = GRM_MONTHS.map((m) => ({ month: m }));
   _grmActive.portal_rows = GRM_MONTHS.map((m) => ({ month: m }));

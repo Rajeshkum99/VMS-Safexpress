@@ -223,8 +223,10 @@ class GstRecoMonthlyStore:
                 sheets.append((sh.name, [[sh.cell_value(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)]))
         elif low.endswith(".csv"):
             sheets.append((Path(filename).stem, [r for r in _csv.reader(io.StringIO(file_bytes.decode("utf-8-sig", errors="replace")))]))
+        elif low.endswith((".pdf", ".png", ".jpg", ".jpeg", ".webp")):
+            sheets = []
         else:
-            raise ValueError("Unsupported format. Please upload .xlsx, .xlsm, .xls, or .csv.")
+            raise ValueError("Unsupported format. Please upload .xlsx, .xlsm, .xls, .csv, .pdf, or image.")
 
         mo_lookup = {m.lower(): i for i, m in enumerate(MONTHS)}
         book_rows = _normalize_rows([])
@@ -316,6 +318,25 @@ class GstRecoMonthlyStore:
                         })
                         parsed_counts["itc_invoices"] += 1
 
+        # If standard parsing found 0 figures (or PDF/Image uploaded), use Gemini AI to extract into exact structure
+        if sum(parsed_counts.values()) == 0 or low.endswith((".pdf", ".png", ".jpg", ".jpeg", ".webp")):
+            ai_res = self._ai_extract_monthly(file_bytes, filename, sheets)
+            if ai_res:
+                if ai_res.get("company_name") and not detected_co:
+                    detected_co = str(ai_res["company_name"]).strip()
+                if isinstance(ai_res.get("book_rows"), list) and ai_res["book_rows"]:
+                    book_rows = _normalize_rows(ai_res["book_rows"])
+                    parsed_counts["output_book"] = sum(1 for r in book_rows if any(r[k] for k in FIELDS))
+                if isinstance(ai_res.get("portal_rows"), list) and ai_res["portal_rows"]:
+                    portal_rows = _normalize_rows(ai_res["portal_rows"])
+                    parsed_counts["output_portal"] = sum(1 for r in portal_rows if any(r[k] for k in FIELDS))
+                if isinstance(ai_res.get("input_rows"), list) and ai_res["input_rows"]:
+                    input_rows = _normalize_input_rows(ai_res["input_rows"])
+                    parsed_counts["input"] = sum(1 for r in input_rows if any(r[k] for k in INPUT_FIELDS))
+                if isinstance(ai_res.get("itc_invoices"), list) and ai_res["itc_invoices"]:
+                    itc_invoices = _normalize_itc_invoices(ai_res["itc_invoices"])
+                    parsed_counts["itc_invoices"] = len(itc_invoices)
+
         if not detected_co:
             detected_co = Path(filename).stem
         rec = self.upsert({
@@ -327,6 +348,50 @@ class GstRecoMonthlyStore:
             "itc_invoices": itc_invoices,
         })
         return {"record": rec, "parsed_counts": parsed_counts}
+
+    @staticmethod
+    def _ai_extract_monthly(file_bytes: bytes, filename: str, sheets: list[tuple[str, list[list[Any]]]]) -> dict[str, Any] | None:
+        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+        if not api_key:
+            return None
+        prompt = (
+            "You are a Chartered Accountant / Statutory GST Auditor. Extract all GST-RECO figures from the provided file into JSON with EXACT keys:\n"
+            "{\n"
+            '  "company_name": string,\n'
+            '  "book_rows": [{"month":"April".."March","b3_taxable":0,"b3_cgst":0,"b3_sgst":0,"b3_igst":0,"b1_taxable":0,"b1_cgst":0,"b1_sgst":0,"b1_igst":0}],\n'
+            '  "portal_rows": [{"month":"April".."March","b3_taxable":0,"b3_cgst":0,"b3_sgst":0,"b3_igst":0,"b1_taxable":0,"b1_cgst":0,"b1_sgst":0,"b1_igst":0}],\n'
+            '  "input_rows": [{"month":"April".."March","p3_cgst":0,"p3_sgst":0,"p3_igst":0,"bk_cgst":0,"bk_sgst":0,"bk_igst":0}],\n'
+            '  "itc_invoices": [{"month":"April","inv_date":"YYYY-MM-DD","inv_no":"","supplier_name":"","gstin":"","taxable":0,"cgst":0,"sgst":0,"igst":0,"remarks":""}]\n'
+            "}\nReturn ONLY valid JSON, numeric amounts without commas."
+        )
+        low = (filename or "").lower()
+        try:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=api_key)
+            if low.endswith((".pdf", ".png", ".jpg", ".jpeg", ".webp")):
+                mime = "application/pdf" if low.endswith(".pdf") else ("image/png" if low.endswith(".png") else "image/jpeg")
+                contents = [types.Part.from_bytes(data=file_bytes, mime_type=mime), prompt]
+            else:
+                text_dump = []
+                for sn, rows in sheets[:8]:
+                    text_dump.append(f"=== SHEET: {sn} ===")
+                    for r in rows[:120]:
+                        text_dump.append(" | ".join(str(c or "") for c in r))
+                contents = [prompt + "\n\nDATA:\n" + "\n".join(text_dump)[:28000]]
+            resp = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=contents,
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.0),
+            )
+            txt = (resp.text or "").strip()
+            if txt.startswith("```"):
+                txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.I)
+                txt = re.sub(r"\s*```$", "", txt)
+            parsed = json.loads(txt.strip())
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            return None
 
 
 def export_gst_reco_monthly_excel(rec: dict[str, Any]) -> bytes:

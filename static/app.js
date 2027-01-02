@@ -116,7 +116,33 @@
     });
   }
 
+  const setCfShellTab = (sub) => {
+    const target = sub === "payment-master" ? "payment-master" : "cashflow";
+    document.querySelectorAll(".cf-shell-tab").forEach((b) => {
+      const isAct = b.dataset.cfShell === target;
+      b.classList.toggle("active", isAct);
+      b.classList.toggle("btn-primary", isAct);
+      b.classList.toggle("btn-secondary", !isAct);
+    });
+    el("cf-shell-cashflow")?.classList.toggle("hidden", target !== "cashflow");
+    el("cf-shell-payment-master")?.classList.toggle("hidden", target !== "payment-master");
+    if (target === "payment-master" && !_pmAutoFetched) {
+      _pmAutoFetched = true;
+      setTimeout(() => {
+        if (el("pm-fetch-btn") && !el("pm-fetch-btn").disabled) el("pm-fetch-btn").click();
+      }, 50);
+    }
+  };
+  document.querySelectorAll(".cf-shell-tab").forEach((btn) => {
+    btn.addEventListener("click", () => setCfShellTab(btn.dataset.cfShell));
+  });
+
   const switchView = (viewName) => {
+    let targetSub = null;
+    if (viewName === "payment-master") {
+      viewName = "cashflow";
+      targetSub = "payment-master";
+    }
     try {
       sessionStorage.setItem("vms_active_view", viewName);
     } catch (_) {}
@@ -126,15 +152,10 @@
     document.querySelectorAll(".view-panel").forEach((panel) => {
       panel.classList.toggle("hidden", panel.id !== `view-${viewName}`);
     });
-    if (viewName === "payment-master" && !_pmAutoFetched) {
-      _pmAutoFetched = true;
-      setTimeout(() => {
-        if (el("pm-fetch-btn") && !el("pm-fetch-btn").disabled) {
-          el("pm-fetch-btn").click();
-        }
-      }, 50);
+    if (targetSub) {
+      setCfShellTab(targetSub);
     }
-    if (viewName === "cashflow" && !_cfAutoFetched) {
+    if (viewName === "cashflow" && !_cfAutoFetched && !targetSub) {
       _cfAutoFetched = true;
       setTimeout(() => {
         if (el("cf-fetch-btn") && !el("cf-fetch-btn").disabled) {

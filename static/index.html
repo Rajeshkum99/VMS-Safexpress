@@ -107,9 +107,6 @@
         <button class="nav-item" data-view="creditors" type="button">
           <span>Sundry Creditors Report</span>
         </button>
-        <button class="nav-item" data-view="payment-master" type="button">
-          <span>Payment Master</span>
-        </button>
         <button class="nav-item" data-view="cashflow" type="button">
           <span>Cashflow Report</span>
         </button>
@@ -987,145 +984,12 @@
           </div>
         </section>
 
-        <!-- VIEW 8: PAYMENT MASTER (TallyPrime Bank Ledger) -->
-        <section id="view-payment-master" class="view-panel hidden">
-          <div class="card">
-            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
-              <div>
-                <h2>Payment Master — TallyPrime Bank Ledger</h2>
-                <span class="hint">Fetch live bank payments, receipts &amp; closing balance directly from TallyPrime</span>
-              </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <input type="file" id="pm-upload-file" accept=".xlsx,.xls,.csv" style="font-size:12px;max-width:200px;" />
-                <button id="pm-upload-btn" class="btn btn-success" type="button" style="padding:8px 14px;font-size:13px;">Upload Payment Bank</button>
-                <button id="pm-fetch-all-banks" class="btn btn-secondary" type="button" style="padding:8px 14px;font-size:13px;">Fetch All Bank Ledgers</button>
-                <button id="pm-fetch-btn" class="btn btn-primary" type="button">Fetch from TallyPrime</button>
-                <button id="pm-save-btn" class="btn btn-success hidden" type="button">Save Data</button>
-                <a id="pm-download-btn" class="btn btn-secondary hidden" href="/api/payment-master/download" target="_blank" style="text-decoration:none;">Download Excel (.xlsx)</a>
-              </div>
-            </div>
-
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-              <span class="hint" style="font-weight:700;">Yearly Fetch (Tally):</span>
-              <button class="pill active pm-fy-btn" data-from="2026-04-01" data-to="2027-03-31" type="button">FY 2026-27</button>
-              <button class="pill pm-fy-btn" data-from="2025-04-01" data-to="2026-03-31" type="button">FY 2025-26</button>
-              <button class="pill pm-fy-btn" data-from="2024-04-01" data-to="2025-03-31" type="button">FY 2024-25</button>
-              <button class="pill pm-fy-btn" data-from="2024-04-01" data-to="2027-03-31" type="button">All Years (2024–27)</button>
-            </div>
-
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;">
-              <div>
-                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">TallyPrime Server URL</label>
-                <input type="text" id="pm-tally-url" value="http://localhost:9000" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
-              </div>
-              <div>
-                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Company Name (blank = active)</label>
-                <input type="text" id="pm-tally-company" placeholder="e.g. Safexpress Pvt. Ltd." style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
-              </div>
-              <div>
-                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Bank Ledger (Dropdown)</label>
-                <select id="pm-ledger-name" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;font-weight:600;">
-                  <option value="Axis Bank Ltd ( Corporate Office )">Axis Bank Ltd ( Corporate Office )</option>
-                  <option value="Axis Bank">Axis Bank</option>
-                  <option value="Standard Chartered Bank">Standard Chartered Bank</option>
-                  <option value="Corporation Bank">Corporation Bank</option>
-                  <option value="HDFC BANK LTD">HDFC BANK LTD</option>
-                  <option value="IDBI BANK">IDBI BANK</option>
-                  <option value="State Bank of India">State Bank of India</option>
-                </select>
-              </div>
-              <div>
-                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">From Date</label>
-                <input type="date" id="pm-from-date" value="2026-04-01" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
-              </div>
-              <div>
-                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">To Date</label>
-                <input type="date" id="pm-to-date" value="2027-03-31" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
-              </div>
-            </div>
-
-            <div class="kpi-grid" style="margin-bottom:14px;">
-              <div class="kpi-card kpi-dark">
-                <div class="kpi-label">Bank Ledger</div>
-                <div class="kpi-value" id="pm-kpi-ledger" style="font-size:15px;">Axis Bank Ltd ( Corporate Office )</div>
-                <div class="kpi-sub" id="pm-kpi-status">Not fetched yet</div>
-              </div>
-              <div class="kpi-card kpi-green">
-                <div class="kpi-label">Total Receipts (Debit)</div>
-                <div class="kpi-value" id="pm-kpi-dr">₹0.00</div>
-                <div class="kpi-sub">Inflow / Debit entries</div>
-              </div>
-              <div class="kpi-card kpi-red">
-                <div class="kpi-label">Total Payments (Credit)</div>
-                <div class="kpi-value" id="pm-kpi-cr">₹0.00</div>
-                <div class="kpi-sub">Outflow / Payment entries</div>
-              </div>
-              <div class="kpi-card kpi-amber">
-                <div class="kpi-label">Closing Balance</div>
-                <div class="kpi-value" id="pm-kpi-closing">₹0.00</div>
-                <div class="kpi-sub" id="pm-kpi-count">0 vouchers</div>
-              </div>
-            </div>
-
-            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
-              <div class="section-header" style="margin-bottom:6px;">
-                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
-                <span class="hint" id="pm-all-banks-meta">0 banks</span>
-              </div>
-              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th class="center">Sr. No.</th>
-                      <th>Bank Ledger Name (click to load vouchers)</th>
-                      <th>Group</th>
-                      <th class="right">Opening Balance (₹)</th>
-                      <th class="right">Closing Balance (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody id="pm-all-banks-tbody"></tbody>
-                </table>
-              </div>
-            </div>
-
-            <div class="toolbar">
-              <div class="search-wrap">
-                <input type="text" id="pm-search" placeholder="Search vendor, particulars, voucher type, date..." />
-              </div>
-              <div class="filter-pills">
-                <button class="pill active pm-type-pill" data-vtype="all" type="button">All Vouchers</button>
-                <button class="pill pm-type-pill" data-vtype="Payment" type="button">Payments</button>
-                <button class="pill pm-type-pill" data-vtype="Receipt" type="button">Receipts</button>
-                <button class="pill pm-type-pill" data-vtype="Contra" type="button">Contra</button>
-                <select id="pm-month-filter" style="padding:6px 12px;border:1px solid #cbd5e1;border-radius:999px;font-size:12px;font-weight:700;color:#1e3a8a;background:#fff;cursor:pointer;margin-left:6px;">
-                  <option value="all">All Months</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="table-wrap" style="max-height:480px;overflow-y:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th class="center">Sr. No.</th>
-                    <th>Date</th>
-                    <th>Voucher Type</th>
-                    <th>Vch No. / Site</th>
-                    <th>Particulars / Vendor</th>
-                    <th class="right">Debit (Receipt ₹)</th>
-                    <th class="right">Credit (Payment ₹)</th>
-                  </tr>
-                </thead>
-                <tbody id="pm-tbody">
-                  <tr><td colspan="7" class="center">Click "Fetch from TallyPrime" to load Axis Bank Ltd ( Corporate Office ) transactions.</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- VIEW 9: CASHFLOW REPORT (Axis Bank + TDS on Contractor + TDS U/s 194Q@0.10%) -->
         <section id="view-cashflow" class="view-panel hidden">
+          <div id="cf-shell-tabs" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-primary cf-shell-tab active" data-cf-shell="cashflow" style="padding:6px 14px;font-size:12px;font-weight:700;">Cashflow Report (Bank + TDS)</button>
+            <button type="button" class="btn btn-secondary cf-shell-tab" data-cf-shell="payment-master" style="padding:6px 14px;font-size:12px;font-weight:700;">Payment Master (Bank Ledger)</button>
+          </div>
+          <div id="cf-shell-cashflow">
           <div class="card">
             <div class="section-header" style="flex-wrap:wrap;gap:10px;">
               <div>
@@ -1389,6 +1253,142 @@
                 </table>
               </div>
             </div>
+          </div>
+          </div>
+          <div id="cf-shell-payment-master" class="hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Payment Master — TallyPrime Bank Ledger</h2>
+                <span class="hint">Fetch live bank payments, receipts &amp; closing balance directly from TallyPrime</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <input type="file" id="pm-upload-file" accept=".xlsx,.xls,.csv" style="font-size:12px;max-width:200px;" />
+                <button id="pm-upload-btn" class="btn btn-success" type="button" style="padding:8px 14px;font-size:13px;">Upload Payment Bank</button>
+                <button id="pm-fetch-all-banks" class="btn btn-secondary" type="button" style="padding:8px 14px;font-size:13px;">Fetch All Bank Ledgers</button>
+                <button id="pm-fetch-btn" class="btn btn-primary" type="button">Fetch from TallyPrime</button>
+                <button id="pm-save-btn" class="btn btn-success hidden" type="button">Save Data</button>
+                <a id="pm-download-btn" class="btn btn-secondary hidden" href="/api/payment-master/download" target="_blank" style="text-decoration:none;">Download Excel (.xlsx)</a>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <span class="hint" style="font-weight:700;">Yearly Fetch (Tally):</span>
+              <button class="pill active pm-fy-btn" data-from="2026-04-01" data-to="2027-03-31" type="button">FY 2026-27</button>
+              <button class="pill pm-fy-btn" data-from="2025-04-01" data-to="2026-03-31" type="button">FY 2025-26</button>
+              <button class="pill pm-fy-btn" data-from="2024-04-01" data-to="2025-03-31" type="button">FY 2024-25</button>
+              <button class="pill pm-fy-btn" data-from="2024-04-01" data-to="2027-03-31" type="button">All Years (2024–27)</button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px;">
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">TallyPrime Server URL</label>
+                <input type="text" id="pm-tally-url" value="http://localhost:9000" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Company Name (blank = active)</label>
+                <input type="text" id="pm-tally-company" placeholder="e.g. Safexpress Pvt. Ltd." style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">Bank Ledger (Dropdown)</label>
+                <select id="pm-ledger-name" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;font-weight:600;">
+                  <option value="Axis Bank Ltd ( Corporate Office )">Axis Bank Ltd ( Corporate Office )</option>
+                  <option value="Axis Bank">Axis Bank</option>
+                  <option value="Standard Chartered Bank">Standard Chartered Bank</option>
+                  <option value="Corporation Bank">Corporation Bank</option>
+                  <option value="HDFC BANK LTD">HDFC BANK LTD</option>
+                  <option value="IDBI BANK">IDBI BANK</option>
+                  <option value="State Bank of India">State Bank of India</option>
+                </select>
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">From Date</label>
+                <input type="date" id="pm-from-date" value="2026-04-01" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:600;">To Date</label>
+                <input type="date" id="pm-to-date" value="2027-03-31" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+            </div>
+
+            <div class="kpi-grid" style="margin-bottom:14px;">
+              <div class="kpi-card kpi-dark">
+                <div class="kpi-label">Bank Ledger</div>
+                <div class="kpi-value" id="pm-kpi-ledger" style="font-size:15px;">Axis Bank Ltd ( Corporate Office )</div>
+                <div class="kpi-sub" id="pm-kpi-status">Not fetched yet</div>
+              </div>
+              <div class="kpi-card kpi-green">
+                <div class="kpi-label">Total Receipts (Debit)</div>
+                <div class="kpi-value" id="pm-kpi-dr">₹0.00</div>
+                <div class="kpi-sub">Inflow / Debit entries</div>
+              </div>
+              <div class="kpi-card kpi-red">
+                <div class="kpi-label">Total Payments (Credit)</div>
+                <div class="kpi-value" id="pm-kpi-cr">₹0.00</div>
+                <div class="kpi-sub">Outflow / Payment entries</div>
+              </div>
+              <div class="kpi-card kpi-amber">
+                <div class="kpi-label">Closing Balance</div>
+                <div class="kpi-value" id="pm-kpi-closing">₹0.00</div>
+                <div class="kpi-sub" id="pm-kpi-count">0 vouchers</div>
+              </div>
+            </div>
+
+            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
+              <div class="section-header" style="margin-bottom:6px;">
+                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
+                <span class="hint" id="pm-all-banks-meta">0 banks</span>
+              </div>
+              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Bank Ledger Name (click to load vouchers)</th>
+                      <th>Group</th>
+                      <th class="right">Opening Balance (₹)</th>
+                      <th class="right">Closing Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-all-banks-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="toolbar">
+              <div class="search-wrap">
+                <input type="text" id="pm-search" placeholder="Search vendor, particulars, voucher type, date..." />
+              </div>
+              <div class="filter-pills">
+                <button class="pill active pm-type-pill" data-vtype="all" type="button">All Vouchers</button>
+                <button class="pill pm-type-pill" data-vtype="Payment" type="button">Payments</button>
+                <button class="pill pm-type-pill" data-vtype="Receipt" type="button">Receipts</button>
+                <button class="pill pm-type-pill" data-vtype="Contra" type="button">Contra</button>
+                <select id="pm-month-filter" style="padding:6px 12px;border:1px solid #cbd5e1;border-radius:999px;font-size:12px;font-weight:700;color:#1e3a8a;background:#fff;cursor:pointer;margin-left:6px;">
+                  <option value="all">All Months</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:480px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Date</th>
+                    <th>Voucher Type</th>
+                    <th>Vch No. / Site</th>
+                    <th>Particulars / Vendor</th>
+                    <th class="right">Debit (Receipt ₹)</th>
+                    <th class="right">Credit (Payment ₹)</th>
+                  </tr>
+                </thead>
+                <tbody id="pm-tbody">
+                  <tr><td colspan="7" class="center">Click "Fetch from TallyPrime" to load Axis Bank Ltd ( Corporate Office ) transactions.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
           </div>
         </section>
 
@@ -2883,6 +2883,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=129"></script>
+  <script src="/static/app.js?v=130"></script>
 </body>
 </html>

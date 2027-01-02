@@ -990,14 +990,14 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
     # Sheet 1: Yearly Summary (formula-linked to each monthly sheet & company sheet)
     ws_sum = wb.active
     ws_sum.title = "Yearly Summary"
-    ws_sum.merge_cells("A1:F1")
+    ws_sum.merge_cells("A1:E1")
     t1 = ws_sum.cell(row=1, column=1, value="TDS GROUP COMPANIES — MONTHLY, YEARLY & COMPANY-WISE SUMMARY")
     t1.fill = navy
     t1.font = Font(bold=True, color="FFFFFF", size=13)
     t1.alignment = Alignment(horizontal="left", vertical="center")
     ws_sum.row_dimensions[1].height = 28
 
-    for ci, h in enumerate(["S.No.", "Month / Sheet", "Entries", "Amount of credited (₹)", "TDS Amount (₹)", "Open Sheet"], start=1):
+    for ci, h in enumerate(["S.No.", "Month / Sheet", "Entries", "Amount of credited (₹)", "TDS Amount (₹)"], start=1):
         c = ws_sum.cell(row=3, column=ci, value=h)
         c.fill = hdr_fill
         c.font = Font(bold=True, color="FFFFFF", size=10.5)
@@ -1019,11 +1019,7 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ct = ws_sum.cell(row=sr, column=5, value=f"=SUM('{safe_name}'!J2:J{m_last})")
         ct.number_format = INDIAN_FMT
         ct.alignment = Alignment(horizontal="right")
-        lnk = ws_sum.cell(row=sr, column=6, value="View")
-        lnk.hyperlink = f"#'{safe_name}'!A1"
-        lnk.font = Font(color="2563EB", underline="single", bold=True, size=9.5)
-        lnk.alignment = Alignment(horizontal="center")
-        for ci in range(1, 7):
+        for ci in range(1, 6):
             c = ws_sum.cell(row=sr, column=ci)
             c.border = THIN_BORDER
             if idx % 2 == 0:
@@ -1037,7 +1033,7 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ws_sum.cell(row=sr, column=4).alignment = Alignment(horizontal="right")
         ws_sum.cell(row=sr, column=5, value=f"=SUM(E4:E{sr-1})").number_format = INDIAN_FMT
         ws_sum.cell(row=sr, column=5).alignment = Alignment(horizontal="right")
-        for ci in range(1, 7):
+        for ci in range(1, 6):
             c = ws_sum.cell(row=sr, column=ci)
             c.fill = tot_fill
             c.font = Font(bold=True, size=10.5)
@@ -1045,12 +1041,12 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
 
     # Company-wise summary linked directly to each Company sheet
     co_hdr = sr + 2
-    ws_sum.merge_cells(start_row=co_hdr, start_column=1, end_row=co_hdr, end_column=6)
+    ws_sum.merge_cells(start_row=co_hdr, start_column=1, end_row=co_hdr, end_column=5)
     ch = ws_sum.cell(row=co_hdr, column=1, value="COMPANY-WISE YEARLY TOTALS (LINKED TO INDIVIDUAL COMPANY SHEETS)")
     ch.fill = hdr_fill
     ch.font = Font(bold=True, color="FFFFFF", size=10.5)
     ch.alignment = Alignment(horizontal="left", vertical="center")
-    for ci, h in enumerate(["S.No.", "Company Name", "Entries", "Amount of credited (₹)", "TDS Amount (₹)", "Open Sheet"], start=1):
+    for ci, h in enumerate(["S.No.", "Company Name", "Entries", "Amount of credited (₹)", "TDS Amount (₹)"], start=1):
         c = ws_sum.cell(row=co_hdr + 1, column=ci, value=h)
         c.fill = kpi_fill
         c.font = Font(bold=True, color="0F172A", size=10)
@@ -1072,11 +1068,7 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ct = ws_sum.cell(row=cr, column=5, value=f"=SUM('{safe_co}'!J2:J{c_last})")
         ct.number_format = INDIAN_FMT
         ct.alignment = Alignment(horizontal="right")
-        lnk = ws_sum.cell(row=cr, column=6, value="View")
-        lnk.hyperlink = f"#'{safe_co}'!A1"
-        lnk.font = Font(color="2563EB", underline="single", bold=True, size=9.5)
-        lnk.alignment = Alignment(horizontal="center")
-        for ci in range(1, 7):
+        for ci in range(1, 6):
             ws_sum.cell(row=cr, column=ci).border = THIN_BORDER
         cr += 1
     if companies:
@@ -1087,12 +1079,12 @@ def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
         ws_sum.cell(row=cr, column=4).alignment = Alignment(horizontal="right")
         ws_sum.cell(row=cr, column=5, value=f"=SUM(E{co_hdr+2}:E{cr-1})").number_format = INDIAN_FMT
         ws_sum.cell(row=cr, column=5).alignment = Alignment(horizontal="right")
-        for ci in range(1, 7):
+        for ci in range(1, 6):
             c = ws_sum.cell(row=cr, column=ci)
             c.fill = tot_fill
             c.font = Font(bold=True, size=10.5)
             c.border = TOTAL_BORDER
-    for ci, w in enumerate([8, 42, 12, 22, 18, 12], start=1):
+    for ci, w in enumerate([8, 42, 12, 22, 18], start=1):
         ws_sum.column_dimensions[get_column_letter(ci)].width = w
     _style_page(ws_sum, fit_h=0)
 

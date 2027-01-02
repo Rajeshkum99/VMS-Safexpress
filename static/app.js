@@ -8028,21 +8028,21 @@
       ? rows.map((x, idx) => {
           const isNaPan = ["", "NA", "N/A", "NONE", "-"].includes(String(x.pan || "").trim().toUpperCase());
           return `<tr>
-            <td class="center">${idx + 1}</td>
-            <td style="font-size:11px;"><strong>${escapeHtml(x.company_name)}</strong></td>
-            <td style="font-size:11px;">${escapeHtml(x.deductee_name)}</td>
-            <td class="center" style="font-family:ui-monospace,Consolas,monospace;font-size:10.5px;${isNaPan ? "background:#fee2e2;color:#991b1b;font-weight:800;" : ""}">${escapeHtml(x.pan || "NA")}</td>
-            <td class="right" style="font-variant-numeric:tabular-nums;white-space:nowrap;">${fmtAmount(x.amount_credited)}</td>
-            <td class="center" style="white-space:nowrap;font-size:10.5px;">${escapeHtml(x.date_credited || "—")}</td>
-            <td class="center">${escapeHtml(x.month || "—")}</td>
-            <td class="center">${escapeHtml(x.payment_code || "—")}</td>
-            <td style="font-size:11px;">${escapeHtml(x.nature || "—")}</td>
-            <td class="center" style="font-weight:700;color:#1e3a8a;">${escapeHtml(x.tds_rate || "—")}</td>
-            <td class="right" style="font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;color:#047857;">${fmtAmount(x.tds_amount)}</td>
-            <td class="center"><span class="badge badge-mismatch" style="font-size:10px;padding:2px 6px;">${escapeHtml(x.section_code || "—")}</span></td>
-            <td class="center" style="white-space:nowrap;">
-              <button type="button" class="btn btn-secondary btn-sm tds-edit-btn" data-id="${escapeHtml(x.tds_id)}" style="padding:2px 6px;font-size:10px;">Edit</button>
-              <button type="button" class="btn btn-danger btn-sm tds-del-btn" data-id="${escapeHtml(x.tds_id)}" style="padding:2px 6px;font-size:10px;margin-left:2px;">Del</button>
+            <td class="center" style="padding:5px 2px;">${idx + 1}</td>
+            <td style="font-size:10.5px;padding:5px 4px;line-height:1.25;overflow-wrap:anywhere;"><strong>${escapeHtml(x.company_name)}</strong></td>
+            <td style="font-size:10.5px;padding:5px 4px;line-height:1.25;overflow-wrap:anywhere;">${escapeHtml(x.deductee_name)}</td>
+            <td class="center" style="font-family:ui-monospace,Consolas,monospace;font-size:10px;padding:5px 2px;${isNaPan ? "background:#fee2e2;color:#991b1b;font-weight:800;" : ""}">${escapeHtml(x.pan || "NA")}</td>
+            <td class="right" style="font-variant-numeric:tabular-nums;white-space:nowrap;font-size:10.5px;padding:5px 4px;">${fmtAmount(x.amount_credited)}</td>
+            <td class="center" style="white-space:nowrap;font-size:9.8px;padding:5px 2px;">${escapeHtml(x.date_credited || "—")}</td>
+            <td class="center" style="font-size:10px;padding:5px 2px;">${escapeHtml(x.month || "—")}</td>
+            <td class="center" style="font-size:10px;padding:5px 2px;">${escapeHtml(x.payment_code || "—")}</td>
+            <td style="font-size:10px;padding:5px 3px;line-height:1.2;overflow-wrap:anywhere;">${escapeHtml(x.nature || "—")}</td>
+            <td class="center" style="font-weight:700;color:#1e3a8a;font-size:10px;padding:5px 2px;">${escapeHtml(x.tds_rate || "—")}</td>
+            <td class="right" style="font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:700;color:#047857;font-size:10.5px;padding:5px 4px;">${fmtAmount(x.tds_amount)}</td>
+            <td class="center" style="padding:5px 2px;"><span class="badge badge-mismatch" style="font-size:9.5px;padding:2px 4px;white-space:nowrap;">${escapeHtml(x.section_code || "—")}</span></td>
+            <td class="center" style="white-space:nowrap;padding:5px 2px;">
+              <button type="button" class="btn btn-secondary btn-sm tds-edit-btn" data-id="${escapeHtml(x.tds_id)}" style="padding:2px 5px;font-size:9.5px;">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm tds-del-btn" data-id="${escapeHtml(x.tds_id)}" style="padding:2px 5px;font-size:9.5px;margin-left:2px;">Del</button>
             </td>
           </tr>`;
         }).join("")

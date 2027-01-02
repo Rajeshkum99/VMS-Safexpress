@@ -96,12 +96,13 @@ class GstLoginStore:
         return False
 
     def import_from_excel(self, file_bytes: bytes, filename: str) -> dict[str, Any]:
-        """Import GST Portal Logins from .xlsx, .xlsm, .xls, or .csv sheet."""
+        """Import GST Portal Logins from .xlsx, .xlsm, .xls, .csv, .pdf, or image (with Gemini AI fallback)."""
         import csv
         import io
 
         low = (filename or "").lower()
         rows: list[list[Any]] = []
+        is_media = low.endswith((".pdf", ".png", ".jpg", ".jpeg", ".webp"))
         if low.endswith((".xlsx", ".xlsm")):
             from openpyxl import load_workbook
             wb = load_workbook(io.BytesIO(file_bytes), data_only=True)
@@ -115,8 +116,8 @@ class GstLoginStore:
                 rows.extend([[sh.cell_value(r, c) for c in range(sh.ncols)] for r in range(sh.nrows)])
         elif low.endswith(".csv"):
             rows = [r for r in csv.reader(io.StringIO(file_bytes.decode("utf-8-sig", errors="replace")))]
-        else:
-            raise ValueError("Unsupported file format. Please upload .xlsx, .xlsm, .xls, or .csv.")
+        elif not is_media:
+            raise ValueError("Unsupported file format. Please upload .xlsx, .xlsm, .xls, .csv, .pdf, or image.")
 
         hdr_idx = None
         cols: dict[str, int] = {}
@@ -142,44 +143,102 @@ class GstLoginStore:
                         cols["remarks"] = ci
                 break
 
-        if hdr_idx is None or "company_name" not in cols:
-            raise ValueError("Could not detect columns. Ensure sheet has Name/Company, State, GSTIN, GST Login ID, and Password headers.")
-
         added = 0
         updated = 0
-        for r_idx in range(hdr_idx + 1, len(rows)):
-            r = rows[r_idx]
-            def _g(k: str) -> str:
-                ci = cols.get(k)
-                if ci is None or ci >= len(r) or r[ci] is None:
-                    return ""
-                return str(r[ci]).strip()
-            comp = _g("company_name")
-            gstin = _g("gstin").upper()
-            uname = _g("gst_username")
-            if not comp or (not gstin and not uname):
-                continue
-            rem = _g("remarks")
-            if not rem:
-                # Capture trailing 'done' note outside mapped columns if present
-                for ci, v in enumerate(r):
-                    if ci not in cols.values() and v and str(v).strip().lower() in {"done", "ok", "active", "verified"}:
-                        rem = str(v).strip()
-                        break
-            existed = any(gstin and (x.get("gstin") or "").upper() == gstin for x in self.items)
-            self.upsert({
-                "company_name": comp,
-                "state": _g("state"),
-                "gstin": gstin,
-                "gst_username": uname,
-                "gst_password": _g("gst_password"),
-                "remarks": rem,
-            })
-            if existed:
-                updated += 1
-            else:
-                added += 1
+        if not is_media and hdr_idx is not None and "company_name" in cols:
+            for r_idx in range(hdr_idx + 1, len(rows)):
+                r = rows[r_idx]
+                def _g(k: str) -> str:
+                    ci = cols.get(k)
+                    if ci is None or ci >= len(r) or r[ci] is None:
+                        return ""
+                    return str(r[ci]).strip()
+                comp = _g("company_name")
+                gstin = _g("gstin").upper()
+                uname = _g("gst_username")
+                if not comp or (not gstin and not uname):
+                    continue
+                rem = _g("remarks")
+                if not rem:
+                    for ci, v in enumerate(r):
+                        if ci not in cols.values() and v and str(v).strip().lower() in {"done", "ok", "active", "verified"}:
+                            rem = str(v).strip()
+                            break
+                existed = any(gstin and (x.get("gstin") or "").upper() == gstin for x in self.items)
+                self.upsert({
+                    "company_name": comp,
+                    "state": _g("state"),
+                    "gstin": gstin,
+                    "gst_username": uname,
+                    "gst_password": _g("gst_password"),
+                    "remarks": rem,
+                })
+                if existed:
+                    updated += 1
+                else:
+                    added += 1
+        else:
+            # Gemini AI extraction fallback for PDF / Image / non-standard Excel layouts
+            ai_rows = self._ai_extract_logins(file_bytes, filename, rows)
+            for item in ai_rows:
+                comp = str(item.get("company_name") or "").strip()
+                gstin = str(item.get("gstin") or "").strip().upper()
+                uname = str(item.get("gst_username") or "").strip()
+                if not comp or (not gstin and not uname):
+                    continue
+                existed = any(gstin and (x.get("gstin") or "").upper() == gstin for x in self.items)
+                self.upsert({
+                    "company_name": comp,
+                    "state": str(item.get("state") or "").strip().upper(),
+                    "gstin": gstin,
+                    "gst_username": uname,
+                    "gst_password": str(item.get("gst_password") or ""),
+                    "remarks": str(item.get("remarks") or "").strip(),
+                })
+                if existed:
+                    updated += 1
+                else:
+                    added += 1
+
+        if added == 0 and updated == 0:
+            raise ValueError("No valid GST login rows found. Ensure file contains Company/Name, State, GSTIN, Login ID, and Password.")
 
         data = self.list_all()
         data["import_summary"] = {"filename": filename, "added": added, "updated": updated, "total": added + updated}
         return data
+
+    @staticmethod
+    def _ai_extract_logins(file_bytes: bytes, filename: str, rows: list[list[Any]]) -> list[dict[str, Any]]:
+        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+        if not api_key:
+            return []
+        prompt = (
+            "Extract all company GST portal login credentials from this file. "
+            "Return ONLY a JSON array of objects with exact keys:\n"
+            '[{"company_name":"","state":"","gstin":"","gst_username":"","gst_password":"","remarks":""}]\n'
+            "Use exact text as shown; do not invent credentials."
+        )
+        low = (filename or "").lower()
+        try:
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=api_key)
+            if low.endswith((".pdf", ".png", ".jpg", ".jpeg", ".webp")):
+                mime = "application/pdf" if low.endswith(".pdf") else ("image/png" if low.endswith(".png") else "image/jpeg")
+                contents = [types.Part.from_bytes(data=file_bytes, mime_type=mime), prompt]
+            else:
+                text_dump = "\n".join(" | ".join(str(c or "") for c in r) for r in rows[:200])
+                contents = [prompt + "\n\nDATA:\n" + text_dump[:24000]]
+            resp = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=contents,
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.0),
+            )
+            txt = (resp.text or "").strip()
+            if txt.startswith("```"):
+                txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.I)
+                txt = re.sub(r"\s*```$", "", txt)
+            parsed = json.loads(txt.strip())
+            return parsed if isinstance(parsed, list) else []
+        except Exception:
+            return []

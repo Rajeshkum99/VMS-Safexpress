@@ -620,3 +620,183 @@ def export_tds_group_excel(records: list[dict[str, Any]]) -> bytes:
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+_TDS_PAYMENT_CODE_MAP: dict[str, dict[str, str]] = {
+    "1002": {"section_code": "392", "nature": "Salary", "tds_rate": "Slab"},
+    "1006": {"section_code": "393", "nature": "Commission / Brokerage", "tds_rate": "2.00%"},
+    "1023": {"section_code": "393 (1)", "nature": "Contractor", "tds_rate": "1.00%"},
+    "1024": {"section_code": "393 (1)", "nature": "Contractor", "tds_rate": "2.00%"},
+    "1027": {"section_code": "393 (1)", "nature": "Professional", "tds_rate": "10.00%"},
+    "1019": {"section_code": "393 (1)", "nature": "Rent (Land / Building)", "tds_rate": "10.00%"},
+    "1018": {"section_code": "393 (1)", "nature": "Rent (Plant / Machinery)", "tds_rate": "2.00%"},
+    "1026": {"section_code": "393 (1)", "nature": "Technical Services", "tds_rate": "2.00%"},
+}
+
+
+def _pan_entity_type(pan: str) -> str:
+    p = str(pan or "").strip().upper()
+    if len(p) >= 4 and re.match(r"^[A-Z]{5}\d{4}[A-Z]$", p):
+        ch = p[3]
+        return {
+            "P": "Individual",
+            "H": "HUF",
+            "C": "Company",
+            "F": "Firm / LLP",
+            "A": "AOP",
+            "B": "BOI",
+            "T": "Trust",
+            "G": "Government",
+            "L": "Local Authority",
+            "J": "AJP",
+        }.get(ch, "Other")
+    return ""
+
+
+def _contractor_rate_for_pan(pan: str, deductee_name: str = "") -> tuple[str, str]:
+    """Return (payment_code, tds_rate) for Contractor under Sec 393(1) based on PAN 4th char or name."""
+    etype = _pan_entity_type(pan)
+    if etype in ("Individual", "HUF"):
+        return ("1023", "1.00%")
+    if etype in ("Company", "Firm / LLP", "AOP", "BOI", "Trust"):
+        return ("1023", "2.00%")
+    nl = str(deductee_name or "").lower()
+    if any(k in nl for k in ("pvt", "private", "ltd", "limited", "llp", "corp", "inc", "associates", "enterprises", "services", "security", "solutions", "agency")):
+        return ("1023", "2.00%")
+    return ("1023", "1.00%")
+
+
+def suggest_tds_classification(
+    deductee_name: str = "",
+    pan: str = "",
+    nature: str = "",
+    payment_code: str = "",
+    section_code: str = "",
+    existing_records: list[dict[str, Any]] | None = None,
+    use_ai: bool = True,
+) -> dict[str, Any]:
+    """Suggest Payment Code, Section Code, Nature of Deduction & TDS Rate using history + rules + Gemini AI."""
+    name_clean = str(deductee_name or "").strip()
+    pan_clean = str(pan or "").strip().upper()
+    nature_clean = str(nature or "").strip()
+    code_clean = str(payment_code or "").strip()
+    sec_clean = str(section_code or "").strip()
+    entity_type = _pan_entity_type(pan_clean)
+
+    # 1. Exact history match by Deductee Name (when user hasn't explicitly overridden Payment Code)
+    if existing_records and name_clean and not code_clean:
+        nl = name_clean.lower()
+        for r in existing_records:
+            if str(r.get("deductee_name") or "").strip().lower() == nl:
+                return {
+                    "ok": True,
+                    "source": "history",
+                    "pan": str(r.get("pan") or pan_clean or "NA").strip().upper(),
+                    "payment_code": str(r.get("payment_code") or "").strip(),
+                    "section_code": str(r.get("section_code") or "").strip(),
+                    "nature": str(r.get("nature") or "").strip(),
+                    "tds_rate": str(r.get("tds_rate") or "").strip(),
+                    "entity_type": entity_type or _pan_entity_type(str(r.get("pan") or "")),
+                    "reason": f"Matched existing record for '{name_clean}'.",
+                }
+
+    # 2. Direct rule match by Payment Code
+    if code_clean and code_clean in _TDS_PAYMENT_CODE_MAP:
+        meta = dict(_TDS_PAYMENT_CODE_MAP[code_clean])
+        if meta["nature"] == "Contractor":
+            _, rate = _contractor_rate_for_pan(pan_clean, name_clean)
+            if code_clean == "1024":
+                rate = "2.00%"
+            meta["tds_rate"] = rate
+        return {
+            "ok": True,
+            "source": "rule",
+            "payment_code": code_clean,
+            "section_code": meta["section_code"],
+            "nature": meta["nature"],
+            "tds_rate": meta["tds_rate"],
+            "entity_type": entity_type,
+            "reason": f"Standard mapping for Payment Code {code_clean} ({meta['nature']}).",
+        }
+
+    # 3. Gemini AI classification for Deductee Name / Nature / PAN
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+    if use_ai and api_key and (name_clean or nature_clean):
+        try:
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=api_key)
+            prompt = f"""You are an Indian Income Tax TDS compliance expert (Income-tax Act, 2025 / FY 2026-27 codes).
+Determine the exact TDS classification for the following deductee using these exact VMS group codes:
+- Payment Code 1002 | Section 392 | Nature: Salary | Rate: Slab
+- Payment Code 1006 | Section 393 | Nature: Commission / Brokerage | Rate: 2.00%
+- Payment Code 1023 | Section 393 (1) | Nature: Contractor | Rate: 1.00% (Individual/HUF, 4th PAN char P/H) OR 2.00% (Company/Firm/LLP/Others)
+- Payment Code 1024 | Section 393 (1) | Nature: Contractor | Rate: 2.00% (Other than Ind/HUF)
+- Payment Code 1027 | Section 393 (1) | Nature: Professional | Rate: 10.00%
+- Payment Code 1019 | Section 393 (1) | Nature: Rent (Land / Building) | Rate: 10.00%
+- Payment Code 1018 | Section 393 (1) | Nature: Rent (Plant / Machinery) | Rate: 2.00%
+- Payment Code 1026 | Section 393 (1) | Nature: Technical Services | Rate: 2.00%
+
+Input:
+- Deductee Name: {name_clean or "(not provided)"}
+- PAN: {pan_clean or "(not provided)"} (Entity Type from 4th char: {entity_type or "Unknown"})
+- Nature hint: {nature_clean or "(none)"}
+- Section hint: {sec_clean or "(none)"}
+- Payment Code hint: {code_clean or "(none)"}
+
+Rules:
+- CA / CS / Advocate / Legal / Audit / Consultant / Architect / Doctor / Tax / Accounting -> Professional (1027, 393 (1), 10.00%)
+- Security / Housekeeping / Manpower / Transport / Civil / Electrical / Maintenance / Repairs / Labour / Works / Contractor / Cleaning -> Contractor (1023, 393 (1), 1.00% for Ind/HUF else 2.00%)
+- Commission / Brokerage / Agent / Realty / Property Broker -> Commission / Brokerage (1006, 393, 2.00%)
+- Employee / Individual Salary -> Salary (1002, 392, Slab)
+- Rent / Lease / Landlord -> Rent (1019, 393 (1), 10.00%)
+- If PAN is missing/NA and Deductee is not clearly exempt, note it briefly in reason (keep standard statutory rate in tds_rate).
+
+Return ONLY a valid JSON object with exact keys:
+{{"payment_code": "...", "section_code": "...", "nature": "...", "tds_rate": "...", "reason": "..."}}"""
+            resp = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=[prompt],
+                config=types.GenerateContentConfig(temperature=0.0, response_mime_type="application/json"),
+            )
+            raw = (getattr(resp, "text", "") or "").strip()
+            raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I).strip()
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict) and parsed.get("payment_code"):
+                return {
+                    "ok": True,
+                    "source": "ai",
+                    "payment_code": str(parsed.get("payment_code") or "").strip(),
+                    "section_code": str(parsed.get("section_code") or "").strip(),
+                    "nature": str(parsed.get("nature") or "").strip(),
+                    "tds_rate": str(parsed.get("tds_rate") or "").strip(),
+                    "entity_type": entity_type,
+                    "reason": str(parsed.get("reason") or "Suggested by Gemini AI (gemini-2.5-flash).").strip(),
+                }
+        except Exception:
+            pass
+
+    # 4. Deterministic keyword fallback (works even offline / without API)
+    blob = f"{name_clean} {nature_clean}".lower()
+    if any(k in blob for k in ("salary", "payroll", "employee", "wages")):
+        return {"ok": True, "source": "rule", "payment_code": "1002", "section_code": "392", "nature": "Salary", "tds_rate": "Slab", "entity_type": entity_type, "reason": "Keyword match: Salary (Sec 392, Code 1002, Slab)."}
+    if any(k in blob for k in ("commission", "broker", "agency", "realty")):
+        return {"ok": True, "source": "rule", "payment_code": "1006", "section_code": "393", "nature": "Commission / Brokerage", "tds_rate": "2.00%", "entity_type": entity_type, "reason": "Keyword match: Commission / Brokerage (Sec 393, Code 1006, 2.00%)."}
+    if any(k in blob for k in ("prof", "ca ", "chartered", "advocate", "legal", "law ", "audit", "consult", "architect", "tax", "account", "doctor", "hospital", "advisory", "co.", "associates")):
+        return {"ok": True, "source": "rule", "payment_code": "1027", "section_code": "393 (1)", "nature": "Professional", "tds_rate": "10.00%", "entity_type": entity_type, "reason": "Keyword match: Professional services (Sec 393 (1), Code 1027, 10.00%)."}
+    if any(k in blob for k in ("rent", "lease", "landlord", "property")):
+        return {"ok": True, "source": "rule", "payment_code": "1019", "section_code": "393 (1)", "nature": "Rent (Land / Building)", "tds_rate": "10.00%", "entity_type": entity_type, "reason": "Keyword match: Rent (Sec 393 (1), Code 1019, 10.00%)."}
+    if any(k in blob for k in ("tech", "software", "it ", "hosting", "cloud", "maintenance")):
+        return {"ok": True, "source": "rule", "payment_code": "1026", "section_code": "393 (1)", "nature": "Technical Services", "tds_rate": "2.00%", "entity_type": entity_type, "reason": "Keyword match: Technical Services (Sec 393 (1), Code 1026, 2.00%)."}
+    pc, rt = _contractor_rate_for_pan(pan_clean, name_clean)
+    return {
+        "ok": True,
+        "source": "rule",
+        "payment_code": pc,
+        "section_code": "393 (1)",
+        "nature": "Contractor",
+        "tds_rate": rt,
+        "entity_type": entity_type,
+        "reason": f"Default Contractor rule ({entity_type or 'Ind/Co check'}): Sec 393 (1), Code {pc}, {rt}.",
+    }

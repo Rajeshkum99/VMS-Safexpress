@@ -2373,7 +2373,13 @@
                 </div>
                 <div>
                   <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">TDS Rate (e.g. 1.00% or Slab)</label>
-                  <input type="text" id="tds-f-rate" placeholder="1.00% / 2.00% / 10.00% / Slab" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <input type="text" id="tds-f-rate" list="tds-rate-list" placeholder="1.00% / 2.00% / 10.00% / Slab" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <datalist id="tds-rate-list">
+                    <option value="1.00%"></option>
+                    <option value="2.00%"></option>
+                    <option value="10.00%"></option>
+                    <option value="Slab"></option>
+                  </datalist>
                 </div>
                 <div>
                   <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">TDS Amount (blank = auto)</label>
@@ -2385,21 +2391,47 @@
                 </div>
                 <div>
                   <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Payment Code</label>
-                  <input type="text" id="tds-f-code" placeholder="1023 / 1027 / 1002" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <input type="text" id="tds-f-code" list="tds-code-list" placeholder="1023 / 1027 / 1002" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <datalist id="tds-code-list">
+                    <option value="1023">Contractor (Sec 393 (1) - 1%/2%)</option>
+                    <option value="1024">Contractor Others (Sec 393 (1) - 2%)</option>
+                    <option value="1027">Professional (Sec 393 (1) - 10%)</option>
+                    <option value="1002">Salary (Sec 392 - Slab)</option>
+                    <option value="1006">Commission / Brokerage (Sec 393 - 2%)</option>
+                    <option value="1019">Rent - Land/Building (Sec 393 (1) - 10%)</option>
+                    <option value="1026">Technical Services (Sec 393 (1) - 2%)</option>
+                  </datalist>
                 </div>
                 <div>
                   <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Section Code</label>
-                  <input type="text" id="tds-f-sec" placeholder="393 (1) / 392" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <input type="text" id="tds-f-sec" list="tds-sec-list" placeholder="393 (1) / 392" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <datalist id="tds-sec-list">
+                    <option value="393 (1)"></option>
+                    <option value="393"></option>
+                    <option value="392"></option>
+                  </datalist>
                 </div>
                 <div style="grid-column:span 3;">
                   <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Nature of Deduction</label>
-                  <input type="text" id="tds-f-nature" placeholder="Contractor / Professional / Salary / Commission / Brokerage" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <input type="text" id="tds-f-nature" list="tds-nature-list" placeholder="Contractor / Professional / Salary / Commission / Brokerage" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;" />
+                  <datalist id="tds-nature-list">
+                    <option value="Contractor"></option>
+                    <option value="Professional"></option>
+                    <option value="Salary"></option>
+                    <option value="Commission / Brokerage"></option>
+                    <option value="Rent (Land / Building)"></option>
+                    <option value="Technical Services"></option>
+                  </datalist>
                 </div>
               </div>
+              <div id="tds-ai-hint" style="margin-top:8px;font-size:11px;color:#1e3a8a;min-height:16px;"></div>
             </div>
-            <div style="background:#fff;border-top:1px solid #e2e8f0;padding:10px 16px;display:flex;justify-content:flex-end;gap:8px;">
-              <button id="tds-modal-cancel" type="button" class="btn btn-secondary" style="padding:5px 12px;font-size:12px;">Cancel</button>
-              <button id="tds-modal-save" type="button" class="btn btn-success" style="padding:5px 14px;font-size:12px;font-weight:700;">Save Entry</button>
+            <div style="background:#fff;border-top:1px solid #e2e8f0;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <button id="tds-ai-suggest-btn" type="button" class="btn btn-primary" style="padding:5px 12px;font-size:11.5px;font-weight:700;background:linear-gradient(135deg,#4f46e5,#2563eb);border:none;">✨ AI Auto-Fetch Code, Section &amp; Rate</button>
+              <div style="display:flex;gap:8px;">
+                <button id="tds-modal-cancel" type="button" class="btn btn-secondary" style="padding:5px 12px;font-size:12px;">Cancel</button>
+                <button id="tds-modal-save" type="button" class="btn btn-success" style="padding:5px 14px;font-size:12px;font-weight:700;">Save Entry</button>
+              </div>
             </div>
           </div>
         </div>
@@ -2849,6 +2881,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=125"></script>
+  <script src="/static/app.js?v=126"></script>
 </body>
 </html>

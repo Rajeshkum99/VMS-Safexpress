@@ -25,7 +25,7 @@ from vms.gst_reco_group import GstRecoGroupStore, parse_gst_document
 from vms.gst_reco_group_exporter import export_gst_reco_excel
 from vms.gst_reco_monthly import GstRecoMonthlyStore, export_gst_reco_monthly_excel
 from vms.gst_login_store import GstLoginStore
-from vms.tds_group_store import TdsGroupStore, export_tds_group_excel
+from vms.tds_group_store import TdsGroupStore, export_tds_group_excel, suggest_tds_classification
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
@@ -3106,6 +3106,29 @@ async def api_upload_tds_group(file: UploadFile = File(...), replace: bool = For
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to parse TDS file: {exc}") from exc
     return JSONResponse({"ok": True, **data})
+
+
+class TdsSuggestPayload(BaseModel):
+    deductee_name: str = ""
+    pan: str = ""
+    nature: str = ""
+    payment_code: str = ""
+    section_code: str = ""
+    use_ai: bool = True
+
+
+@app.post("/api/tds-group/ai-suggest")
+def api_suggest_tds_group(payload: TdsSuggestPayload) -> JSONResponse:
+    res = suggest_tds_classification(
+        deductee_name=payload.deductee_name,
+        pan=payload.pan,
+        nature=payload.nature,
+        payment_code=payload.payment_code,
+        section_code=payload.section_code,
+        existing_records=tds_group_store.items,
+        use_ai=payload.use_ai,
+    )
+    return JSONResponse(res)
 
 
 @app.get("/api/tds-group/download")

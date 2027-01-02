@@ -8113,6 +8113,7 @@
     grgSet("tds-f-tds", rec?.tds_amount ?? "");
     grgSet("tds-f-sec", rec?.section_code || "");
     if (el("tds-modal-title")) el("tds-modal-title").textContent = rec ? `Edit TDS Entry — ${rec.deductee_name}` : "Add TDS Deduction Entry";
+    if (el("tds-ai-hint")) el("tds-ai-hint").textContent = "";
     el("tds-modal")?.classList.remove("hidden");
   };
   const autoCalcTdsField = () => {
@@ -8125,27 +8126,102 @@
   };
   if (el("tds-f-amt")) el("tds-f-amt").addEventListener("input", autoCalcTdsField);
   if (el("tds-f-rate")) el("tds-f-rate").addEventListener("input", autoCalcTdsField);
+  const setTdsAiHint = (msg, tone = "#1e3a8a") => {
+    const h = el("tds-ai-hint");
+    if (!h) return;
+    h.style.color = tone;
+    h.textContent = msg || "";
+  };
+  let _tdsAiBusy = false;
+  const fetchTdsAiSuggest = async (force = false) => {
+    const ded = (el("tds-f-deductee")?.value || "").trim();
+    const pan = (el("tds-f-pan")?.value || "").trim().toUpperCase();
+    const nat = (el("tds-f-nature")?.value || "").trim();
+    const code = (el("tds-f-code")?.value || "").trim();
+    const sec = (el("tds-f-sec")?.value || "").trim();
+    if (!ded && !nat && !code) return;
+    if (_tdsAiBusy) return;
+    _tdsAiBusy = true;
+    const btn = el("tds-ai-suggest-btn");
+    if (btn) btn.textContent = "⏳ Fetching...";
+    setTdsAiHint("Checking history & AI for Payment Code, Section, Nature & TDS Rate...", "#475569");
+    try {
+      const res = await fetch("/api/tds-group/ai-suggest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deductee_name: ded, pan, nature: nat, payment_code: force ? "" : code, section_code: force ? "" : sec, use_ai: true }),
+      });
+      if (!res.ok) throw new Error("Suggest failed");
+      const data = await res.json();
+      const isEdit = Boolean((el("tds-edit-id")?.value || "").trim());
+      const apply = (id, val) => {
+        const inp = el(id);
+        if (!inp || !val) return;
+        if (force || !isEdit || !inp.value.trim()) inp.value = val;
+      };
+      if (data.pan && (!el("tds-f-pan")?.value.trim() || el("tds-f-pan")?.value.trim().toUpperCase() === "NA")) {
+        apply("tds-f-pan", data.pan);
+      }
+      apply("tds-f-code", data.payment_code);
+      apply("tds-f-sec", data.section_code);
+      apply("tds-f-nature", data.nature);
+      apply("tds-f-rate", data.tds_rate);
+      autoCalcTdsField();
+      const tag = data.source === "ai" ? "✨ AI (Gemini)" : data.source === "history" ? "📚 Matched History" : "⚡ Auto Rule";
+      setTdsAiHint(`${tag}: ${data.reason || "Fields updated."}`, data.source === "ai" ? "#4338ca" : "#047857");
+    } catch (_) {
+      setTdsAiHint("Could not fetch AI suggestion right now.", "#b91c1c");
+    } finally {
+      _tdsAiBusy = false;
+      if (btn) btn.textContent = "✨ AI Auto-Fetch Code, Section & Rate";
+    }
+  };
   const autoFillTdsByDeductee = () => {
     const name = (el("tds-f-deductee")?.value || "").trim().toLowerCase();
     if (!name) return;
     const match = (_tdsData.records || []).find((r) => String(r.deductee_name || "").trim().toLowerCase() === name);
-    if (!match) return;
+    if (match) {
+      const isEdit = Boolean((el("tds-edit-id")?.value || "").trim());
+      const setIf = (id, val) => {
+        const inp = el(id);
+        if (!inp || !val) return;
+        if (!isEdit || !inp.value.trim()) inp.value = val;
+      };
+      setIf("tds-f-pan", match.pan);
+      setIf("tds-f-code", match.payment_code);
+      setIf("tds-f-sec", match.section_code);
+      setIf("tds-f-nature", match.nature);
+      setIf("tds-f-rate", match.tds_rate);
+      autoCalcTdsField();
+      setTdsAiHint(`📚 Matched existing record for "${match.deductee_name}".`, "#047857");
+      return;
+    }
     const isEdit = Boolean((el("tds-edit-id")?.value || "").trim());
-    const setIf = (id, val) => {
-      const inp = el(id);
-      if (!inp || !val) return;
-      if (!isEdit || !inp.value.trim()) inp.value = val;
-    };
-    setIf("tds-f-pan", match.pan);
-    setIf("tds-f-code", match.payment_code);
-    setIf("tds-f-sec", match.section_code);
-    setIf("tds-f-nature", match.nature);
-    setIf("tds-f-rate", match.tds_rate);
-    autoCalcTdsField();
+    if (!isEdit || !(el("tds-f-code")?.value || "").trim()) {
+      fetchTdsAiSuggest(false);
+    }
   };
   if (el("tds-f-deductee")) {
     el("tds-f-deductee").addEventListener("change", autoFillTdsByDeductee);
     el("tds-f-deductee").addEventListener("blur", autoFillTdsByDeductee);
+  }
+  if (el("tds-f-pan")) {
+    el("tds-f-pan").addEventListener("change", () => {
+      if ((el("tds-f-deductee")?.value || "").trim() || (el("tds-f-code")?.value || "").trim()) fetchTdsAiSuggest(false);
+    });
+  }
+  if (el("tds-f-code")) {
+    el("tds-f-code").addEventListener("change", () => {
+      if ((el("tds-f-code")?.value || "").trim()) fetchTdsAiSuggest(false);
+    });
+  }
+  if (el("tds-f-nature")) {
+    el("tds-f-nature").addEventListener("change", () => {
+      if ((el("tds-f-nature")?.value || "").trim()) fetchTdsAiSuggest(false);
+    });
+  }
+  if (el("tds-ai-suggest-btn")) {
+    el("tds-ai-suggest-btn").addEventListener("click", () => fetchTdsAiSuggest(true));
   }
   if (el("tds-add-btn")) el("tds-add-btn").addEventListener("click", () => openTdsModal(null));
   ["tds-modal-close", "tds-modal-cancel"].forEach((id) => {

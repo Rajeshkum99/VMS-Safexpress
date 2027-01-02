@@ -7987,6 +7987,9 @@
     if (el("tds-download-btn")) {
       el("tds-download-btn").href = `/api/tds-group/download?company=${encodeURIComponent(cf)}&month=${encodeURIComponent(mf)}&section=${encodeURIComponent(sf)}`;
     }
+    if (el("tds-download-fmt-btn")) {
+      el("tds-download-fmt-btn").href = `/api/tds-group/download-format?company=${encodeURIComponent(cf)}&month=${encodeURIComponent(mf)}&section=${encodeURIComponent(sf)}`;
+    }
 
     _populateTdsColFilters();
 

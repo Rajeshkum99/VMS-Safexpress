@@ -25,7 +25,12 @@ from vms.gst_reco_group import GstRecoGroupStore, parse_gst_document
 from vms.gst_reco_group_exporter import export_gst_reco_excel
 from vms.gst_reco_monthly import GstRecoMonthlyStore, export_gst_reco_monthly_excel
 from vms.gst_login_store import GstLoginStore
-from vms.tds_group_store import TdsGroupStore, export_tds_group_excel, suggest_tds_classification
+from vms.tds_group_store import (
+    TdsGroupStore,
+    export_tds_group_excel,
+    export_tds_group_format_excel,
+    suggest_tds_classification,
+)
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
@@ -3140,6 +3145,23 @@ def api_suggest_tds_group(payload: TdsSuggestPayload) -> JSONResponse:
         use_ai=payload.use_ai,
     )
     return JSONResponse(res)
+
+
+@app.get("/api/tds-group/download-format")
+def api_download_tds_group_format_excel(company: str = "all", month: str = "all", section: str = "all") -> Response:
+    recs = tds_group_store.items
+    if company and company != "all":
+        recs = [x for x in recs if (x.get("company_name") or "") == company]
+    if month and month != "all":
+        recs = [x for x in recs if (x.get("month") or "") == month]
+    if section and section != "all":
+        recs = [x for x in recs if (x.get("section_code") or "") == section]
+    xlsx_bytes = export_tds_group_format_excel(recs)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="VMS_TDS_Monthly_Yearly_Format.xlsx"'},
+    )
 
 
 @app.get("/api/tds-group/download")

@@ -812,3 +812,240 @@ Return ONLY a valid JSON object with exact keys:
         "entity_type": entity_type,
         "reason": f"Default Contractor rule ({entity_type or 'Ind/Co check'}): Sec 393 (1), Code {pc}, {rt}.",
     }
+
+
+def export_tds_group_format_excel(records: list[dict[str, Any]]) -> bytes:
+    """Export Monthly & Yearly TDS Excel report using the exact 10 user-requested headings."""
+    headers = [
+        "Company Name",
+        "Name",
+        "PAN",
+        "Date of Credited",
+        "Nature of Deduction",
+        "Payment Code",
+        "TDS Rate",
+        "Section code",
+        "Amount of credited",
+        "TDS Amount",
+    ]
+    col_widths = [38, 34, 14, 15, 22, 13, 11, 13, 18, 15]
+    fy_order = [
+        "April", "May", "June", "July", "August", "September",
+        "October", "November", "December", "January", "February", "March",
+    ]
+    month_alias = {
+        "apr": "April", "april": "April",
+        "may": "May",
+        "jun": "June", "june": "June",
+        "jul": "July", "july": "July",
+        "aug": "August", "august": "August",
+        "sep": "September", "sept": "September", "september": "September",
+        "oct": "October", "october": "October",
+        "nov": "November", "november": "November",
+        "dec": "December", "december": "December",
+        "jan": "January", "january": "January",
+        "feb": "February", "february": "February",
+        "mar": "March", "march": "March",
+    }
+
+    def _norm_month(val: str) -> str:
+        raw = str(val or "").strip().lower()
+        return month_alias.get(raw, month_alias.get(raw[:3], str(val or "").strip() or "Unassigned"))
+
+    navy = PatternFill("solid", fgColor="0F172A")
+    hdr_fill = PatternFill("solid", fgColor="1E3A8A")
+    zebra = PatternFill("solid", fgColor="F8FAFC")
+    tot_fill = PatternFill("solid", fgColor="E2E8F0")
+    warn_fill = PatternFill("solid", fgColor="FEE2E2")
+    kpi_fill = PatternFill("solid", fgColor="EFF6FF")
+
+    def _style_page(ws_obj: Any, fit_h: int = 0) -> None:
+        ws_obj.page_setup.orientation = ws_obj.ORIENTATION_LANDSCAPE
+        ws_obj.page_setup.fitToWidth = 1
+        ws_obj.page_setup.fitToHeight = fit_h
+        ws_obj.sheet_properties.pageSetUpPr.fitToPage = True
+
+    def _write_format_sheet(ws: Any, rows: list[dict[str, Any]], total_label: str) -> None:
+        for ci, h in enumerate(headers, start=1):
+            c = ws.cell(row=1, column=ci, value=h)
+            c.fill = navy
+            c.font = Font(bold=True, color="FFFFFF", size=10.5)
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.border = THIN_BORDER
+        ws.row_dimensions[1].height = 24
+        for idx, r in enumerate(rows, start=2):
+            vals = [
+                r.get("company_name", ""),
+                r.get("deductee_name", ""),
+                r.get("pan", "NA"),
+                r.get("date_credited", ""),
+                r.get("nature", ""),
+                r.get("payment_code", ""),
+                r.get("tds_rate", ""),
+                r.get("section_code", ""),
+                float(r.get("amount_credited") or 0),
+                float(r.get("tds_amount") or 0),
+            ]
+            for ci, v in enumerate(vals, start=1):
+                c = ws.cell(row=idx, column=ci, value=v)
+                c.border = THIN_BORDER
+                c.font = Font(size=10)
+                if ci in (3, 4, 6, 7, 8):
+                    c.alignment = Alignment(horizontal="center", vertical="center")
+                elif ci in (9, 10):
+                    c.number_format = INDIAN_FMT
+                    c.alignment = Alignment(horizontal="right", vertical="center")
+                else:
+                    c.alignment = Alignment(horizontal="left", vertical="center")
+                if ci == 3 and str(v or "").strip().upper() in {"", "NA", "N/A", "-"}:
+                    c.fill = warn_fill
+                    c.font = Font(bold=True, color="991B1B", size=10)
+                elif idx % 2 == 0:
+                    c.fill = zebra
+        if rows:
+            tr = 2 + len(rows)
+            ws.merge_cells(start_row=tr, start_column=1, end_row=tr, end_column=8)
+            lbl = ws.cell(row=tr, column=1, value=f"{total_label} ({len(rows)} entries)")
+            lbl.alignment = Alignment(horizontal="right", vertical="center")
+            ca = ws.cell(row=tr, column=9, value=f"=SUM(I2:I{tr-1})")
+            ca.number_format = INDIAN_FMT
+            ca.alignment = Alignment(horizontal="right", vertical="center")
+            ct = ws.cell(row=tr, column=10, value=f"=SUM(J2:J{tr-1})")
+            ct.number_format = INDIAN_FMT
+            ct.alignment = Alignment(horizontal="right", vertical="center")
+            for ci in range(1, 11):
+                c = ws.cell(row=tr, column=ci)
+                c.fill = tot_fill
+                c.font = Font(bold=True, size=10.5)
+                c.border = TOTAL_BORDER
+        for ci, w in enumerate(col_widths, start=1):
+            ws.column_dimensions[get_column_letter(ci)].width = w
+        ws.auto_filter.ref = f"A1:J{max(1, 1 + len(rows))}"
+        ws.freeze_panes = "C2"
+        _style_page(ws, fit_h=0)
+
+    def _sort_key(r: dict[str, Any]) -> tuple[int, str, str]:
+        m = _norm_month(r.get("month", ""))
+        mi = fy_order.index(m) if m in fy_order else 99
+        return (mi, str(r.get("company_name", "")).lower(), str(r.get("deductee_name", "")).lower())
+
+    sorted_recs = sorted(records, key=_sort_key)
+
+    by_month: dict[str, list[dict[str, Any]]] = {}
+    for r in sorted_recs:
+        m = _norm_month(r.get("month", ""))
+        by_month.setdefault(m, []).append(r)
+
+    ordered_months = [m for m in fy_order if m in by_month] + sorted(
+        m for m in by_month if m not in fy_order
+    )
+
+    wb = Workbook()
+
+    # Sheet 1: Yearly Summary (formula-linked to each monthly sheet & Yearly (All))
+    ws_sum = wb.active
+    ws_sum.title = "Yearly Summary"
+    ws_sum.merge_cells("A1:E1")
+    t1 = ws_sum.cell(row=1, column=1, value="TDS GROUP COMPANIES — MONTHLY & YEARLY SUMMARY")
+    t1.fill = navy
+    t1.font = Font(bold=True, color="FFFFFF", size=13)
+    t1.alignment = Alignment(horizontal="left", vertical="center")
+    ws_sum.row_dimensions[1].height = 28
+
+    for ci, h in enumerate(["S.No.", "Month / Sheet", "Entries", "Amount of credited (₹)", "TDS Amount (₹)"], start=1):
+        c = ws_sum.cell(row=3, column=ci, value=h)
+        c.fill = hdr_fill
+        c.font = Font(bold=True, color="FFFFFF", size=10.5)
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = THIN_BORDER
+    sr = 4
+    for idx, m in enumerate(ordered_months, start=1):
+        safe_name = m[:31].replace("'", "''")
+        m_last = max(2, 1 + len(by_month[m]))
+        ws_sum.cell(row=sr, column=1, value=idx).alignment = Alignment(horizontal="center")
+        ws_sum.cell(row=sr, column=2, value=m).font = Font(bold=True)
+        ws_sum.cell(row=sr, column=3, value=f"=COUNTA('{safe_name}'!A2:A{m_last})").alignment = Alignment(horizontal="center")
+        ca = ws_sum.cell(row=sr, column=4, value=f"=SUM('{safe_name}'!I2:I{m_last})")
+        ca.number_format = INDIAN_FMT
+        ca.alignment = Alignment(horizontal="right")
+        ct = ws_sum.cell(row=sr, column=5, value=f"=SUM('{safe_name}'!J2:J{m_last})")
+        ct.number_format = INDIAN_FMT
+        ct.alignment = Alignment(horizontal="right")
+        for ci in range(1, 6):
+            c = ws_sum.cell(row=sr, column=ci)
+            c.border = THIN_BORDER
+            if idx % 2 == 0:
+                c.fill = zebra
+        sr += 1
+    if ordered_months:
+        ws_sum.merge_cells(start_row=sr, start_column=1, end_row=sr, end_column=2)
+        ws_sum.cell(row=sr, column=1, value="YEARLY GRAND TOTAL").alignment = Alignment(horizontal="right")
+        ws_sum.cell(row=sr, column=3, value=f"=SUM(C4:C{sr-1})").alignment = Alignment(horizontal="center")
+        ws_sum.cell(row=sr, column=4, value=f"=SUM(D4:D{sr-1})").number_format = INDIAN_FMT
+        ws_sum.cell(row=sr, column=4).alignment = Alignment(horizontal="right")
+        ws_sum.cell(row=sr, column=5, value=f"=SUM(E4:E{sr-1})").number_format = INDIAN_FMT
+        ws_sum.cell(row=sr, column=5).alignment = Alignment(horizontal="right")
+        for ci in range(1, 6):
+            c = ws_sum.cell(row=sr, column=ci)
+            c.fill = tot_fill
+            c.font = Font(bold=True, size=10.5)
+            c.border = TOTAL_BORDER
+
+    # Company-wise summary linked to Yearly (All)
+    last_y = max(2, 1 + len(sorted_recs))
+    co_hdr = sr + 2
+    ws_sum.merge_cells(start_row=co_hdr, start_column=1, end_row=co_hdr, end_column=5)
+    ch = ws_sum.cell(row=co_hdr, column=1, value="COMPANY-WISE YEARLY TOTALS (LINKED TO 'Yearly (All)')")
+    ch.fill = hdr_fill
+    ch.font = Font(bold=True, color="FFFFFF", size=10.5)
+    ch.alignment = Alignment(horizontal="left", vertical="center")
+    for ci, h in enumerate(["S.No.", "Company Name", "Entries", "Amount of credited (₹)", "TDS Amount (₹)"], start=1):
+        c = ws_sum.cell(row=co_hdr + 1, column=ci, value=h)
+        c.fill = kpi_fill
+        c.font = Font(bold=True, color="0F172A", size=10)
+        c.alignment = Alignment(horizontal="center", vertical="center")
+        c.border = THIN_BORDER
+    companies = sorted({str(r.get("company_name") or "").strip() for r in sorted_recs if str(r.get("company_name") or "").strip()})
+    cr = co_hdr + 2
+    for idx, co in enumerate(companies, start=1):
+        ws_sum.cell(row=cr, column=1, value=idx).alignment = Alignment(horizontal="center")
+        ws_sum.cell(row=cr, column=2, value=co)
+        ws_sum.cell(row=cr, column=3, value=f"=COUNTIF('Yearly (All)'!$A$2:$A${last_y},B{cr})").alignment = Alignment(horizontal="center")
+        ca = ws_sum.cell(row=cr, column=4, value=f"=SUMIF('Yearly (All)'!$A$2:$A${last_y},B{cr},'Yearly (All)'!$I$2:$I${last_y})")
+        ca.number_format = INDIAN_FMT
+        ca.alignment = Alignment(horizontal="right")
+        ct = ws_sum.cell(row=cr, column=5, value=f"=SUMIF('Yearly (All)'!$A$2:$A${last_y},B{cr},'Yearly (All)'!$J$2:$J${last_y})")
+        ct.number_format = INDIAN_FMT
+        ct.alignment = Alignment(horizontal="right")
+        for ci in range(1, 6):
+            ws_sum.cell(row=cr, column=ci).border = THIN_BORDER
+        cr += 1
+    if companies:
+        ws_sum.merge_cells(start_row=cr, start_column=1, end_row=cr, end_column=2)
+        ws_sum.cell(row=cr, column=1, value="TOTAL").alignment = Alignment(horizontal="right")
+        ws_sum.cell(row=cr, column=3, value=f"=SUM(C{co_hdr+2}:C{cr-1})").alignment = Alignment(horizontal="center")
+        ws_sum.cell(row=cr, column=4, value=f"=SUM(D{co_hdr+2}:D{cr-1})").number_format = INDIAN_FMT
+        ws_sum.cell(row=cr, column=4).alignment = Alignment(horizontal="right")
+        ws_sum.cell(row=cr, column=5, value=f"=SUM(E{co_hdr+2}:E{cr-1})").number_format = INDIAN_FMT
+        ws_sum.cell(row=cr, column=5).alignment = Alignment(horizontal="right")
+        for ci in range(1, 6):
+            c = ws_sum.cell(row=cr, column=ci)
+            c.fill = tot_fill
+            c.font = Font(bold=True, size=10.5)
+            c.border = TOTAL_BORDER
+    for ci, w in enumerate([8, 42, 12, 22, 18], start=1):
+        ws_sum.column_dimensions[get_column_letter(ci)].width = w
+    _style_page(ws_sum, fit_h=0)
+
+    # Sheet 2: Yearly (All) with exact 10 columns
+    ws_all = wb.create_sheet("Yearly (All)")
+    _write_format_sheet(ws_all, sorted_recs, "YEARLY TOTAL")
+
+    # Sheet 3+: One sheet per month present (exact 10 columns)
+    for m in ordered_months:
+        ws_mo = wb.create_sheet(m[:31])
+        _write_format_sheet(ws_mo, by_month[m], f"{m.upper()} TOTAL")
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

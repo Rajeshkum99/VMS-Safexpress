@@ -103,9 +103,6 @@
         <button class="nav-item" data-view="gst-reco-group" type="button">
           <span>GST Reco (Group)</span>
         </button>
-        <button class="nav-item" data-view="vendor-statements" type="button">
-          <span>Vendor Statements</span>
-        </button>
         <button class="nav-item" data-view="fds" type="button">
           <span>Fixed Deposit (FD)</span>
         </button>
@@ -184,6 +181,7 @@
             <button type="button" class="btn btn-secondary vd-shell-tab" data-vd-shell="master" style="padding:6px 14px;font-size:12px;font-weight:700;">Vendor Master Management</button>
             <button type="button" class="btn btn-secondary vd-shell-tab" data-vd-shell="comparison" style="padding:6px 14px;font-size:12px;font-weight:700;">SafeXpress vs Assetmax Comparison</button>
             <button type="button" class="btn btn-secondary vd-shell-tab" data-vd-shell="creditors" style="padding:6px 14px;font-size:12px;font-weight:700;">Sundry Creditors Report</button>
+            <button type="button" class="btn btn-secondary vd-shell-tab" data-vd-shell="vendor-statements" style="padding:6px 14px;font-size:12px;font-weight:700;">Vendor Statements</button>
           </div>
           <div id="vd-shell-dashboard">
           <div id="dashboard-empty" class="card empty-banner">
@@ -748,6 +746,108 @@
                 <tbody id="both-zero-tbody">
                   <tr><td colspan="7" class="center">No both-side zero balance vendors found.</td></tr>
                 </tbody>
+              </table>
+            </div>
+          </div>
+          </div>
+          <div id="vd-shell-vendor-statements" class="hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>Vendor Statements — Multi-Format Upload &amp; Vendor Directory</h2>
+                <span class="hint">Upload any vendor statement format (.xlsx, .xls, .csv, .pdf, images) — auto-parsed &amp; saved by Vendor</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="hint" id="vs-count-meta">0 vendor statement(s) saved</span>
+                <a href="/api/vendor-statements/download" target="_blank" class="btn btn-primary" style="text-decoration:none;padding:6px 12px;font-size:12px;">Download Excel (.xlsx)</a>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+              <div style="flex:1;min-width:210px;">
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:700;">Vendor Name (optional — auto-detected from file)</label>
+                <input type="text" id="vs-vendor-name" placeholder="e.g. LOKESH KUMAR K S or WORK STATION" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
+              </div>
+              <div style="flex:1;min-width:230px;">
+                <label class="hint" style="display:block;margin-bottom:4px;font-weight:700;">Statement File (Excel, CSV, PDF, Image, Any)</label>
+                <input type="file" id="vs-upload-file" accept=".xlsx,.xls,.xlsm,.csv,.pdf,.png,.jpg,.jpeg,.webp,*/*" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;font-size:12.5px;" />
+              </div>
+              <button id="vs-upload-btn" class="btn btn-primary" type="button" style="padding:9px 16px;">Upload Statement</button>
+            </div>
+
+            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
+              <div class="section-header" style="margin-bottom:6px;">
+                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
+                <span class="hint" id="pm-all-banks-meta">0 banks</span>
+              </div>
+              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th class="center">Sr. No.</th>
+                      <th>Bank Ledger Name (click to load vouchers)</th>
+                      <th>Group</th>
+                      <th class="right">Opening Balance (₹)</th>
+                      <th class="right">Closing Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pm-all-banks-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="toolbar">
+              <div class="search-wrap">
+                <input type="text" id="vs-search" placeholder="Search by vendor name, filename, or format..." />
+              </div>
+            </div>
+
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Vendor Name</th>
+                    <th>File Name</th>
+                    <th>Format</th>
+                    <th>Uploaded</th>
+                    <th class="center">Lines</th>
+                    <th class="right">Total Dr (₹)</th>
+                    <th class="right">Total Cr (₹)</th>
+                    <th class="right">Closing / Net (₹)</th>
+                    <th class="center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="vs-tbody">
+                  <tr><td colspan="10" class="center">No vendor statements uploaded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="vs-lines-card" class="card hidden">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2 id="vs-lines-title">Statement Details</h2>
+                <span class="hint" id="vs-lines-meta">0 lines</span>
+              </div>
+              <button id="vs-lines-close" class="btn btn-secondary" type="button" style="padding:5px 10px;font-size:12px;">Hide Details</button>
+            </div>
+            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="center">Sr. No.</th>
+                    <th>Date</th>
+                    <th>Type / Status</th>
+                    <th>Invoice / Ref No.</th>
+                    <th class="right">Dr Val (₹)</th>
+                    <th class="right">Cr Val (₹)</th>
+                    <th class="right">Balance (₹)</th>
+                    <th>Description / Particulars</th>
+                  </tr>
+                </thead>
+                <tbody id="vs-lines-tbody"></tbody>
               </table>
             </div>
           </div>
@@ -2430,109 +2530,6 @@
           </div>
         </div>
 
-        <!-- VIEW 10: VENDOR STATEMENTS (Any Format, Listed by Vendor) -->
-        <section id="view-vendor-statements" class="view-panel hidden">
-          <div class="card">
-            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
-              <div>
-                <h2>Vendor Statements — Multi-Format Upload &amp; Vendor Directory</h2>
-                <span class="hint">Upload any vendor statement format (.xlsx, .xls, .csv, .pdf, images) — auto-parsed &amp; saved by Vendor</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:10px;">
-                <span class="hint" id="vs-count-meta">0 vendor statement(s) saved</span>
-                <a href="/api/vendor-statements/download" target="_blank" class="btn btn-primary" style="text-decoration:none;padding:6px 12px;font-size:12px;">Download Excel (.xlsx)</a>
-              </div>
-            </div>
-
-            <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
-              <div style="flex:1;min-width:210px;">
-                <label class="hint" style="display:block;margin-bottom:4px;font-weight:700;">Vendor Name (optional — auto-detected from file)</label>
-                <input type="text" id="vs-vendor-name" placeholder="e.g. LOKESH KUMAR K S or WORK STATION" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;" />
-              </div>
-              <div style="flex:1;min-width:230px;">
-                <label class="hint" style="display:block;margin-bottom:4px;font-weight:700;">Statement File (Excel, CSV, PDF, Image, Any)</label>
-                <input type="file" id="vs-upload-file" accept=".xlsx,.xls,.xlsm,.csv,.pdf,.png,.jpg,.jpeg,.webp,*/*" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;font-size:12.5px;" />
-              </div>
-              <button id="vs-upload-btn" class="btn btn-primary" type="button" style="padding:9px 16px;">Upload Statement</button>
-            </div>
-
-            <div id="pm-all-banks-wrap" class="hidden" style="margin-bottom:14px;">
-              <div class="section-header" style="margin-bottom:6px;">
-                <h4 style="margin:0;font-size:13px;">All TallyPrime Bank Ledgers (Group: Bank Accounts)</h4>
-                <span class="hint" id="pm-all-banks-meta">0 banks</span>
-              </div>
-              <div class="table-wrap" style="max-height:200px;overflow-y:auto;">
-                <table>
-                  <thead>
-                    <tr>
-                      <th class="center">Sr. No.</th>
-                      <th>Bank Ledger Name (click to load vouchers)</th>
-                      <th>Group</th>
-                      <th class="right">Opening Balance (₹)</th>
-                      <th class="right">Closing Balance (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody id="pm-all-banks-tbody"></tbody>
-                </table>
-              </div>
-            </div>
-
-            <div class="toolbar">
-              <div class="search-wrap">
-                <input type="text" id="vs-search" placeholder="Search by vendor name, filename, or format..." />
-              </div>
-            </div>
-
-            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th class="center">Sr. No.</th>
-                    <th>Vendor Name</th>
-                    <th>File Name</th>
-                    <th>Format</th>
-                    <th>Uploaded</th>
-                    <th class="center">Lines</th>
-                    <th class="right">Total Dr (₹)</th>
-                    <th class="right">Total Cr (₹)</th>
-                    <th class="right">Closing / Net (₹)</th>
-                    <th class="center">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="vs-tbody">
-                  <tr><td colspan="10" class="center">No vendor statements uploaded yet.</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div id="vs-lines-card" class="card hidden">
-            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
-              <div>
-                <h2 id="vs-lines-title">Statement Details</h2>
-                <span class="hint" id="vs-lines-meta">0 lines</span>
-              </div>
-              <button id="vs-lines-close" class="btn btn-secondary" type="button" style="padding:5px 10px;font-size:12px;">Hide Details</button>
-            </div>
-            <div class="table-wrap" style="max-height:380px;overflow-y:auto;">
-              <table>
-                <thead>
-                  <tr>
-                    <th class="center">Sr. No.</th>
-                    <th>Date</th>
-                    <th>Type / Status</th>
-                    <th>Invoice / Ref No.</th>
-                    <th class="right">Dr Val (₹)</th>
-                    <th class="right">Cr Val (₹)</th>
-                    <th class="right">Balance (₹)</th>
-                    <th>Description / Particulars</th>
-                  </tr>
-                </thead>
-                <tbody id="vs-lines-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
       </main>
     </div>
   </div>
@@ -2875,6 +2872,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=133"></script>
+  <script src="/static/app.js?v=134"></script>
 </body>
 </html>

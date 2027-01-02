@@ -6910,6 +6910,346 @@
       }
     });
   }
+  // ---------------------------------------------------------------------------
+  // GST Reco - Group Companies (TallyPrime vs GSTR-1 vs GSTR-3B Statutory Audit)
+  // ---------------------------------------------------------------------------
+  let _grgStore = { records: [], companies: [] };
+  let _grgMeta = { tally: { filename: "", source_mode: "Manual" }, gstr1: { filename: "", source_mode: "Manual" }, gstr3b: { filename: "", source_mode: "Manual" } };
+  const grgVal = (id) => parseFloat(el(id)?.value || "0") || 0;
+  const grgSet = (id, v) => { if (el(id)) el(id).value = v === null || v === undefined || v === "" ? "" : v; };
+
+  const setGrgBanner = (msg, kind = "info") => {
+    const b = el("grg-status-banner");
+    if (!b) return;
+    if (!msg) { b.classList.add("hidden"); return; }
+    b.classList.remove("hidden");
+    const pal = kind === "ok"
+      ? ["#ecfdf5", "#065f46", "#a7f3d0"]
+      : kind === "err"
+      ? ["#fef2f2", "#991b1b", "#fecaca"]
+      : ["#eff6ff", "#1e3a8a", "#bfdbfe"];
+    b.style.background = pal[0];
+    b.style.color = pal[1];
+    b.style.border = `1px solid ${pal[2]}`;
+    b.textContent = msg;
+  };
+
+  const fillGrgSection = (docType, d) => {
+    if (!d) return;
+    if (docType === "tally") {
+      ["igst", "cgst", "sgst", "cess"].forEach((h) => {
+        grgSet(`grg-t-out-${h}`, d[`output_${h}`] || 0);
+        grgSet(`grg-t-in-${h}`, d[`input_${h}`] || 0);
+        grgSet(`grg-t-cl-${h}`, d[`closing_${h}`] || 0);
+      });
+      grgSet("grg-t-x-cgst", d.igst_cross_cgst_booked || 0);
+      grgSet("grg-t-x-sgst", d.igst_cross_sgst_booked || 0);
+      grgSet("grg-t-int-exp", d.interest_in_indirect_exp || 0);
+      grgSet("grg-t-int-gst", d.interest_in_gst_ledger || 0);
+      _grgMeta.tally = { filename: d.filename || "", source_mode: d.source_mode || "Manual" };
+      if (el("grg-meta-tally")) el("grg-meta-tally").textContent = d.filename ? `${d.filename} (${d.source_mode || "Loaded"})` : "Excel / CSV / PDF / Image / JSON";
+    } else if (docType === "gstr1") {
+      ["igst", "cgst", "sgst", "cess"].forEach((h) => grgSet(`grg-g1-${h}`, d[h] || 0));
+      grgSet("grg-g1-taxable", d.taxable_value || 0);
+      grgSet("grg-g1-cn", d.credit_notes_tax || 0);
+      _grgMeta.gstr1 = { filename: d.filename || "", source_mode: d.source_mode || "Manual" };
+      if (el("grg-meta-gstr1")) el("grg-meta-gstr1").textContent = d.filename ? `${d.filename} (${d.source_mode || "Loaded"})` : "Portal JSON / Excel / PDF / Image";
+    } else if (docType === "gstr3b") {
+      ["igst", "cgst", "sgst", "cess"].forEach((h) => {
+        grgSet(`grg-g3-liab-${h}`, d[`liab_${h}`] || 0);
+        grgSet(`grg-g3-itc-${h}`, d[`itc_${h}`] || 0);
+        grgSet(`grg-g3-cash-${h}`, d[`cash_${h}`] || 0);
+        grgSet(`grg-g3-cr-${h}`, d[`portal_ecredit_${h}`] || 0);
+      });
+      grgSet("grg-g3-x-cgst", d.igst_used_for_cgst || 0);
+      grgSet("grg-g3-x-sgst", d.igst_used_for_sgst || 0);
+      grgSet("grg-g3-int", d.interest_fee || 0);
+      grgSet("grg-g3-late", d.late_fee || 0);
+      _grgMeta.gstr3b = { filename: d.filename || "", source_mode: d.source_mode || "Manual" };
+      if (el("grg-meta-gstr3b")) el("grg-meta-gstr3b").textContent = d.filename ? `${d.filename} (${d.source_mode || "Loaded"})` : "Table 3.1 / Table 4 / Table 6.1";
+    }
+  };
+
+  const collectGrgPayload = () => ({
+    reco_id: (el("grg-reco-id")?.value || "").trim(),
+    company_name: (el("grg-company")?.value || "").trim(),
+    gstin: (el("grg-gstin")?.value || "").trim().toUpperCase(),
+    period: (el("grg-period")?.value || "").trim(),
+    tally: {
+      output_igst: grgVal("grg-t-out-igst"), output_cgst: grgVal("grg-t-out-cgst"), output_sgst: grgVal("grg-t-out-sgst"), output_cess: grgVal("grg-t-out-cess"),
+      input_igst: grgVal("grg-t-in-igst"), input_cgst: grgVal("grg-t-in-cgst"), input_sgst: grgVal("grg-t-in-sgst"), input_cess: grgVal("grg-t-in-cess"),
+      closing_igst: grgVal("grg-t-cl-igst"), closing_cgst: grgVal("grg-t-cl-cgst"), closing_sgst: grgVal("grg-t-cl-sgst"), closing_cess: grgVal("grg-t-cl-cess"),
+      igst_cross_cgst_booked: grgVal("grg-t-x-cgst"), igst_cross_sgst_booked: grgVal("grg-t-x-sgst"),
+      interest_in_indirect_exp: grgVal("grg-t-int-exp"), interest_in_gst_ledger: grgVal("grg-t-int-gst"),
+      ..._grgMeta.tally,
+    },
+    gstr1: {
+      igst: grgVal("grg-g1-igst"), cgst: grgVal("grg-g1-cgst"), sgst: grgVal("grg-g1-sgst"), cess: grgVal("grg-g1-cess"),
+      taxable_value: grgVal("grg-g1-taxable"), credit_notes_tax: grgVal("grg-g1-cn"),
+      ..._grgMeta.gstr1,
+    },
+    gstr3b: {
+      liab_igst: grgVal("grg-g3-liab-igst"), liab_cgst: grgVal("grg-g3-liab-cgst"), liab_sgst: grgVal("grg-g3-liab-sgst"), liab_cess: grgVal("grg-g3-liab-cess"),
+      itc_igst: grgVal("grg-g3-itc-igst"), itc_cgst: grgVal("grg-g3-itc-cgst"), itc_sgst: grgVal("grg-g3-itc-sgst"), itc_cess: grgVal("grg-g3-itc-cess"),
+      cash_igst: grgVal("grg-g3-cash-igst"), cash_cgst: grgVal("grg-g3-cash-cgst"), cash_sgst: grgVal("grg-g3-cash-sgst"), cash_cess: grgVal("grg-g3-cash-cess"),
+      portal_ecredit_igst: grgVal("grg-g3-cr-igst"), portal_ecredit_cgst: grgVal("grg-g3-cr-cgst"), portal_ecredit_sgst: grgVal("grg-g3-cr-sgst"), portal_ecredit_cess: grgVal("grg-g3-cr-cess"),
+      igst_used_for_cgst: grgVal("grg-g3-x-cgst"), igst_used_for_sgst: grgVal("grg-g3-x-sgst"),
+      interest_fee: grgVal("grg-g3-int"), late_fee: grgVal("grg-g3-late"),
+      ..._grgMeta.gstr3b,
+    },
+  });
+
+  const renderGrgReport = (rec) => {
+    const panel = el("grg-report-panel");
+    const dl = el("grg-download-btn");
+    if (!panel || !rec || !rec.audit_report) return;
+    panel.classList.remove("hidden");
+    const a = rec.audit_report;
+    if (dl && rec.reco_id) {
+      dl.href = `/api/gst-reco-group/${encodeURIComponent(rec.reco_id)}/download`;
+      dl.classList.remove("hidden");
+    }
+    const vb = el("grg-verdict-banner");
+    if (vb) {
+      vb.style.background = a.is_ok ? "#dcfce7" : "#fee2e2";
+      vb.style.color = a.is_ok ? "#166534" : "#991b1b";
+      vb.style.border = `1.5px solid ${a.is_ok ? "#22c55e" : "#ef4444"}`;
+      vb.innerHTML = `<span>AUDITOR VERDICT: ${escapeHtml(a.verdict)}</span><span style="font-size:12px;">${escapeHtml(rec.company_name)} (${escapeHtml(rec.period)}) — ${a.total_issues} issue(s)</span>`;
+    }
+    const cg = el("grg-checks-grid");
+    if (cg) {
+      cg.innerHTML = (a.checks || []).map((c) => {
+        const ok = c.status === "PASS";
+        return `<div style="background:${ok ? "#ecfdf5" : "#fff1f2"};border:1px solid ${ok ? "#a7f3d0" : "#fecdd3"};border-radius:8px;padding:8px 10px;">
+          <div style="font-size:10px;font-weight:700;color:#475569;">CHECK ${c.no}</div>
+          <div style="font-size:11.5px;font-weight:700;color:#0f172a;margin:2px 0;">${escapeHtml(c.name)}</div>
+          <span class="badge ${ok ? "badge-matched" : "badge-missing-sx"}" style="font-size:10px;">${c.status}${c.issues ? ` (${c.issues})` : ""}</span>
+        </div>`;
+      }).join("");
+    }
+    const mt = el("grg-master-tbody");
+    if (mt) {
+      mt.innerHTML = (a.master_table || []).map((r) => {
+        const vBad = Math.abs(Number(r.unexplained_variance || 0)) > 1;
+        return `<tr>
+          <td class="center"><strong>${escapeHtml(r.head)}</strong></td>
+          <td class="right">${fmtAmount(r.gstr1_tax)}</td>
+          <td class="right">${fmtAmount(r.gstr3b_liability)}</td>
+          <td class="right">${fmtAmount(r.tally_output)}</td>
+          <td class="right">${fmtAmount(r.gstr3b_itc)}</td>
+          <td class="right">${fmtAmount(r.tally_input)}</td>
+          <td class="right">${fmtAmount(r.cash_paid)}</td>
+          <td class="right">${fmtAmount(r.tally_closing)}</td>
+          <td class="right" style="${vBad ? "color:#b91c1c;font-weight:800;background:#fef2f2;" : "color:#047857;font-weight:700;"}">${fmtAmount(r.unexplained_variance)}</td>
+        </tr>`;
+      }).join("");
+    }
+    const mf = el("grg-master-tfoot");
+    if (mf && a.totals) {
+      const t = a.totals;
+      mf.innerHTML = `<tr style="background:#eef2ff;font-weight:800;border-top:2px solid #94a3b8;">
+        <td class="center">TOTAL</td>
+        <td class="right">₹${fmtAmount(t.gstr1_tax)}</td>
+        <td class="right">₹${fmtAmount(t.gstr3b_liability)}</td>
+        <td class="right">₹${fmtAmount(t.tally_output)}</td>
+        <td class="right">₹${fmtAmount(t.gstr3b_itc)}</td>
+        <td class="right">₹${fmtAmount(t.tally_input)}</td>
+        <td class="right">₹${fmtAmount(t.cash_paid)}</td>
+        <td class="right">₹${fmtAmount(t.tally_closing)}</td>
+        <td class="right" style="color:${Math.abs(t.unexplained_variance) > 1 ? "#b91c1c" : "#047857"};">₹${fmtAmount(t.unexplained_variance)}</td>
+      </tr>`;
+    }
+    const mb = el("grg-mistakes-box");
+    if (mb) {
+      const list = a.mistakes_and_fixes || [];
+      mb.innerHTML = list.length
+        ? list.map((m) => {
+            const jvRows = (m.jv_entries || []).map((e) => `
+              <tr>
+                <td class="center" style="width:44px;font-weight:800;color:${e.side === "Dr" ? "#1d4ed8" : "#047857"};">${escapeHtml(e.side)}</td>
+                <td>${escapeHtml(e.ledger)}</td>
+                <td class="right" style="font-weight:700;">₹${fmtAmount(e.amount)}</td>
+              </tr>`).join("");
+            return `<div style="border:1px solid #fecaca;background:#fff;border-radius:9px;padding:10px 12px;">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <strong style="color:#991b1b;font-size:12.5px;">Check ${m.check_no} — ${escapeHtml(m.head)}: ${escapeHtml(m.issue)}</strong>
+                <span class="badge badge-missing-sx">Var: ₹${fmtAmount(m.variance)}</span>
+              </div>
+              <div style="font-size:11.5px;color:#334155;margin:4px 0 6px;">${escapeHtml(m.root_cause)}</div>
+              ${jvRows ? `<table style="width:100%;font-size:11.5px;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;">
+                <thead><tr style="background:#e2e8f0;"><th class="center">Dr/Cr</th><th style="text-align:left;padding:3px 6px;">Exact TallyPrime Ledger</th><th class="right" style="padding:3px 6px;">Amount (₹)</th></tr></thead>
+                <tbody>${jvRows}</tbody>
+              </table>` : ""}
+              <div style="font-size:10.5px;color:#64748b;font-style:italic;margin-top:4px;">Narration: ${escapeHtml(m.narration || "")}</div>
+            </div>`;
+          }).join("")
+        : `<div style="padding:14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:9px;color:#065f46;font-weight:700;text-align:center;">No mistakes detected. Books are properly reconciled and OK for Audit!</div>`;
+    }
+  };
+
+  const renderGrgTracker = () => {
+    const dl = el("grg-company-list");
+    if (dl) dl.innerHTML = (_grgStore.companies || []).map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
+    const sel = el("grg-saved-select");
+    const recs = _grgStore.records || [];
+    if (sel) {
+      sel.innerHTML = `<option value="">-- Select saved (${recs.length}) --</option>` + recs.map((r) => `<option value="${escapeHtml(r.reco_id)}">${escapeHtml(r.company_name)} (${escapeHtml(r.period)})</option>`).join("");
+    }
+    if (el("grg-tracker-meta")) el("grg-tracker-meta").textContent = `${recs.length} record(s)`;
+    const tb = el("grg-tracker-tbody");
+    if (!tb) return;
+    tb.innerHTML = recs.length
+      ? recs.map((r, idx) => {
+          const a = r.audit_report || {};
+          const uv = a.totals ? Number(a.totals.unexplained_variance || 0) : 0;
+          return `<tr>
+            <td class="center">${idx + 1}</td>
+            <td><strong>${escapeHtml(r.company_name)}</strong></td>
+            <td>${escapeHtml(r.gstin || "—")}</td>
+            <td class="center">${escapeHtml(r.period)}</td>
+            <td class="center"><span class="badge ${a.is_ok ? "badge-matched" : "badge-missing-sx"}">${a.is_ok ? "OK for Audit" : "Rectify"}</span></td>
+            <td class="center">${a.total_issues || 0}</td>
+            <td class="right" style="font-weight:700;color:${Math.abs(uv) > 1 ? "#b91c1c" : "#047857"};">${fmtAmount(uv)}</td>
+            <td class="center" style="white-space:nowrap;">
+              <button type="button" class="btn btn-primary btn-sm grg-open-btn" data-id="${escapeHtml(r.reco_id)}" style="padding:3px 8px;font-size:11px;">Open</button>
+              <a href="/api/gst-reco-group/${encodeURIComponent(r.reco_id)}/download" target="_blank" class="btn btn-success btn-sm" style="text-decoration:none;padding:3px 8px;font-size:11px;margin-left:3px;">Excel</a>
+              <button type="button" class="btn btn-danger btn-sm grg-del-btn" data-id="${escapeHtml(r.reco_id)}" style="padding:3px 8px;font-size:11px;margin-left:3px;">Del</button>
+            </td>
+          </tr>`;
+        }).join("")
+      : `<tr><td colspan="8" class="center">No group GST reconciliations saved yet.</td></tr>`;
+  };
+
+  const loadGrgRecordIntoForm = (rec) => {
+    if (!rec) return;
+    grgSet("grg-reco-id", rec.reco_id || "");
+    grgSet("grg-company", rec.company_name || "");
+    grgSet("grg-gstin", rec.gstin || "");
+    grgSet("grg-period", rec.period || "");
+    fillGrgSection("tally", rec.tally);
+    fillGrgSection("gstr1", rec.gstr1);
+    fillGrgSection("gstr3b", rec.gstr3b);
+    renderGrgReport(rec);
+  };
+
+  const loadGrgList = async () => {
+    try {
+      const res = await fetch("/api/gst-reco-group");
+      if (res.ok) {
+        _grgStore = await res.json();
+        renderGrgTracker();
+      }
+    } catch (_) {}
+  };
+  loadGrgList();
+
+  [
+    ["tally", "grg-btn-upload-tally", "grg-file-tally"],
+    ["gstr1", "grg-btn-upload-gstr1", "grg-file-gstr1"],
+    ["gstr3b", "grg-btn-upload-gstr3b", "grg-file-gstr3b"],
+  ].forEach(([dtype, btnId, inpId]) => {
+    if (!el(btnId) || !el(inpId)) return;
+    el(btnId).addEventListener("click", () => { el(inpId).value = ""; el(inpId).click(); });
+    el(inpId).addEventListener("change", async (ev) => {
+      const f = ev.target.files?.[0];
+      if (!f) return;
+      el(btnId).disabled = true;
+      el(btnId).textContent = "Parsing...";
+      setGrgBanner(`Uploading & extracting "${f.name}" (${dtype.toUpperCase()})...`, "info");
+      try {
+        const fd = new FormData();
+        fd.append("doc_type", dtype);
+        fd.append("file", f);
+        const res = await fetch("/api/gst-reco-group/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed.");
+        fillGrgSection(dtype, data.data);
+        setGrgBanner(`Loaded "${f.name}" into ${dtype.toUpperCase()} via ${data.mode}. Verify figures and click "Run 4 Audit Checks & Save".`, "ok");
+      } catch (err) {
+        setGrgBanner(`Upload error (${dtype.toUpperCase()}): ${err.message}`, "err");
+      } finally {
+        el(btnId).disabled = false;
+        el(btnId).textContent = "Upload File";
+      }
+    });
+  });
+
+  if (el("grg-new-btn")) {
+    el("grg-new-btn").addEventListener("click", () => {
+      grgSet("grg-reco-id", "");
+      grgSet("grg-company", "");
+      grgSet("grg-gstin", "");
+      grgSet("grg-period", "");
+      document.querySelectorAll("#view-gst-reco-group .grg-num").forEach((i) => { i.value = ""; });
+      _grgMeta = { tally: { filename: "", source_mode: "Manual" }, gstr1: { filename: "", source_mode: "Manual" }, gstr3b: { filename: "", source_mode: "Manual" } };
+      if (el("grg-meta-tally")) el("grg-meta-tally").textContent = "Excel / CSV / PDF / Image / JSON";
+      if (el("grg-meta-gstr1")) el("grg-meta-gstr1").textContent = "Portal JSON / Excel / PDF / Image";
+      if (el("grg-meta-gstr3b")) el("grg-meta-gstr3b").textContent = "Table 3.1 / Table 4 / Table 6.1";
+      el("grg-report-panel")?.classList.add("hidden");
+      el("grg-download-btn")?.classList.add("hidden");
+      setGrgBanner("");
+    });
+  }
+
+  if (el("grg-run-btn")) {
+    el("grg-run-btn").addEventListener("click", async () => {
+      const payload = collectGrgPayload();
+      if (!payload.company_name || !payload.period) {
+        setGrgBanner("Please enter Company Name and Period / FY before running audit checks.", "err");
+        return;
+      }
+      const btn = el("grg-run-btn");
+      btn.disabled = true;
+      btn.textContent = "Auditing...";
+      try {
+        const res = await fetch("/api/gst-reco-group/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Audit save failed.");
+        _grgStore = { records: data.records || [], companies: data.companies || [] };
+        grgSet("grg-reco-id", data.record?.reco_id || "");
+        renderGrgTracker();
+        renderGrgReport(data.record);
+        setGrgBanner(`Audit complete & saved for ${payload.company_name} (${payload.period}) — ${data.record?.audit_report?.verdict || ""}`, data.record?.audit_report?.is_ok ? "ok" : "err");
+      } catch (err) {
+        setGrgBanner(`Error: ${err.message}`, "err");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Run 4 Audit Checks & Save";
+      }
+    });
+  }
+
+  if (el("grg-saved-select")) {
+    el("grg-saved-select").addEventListener("change", (ev) => {
+      const rec = (_grgStore.records || []).find((x) => x.reco_id === ev.target.value);
+      if (rec) loadGrgRecordIntoForm(rec);
+    });
+  }
+  if (el("grg-tracker-tbody")) {
+    el("grg-tracker-tbody").addEventListener("click", async (ev) => {
+      const openBtn = ev.target.closest(".grg-open-btn");
+      const delBtn = ev.target.closest(".grg-del-btn");
+      if (openBtn) {
+        const rec = (_grgStore.records || []).find((x) => x.reco_id === openBtn.dataset.id);
+        if (rec) {
+          loadGrgRecordIntoForm(rec);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      } else if (delBtn) {
+        if (!confirm("Delete this GST reconciliation record?")) return;
+        const res = await fetch(`/api/gst-reco-group/${encodeURIComponent(delBtn.dataset.id)}`, { method: "DELETE" });
+        if (res.ok) {
+          _grgStore = await res.json();
+          renderGrgTracker();
+        }
+      }
+    });
+  }
+
   if (el("btn-refresh-data")) {
     el("btn-refresh-data").addEventListener("click", async () => {
       const btn = el("btn-refresh-data");

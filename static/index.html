@@ -116,6 +116,9 @@
         <button class="nav-item" data-view="gst-mismatch" type="button">
           <span>GST Mismatch Report</span>
         </button>
+        <button class="nav-item" data-view="gst-reco-group" type="button">
+          <span>GST Reco (Group)</span>
+        </button>
         <button class="nav-item" data-view="vendor-statements" type="button">
           <span>Vendor Statements</span>
         </button>
@@ -1552,6 +1555,202 @@
           </div>
         </section>
 
+        <!-- VIEW 10B: GST RECO - GROUP COMPANIES (STATUTORY AUDITOR) -->
+        <section id="view-gst-reco-group" class="view-panel hidden">
+          <div class="card">
+            <div class="section-header" style="flex-wrap:wrap;gap:10px;">
+              <div>
+                <h2>GST Reco — Group Companies (Statutory &amp; GST Audit)</h2>
+                <span class="hint">3-Way Reconciliation: TallyPrime Books vs Filed GSTR-1 vs Filed GSTR-3B — 4 Audit Checks &amp; Exact Tally JV Fixes</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button id="grg-new-btn" class="btn btn-secondary" type="button" style="padding:6px 11px;font-size:12px;">+ New Check</button>
+                <button id="grg-run-btn" class="btn btn-primary" type="button" style="padding:6px 14px;font-size:12.5px;font-weight:700;">Run 4 Audit Checks &amp; Save</button>
+                <a id="grg-download-btn" href="#" target="_blank" class="btn btn-success hidden" style="text-decoration:none;padding:6px 12px;font-size:12px;">Download Audit Excel (.xlsx)</a>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:2fr 1.2fr 1fr 1.4fr;gap:8px;margin-bottom:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;">
+              <div>
+                <label class="hint" style="display:block;font-weight:700;margin-bottom:2px;">Group Company Name *</label>
+                <input type="text" id="grg-company" list="grg-company-list" placeholder="Select or type company name..." style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                <datalist id="grg-company-list"></datalist>
+              </div>
+              <div>
+                <label class="hint" style="display:block;font-weight:700;margin-bottom:2px;">Company GSTIN</label>
+                <input type="text" id="grg-gstin" placeholder="e.g. 07AAAAA0000A1Z5" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;text-transform:uppercase;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;font-weight:700;margin-bottom:2px;">Period / FY *</label>
+                <input type="text" id="grg-period" placeholder="e.g. 2026-12 or FY 2026-27" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+              </div>
+              <div>
+                <label class="hint" style="display:block;font-weight:700;margin-bottom:2px;">Load Saved Reco</label>
+                <select id="grg-saved-select" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;background:#fff;">
+                  <option value="">-- Select saved company --</option>
+                </select>
+              </div>
+            </div>
+            <input type="hidden" id="grg-reco-id" value="" />
+            <div id="grg-status-banner" class="hidden" style="margin-bottom:10px;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:600;"></div>
+
+            <!-- 3 Upload & Input Cards -->
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px;">
+              <!-- Card 1: TallyPrime -->
+              <div style="border:1px solid #cbd5e1;border-top:3px solid #1e3a8a;border-radius:10px;padding:10px;background:#fff;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+                  <strong style="font-size:12.5px;color:#0f172a;">1. TallyPrime Duties &amp; Taxes</strong>
+                  <input type="file" id="grg-file-tally" accept=".xlsx,.xlsm,.xls,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
+                  <button type="button" class="btn btn-sm" id="grg-btn-upload-tally" style="background:#1e3a8a;color:#fff;border:none;padding:3px 9px;font-size:11px;font-weight:700;">Upload File</button>
+                </div>
+                <div id="grg-meta-tally" class="hint" style="font-size:10.5px;margin-bottom:6px;">Excel / CSV / PDF / Image / JSON</div>
+                <table style="width:100%;font-size:11px;border-collapse:collapse;">
+                  <thead>
+                    <tr style="color:#475569;border-bottom:1px solid #e2e8f0;">
+                      <th style="text-align:left;padding:2px;">Head</th>
+                      <th style="text-align:right;padding:2px;">Output</th>
+                      <th style="text-align:right;padding:2px;">Input</th>
+                      <th style="text-align:right;padding:2px;">Closing</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>IGST</strong></td><td><input id="grg-t-out-igst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-t-in-igst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-t-cl-igst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>CGST</strong></td><td><input id="grg-t-out-cgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-t-in-cgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-t-cl-cgst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>SGST</strong></td><td><input id="grg-t-out-sgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-t-in-sgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-t-cl-sgst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>Cess</strong></td><td><input id="grg-t-out-cess" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-t-in-cess" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-t-cl-cess" type="number" step="0.01" class="grg-num" /></td></tr>
+                  </tbody>
+                </table>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;font-size:10.5px;">
+                  <div><label class="hint">IGST→CGST Booked</label><input id="grg-t-x-cgst" type="number" step="0.01" class="grg-num" /></div>
+                  <div><label class="hint">IGST→SGST Booked</label><input id="grg-t-x-sgst" type="number" step="0.01" class="grg-num" /></div>
+                  <div><label class="hint">Int. in Indirect Exp</label><input id="grg-t-int-exp" type="number" step="0.01" class="grg-num" /></div>
+                  <div><label class="hint">Int. in GST Ledger</label><input id="grg-t-int-gst" type="number" step="0.01" class="grg-num" /></div>
+                </div>
+              </div>
+
+              <!-- Card 2: GSTR-1 -->
+              <div style="border:1px solid #cbd5e1;border-top:3px solid #0f766e;border-radius:10px;padding:10px;background:#fff;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+                  <strong style="font-size:12.5px;color:#0f172a;">2. Filed GSTR-1 Summary</strong>
+                  <input type="file" id="grg-file-gstr1" accept=".xlsx,.xlsm,.xls,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
+                  <button type="button" class="btn btn-sm" id="grg-btn-upload-gstr1" style="background:#0f766e;color:#fff;border:none;padding:3px 9px;font-size:11px;font-weight:700;">Upload File</button>
+                </div>
+                <div id="grg-meta-gstr1" class="hint" style="font-size:10.5px;margin-bottom:6px;">Portal JSON / Excel / PDF / Image</div>
+                <table style="width:100%;font-size:11px;border-collapse:collapse;">
+                  <thead>
+                    <tr style="color:#475569;border-bottom:1px solid #e2e8f0;">
+                      <th style="text-align:left;padding:2px;">Head</th>
+                      <th style="text-align:right;padding:2px;">GSTR-1 Tax Liability (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>IGST</strong></td><td><input id="grg-g1-igst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>CGST</strong></td><td><input id="grg-g1-cgst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>SGST</strong></td><td><input id="grg-g1-sgst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>Cess</strong></td><td><input id="grg-g1-cess" type="number" step="0.01" class="grg-num" /></td></tr>
+                  </tbody>
+                </table>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;font-size:10.5px;">
+                  <div><label class="hint">Taxable Outward</label><input id="grg-g1-taxable" type="number" step="0.01" class="grg-num" /></div>
+                  <div><label class="hint">Credit Notes Tax</label><input id="grg-g1-cn" type="number" step="0.01" class="grg-num" /></div>
+                </div>
+              </div>
+
+              <!-- Card 3: GSTR-3B -->
+              <div style="border:1px solid #cbd5e1;border-top:3px solid #7c3aed;border-radius:10px;padding:10px;background:#fff;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+                  <strong style="font-size:12.5px;color:#0f172a;">3. Filed GSTR-3B Return</strong>
+                  <input type="file" id="grg-file-gstr3b" accept=".xlsx,.xlsm,.xls,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
+                  <button type="button" class="btn btn-sm" id="grg-btn-upload-gstr3b" style="background:#7c3aed;color:#fff;border:none;padding:3px 9px;font-size:11px;font-weight:700;">Upload File</button>
+                </div>
+                <div id="grg-meta-gstr3b" class="hint" style="font-size:10.5px;margin-bottom:6px;">Table 3.1 / Table 4 / Table 6.1</div>
+                <table style="width:100%;font-size:11px;border-collapse:collapse;">
+                  <thead>
+                    <tr style="color:#475569;border-bottom:1px solid #e2e8f0;">
+                      <th style="text-align:left;padding:2px;">Head</th>
+                      <th style="text-align:right;padding:2px;">Liab 3.1</th>
+                      <th style="text-align:right;padding:2px;">ITC 4</th>
+                      <th style="text-align:right;padding:2px;">Cash 6.1</th>
+                      <th style="text-align:right;padding:2px;">Portal Cr</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>IGST</strong></td><td><input id="grg-g3-liab-igst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-itc-igst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-cash-igst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-cr-igst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>CGST</strong></td><td><input id="grg-g3-liab-cgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-itc-cgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-cash-cgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-cr-cgst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>SGST</strong></td><td><input id="grg-g3-liab-sgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-itc-sgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-cash-sgst" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-cr-sgst" type="number" step="0.01" class="grg-num" /></td></tr>
+                    <tr><td><strong>Cess</strong></td><td><input id="grg-g3-liab-cess" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-itc-cess" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-cash-cess" type="number" step="0.01" class="grg-num" /></td><td><input id="grg-g3-cr-cess" type="number" step="0.01" class="grg-num" /></td></tr>
+                  </tbody>
+                </table>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;font-size:10.5px;">
+                  <div><label class="hint">IGST→CGST (6.1)</label><input id="grg-g3-x-cgst" type="number" step="0.01" class="grg-num" /></div>
+                  <div><label class="hint">IGST→SGST (6.1)</label><input id="grg-g3-x-sgst" type="number" step="0.01" class="grg-num" /></div>
+                  <div><label class="hint">Interest Paid</label><input id="grg-g3-int" type="number" step="0.01" class="grg-num" /></div>
+                  <div><label class="hint">Late Fee Paid</label><input id="grg-g3-late" type="number" step="0.01" class="grg-num" /></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Audit Output Panel -->
+            <div id="grg-report-panel" class="hidden">
+              <div id="grg-verdict-banner" style="padding:12px 16px;border-radius:10px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-weight:800;font-size:14px;"></div>
+              <div id="grg-checks-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px;"></div>
+
+              <h3 style="margin:6px 0;font-size:13.5px;color:#0f172a;">Master 3-Way Reconciliation Table</h3>
+              <div class="table-wrap" style="overflow:auto;border:1px solid #cbd5e1;border-radius:9px;margin-bottom:12px;">
+                <table class="gst-summary-table" style="width:100%;font-size:12px;border-collapse:collapse;">
+                  <thead>
+                    <tr>
+                      <th class="center">Head</th>
+                      <th class="right">GSTR-1 Tax</th>
+                      <th class="right">GSTR-3B Liab (3.1)</th>
+                      <th class="right">Tally Output</th>
+                      <th class="right">GSTR-3B ITC (4)</th>
+                      <th class="right">Tally Input</th>
+                      <th class="right">Cash Paid (6.1)</th>
+                      <th class="right">Tally Closing</th>
+                      <th class="right">Unexplained Var.</th>
+                    </tr>
+                  </thead>
+                  <tbody id="grg-master-tbody"></tbody>
+                  <tfoot id="grg-master-tfoot"></tfoot>
+                </table>
+              </div>
+
+              <h3 style="margin:6px 0;font-size:13.5px;color:#0f172a;">Mistakes Identified &amp; Exact TallyPrime Journal Voucher Fixes</h3>
+              <div id="grg-mistakes-box" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:12px;">
+            <div class="section-header">
+              <div>
+                <h2 style="font-size:15px;">Group Companies GST Audit Tracker</h2>
+                <span class="hint">All saved company-period reconciliations across your group</span>
+              </div>
+              <span class="hint" id="grg-tracker-meta">0 record(s)</span>
+            </div>
+            <div class="table-wrap" style="overflow:auto;max-height:38vh;">
+              <table class="gst-summary-table" style="width:100%;font-size:12px;">
+                <thead>
+                  <tr>
+                    <th class="center">#</th>
+                    <th>Company Name</th>
+                    <th>GSTIN</th>
+                    <th class="center">Period</th>
+                    <th class="center">Verdict</th>
+                    <th class="center">Issues</th>
+                    <th class="right">Unexplained Var. (₹)</th>
+                    <th class="center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="grg-tracker-tbody">
+                  <tr><td colspan="8" class="center">No group GST reconciliations saved yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- VIEW 11: FIXED DEPOSIT MANAGEMENT SYSTEM (MULTI-COMPANY, ONE WINDOW) -->
         <section id="view-fds" class="view-panel hidden">
           <div class="card">
@@ -2206,6 +2405,10 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=109"></script>
+  <style>
+    .grg-num { width: 100%; padding: 3px 5px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; background: #f8fafc; box-sizing: border-box; }
+    .grg-num:focus { outline: none; border-color: #2563eb; background: #fff; }
+  </style>
+  <script src="/static/app.js?v=110"></script>
 </body>
 </html>

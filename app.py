@@ -21,6 +21,8 @@ from vms.auth_store import AuthStore
 from vms.fd_store import FixedDepositStore
 from vms.fd_ai_extractor import extract_fd_from_scan
 from vms.fd_pdf_exporter import export_fixed_deposits_pdf
+from vms.gst_reco_group import GstRecoGroupStore, parse_gst_document
+from vms.gst_reco_group_exporter import export_gst_reco_excel
 from vms.exporter import (
     export_assetmax_amwpl_excel,
     export_cashflow_combined_presentation_excel,
@@ -72,6 +74,7 @@ audit_store = AuditStore(path=DATA_DIR / "audit_store.json")
 auth_store = AuthStore(path=DATA_DIR / "users.json")
 report_store = ReportStore(base_dir=DATA_DIR / "reports")
 fd_store = FixedDepositStore(path=DATA_DIR / "fixed_deposits.json")
+gst_reco_group_store = GstRecoGroupStore(path=DATA_DIR / "gst_reco_group.json")
 
 
 class LoginPayload(BaseModel):
@@ -2819,4 +2822,76 @@ def api_download_fds_pdf(company: str = "all", fy: str = "all") -> Response:
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="VMS_Fixed_Deposits_Report.pdf"'},
+    )
+
+
+# ---------------------------------------------------------------------------
+# GST Reco - Group Companies (TallyPrime vs GSTR-1 vs GSTR-3B Statutory Audit)
+# ---------------------------------------------------------------------------
+
+class GstRecoGroupPayload(BaseModel):
+    reco_id: str = ""
+    company_name: str
+    gstin: str = ""
+    period: str
+    tally: dict[str, Any] = {}
+    gstr1: dict[str, Any] = {}
+    gstr3b: dict[str, Any] = {}
+
+
+@app.get("/api/gst-reco-group")
+def api_list_gst_reco_group() -> JSONResponse:
+    fd_companies = fd_store.list_fds().get("companies") or []
+    return JSONResponse(gst_reco_group_store.list_all(extra_companies=fd_companies))
+
+
+@app.post("/api/gst-reco-group/upload")
+async def api_upload_gst_reco_doc(
+    doc_type: str = Form(...),
+    file: UploadFile = File(...),
+) -> JSONResponse:
+    """Upload & parse Tally Duties & Taxes, GSTR-1, or GSTR-3B (.json, .xlsx, .xls, .csv, .pdf, image)."""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    try:
+        parsed, mode = parse_gst_document(content, file.filename or "upload.xlsx", doc_type.strip().lower())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to parse {file.filename}: {exc}") from exc
+    return JSONResponse({"ok": True, "doc_type": doc_type, "data": parsed, "mode": mode})
+
+
+@app.post("/api/gst-reco-group/save")
+def api_save_gst_reco_group(payload: GstRecoGroupPayload) -> JSONResponse:
+    try:
+        rec = gst_reco_group_store.upsert(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    fd_companies = fd_store.list_fds().get("companies") or []
+    return JSONResponse({"ok": True, "record": rec, **gst_reco_group_store.list_all(extra_companies=fd_companies)})
+
+
+@app.delete("/api/gst-reco-group/{reco_id}")
+def api_delete_gst_reco_group(reco_id: str) -> JSONResponse:
+    ok = gst_reco_group_store.delete(reco_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Reconciliation record not found.")
+    fd_companies = fd_store.list_fds().get("companies") or []
+    return JSONResponse({"ok": True, **gst_reco_group_store.list_all(extra_companies=fd_companies)})
+
+
+@app.get("/api/gst-reco-group/{reco_id}/download")
+def api_download_gst_reco_excel(reco_id: str) -> Response:
+    rec = gst_reco_group_store.get(reco_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Reconciliation record not found.")
+    xlsx_bytes = export_gst_reco_excel(rec)
+    safe_co = re.sub(r"[^A-Za-z0-9_-]+", "_", rec.get("company_name") or "Company")[:30]
+    safe_per = re.sub(r"[^A-Za-z0-9_-]+", "_", rec.get("period") or "Period")[:16]
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="GST_Reco_{safe_co}_{safe_per}.xlsx"'},
     )

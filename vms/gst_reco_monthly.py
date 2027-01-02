@@ -280,7 +280,7 @@ class GstRecoMonthlyStore:
                 for ri in range(min(10, len(rows))):
                     hv = [str(c or "").strip().lower() for c in rows[ri]]
                     hj = " | ".join(hv)
-                    if "supplier" in hj or "gstin" in hj or "invoice" in hj:
+                    if ("supplier" in hj or "party" in hj) and ("gstin" in hj or "taxable" in hj or "cgst" in hj or "igst" in hj):
                         hdr_idx = ri
                         for ci, h in enumerate(hv):
                             if "month" in h: cols["month"] = ci

@@ -2984,6 +2984,26 @@ class GstLoginPayload(BaseModel):
     remarks: str = ""
 
 
+@app.get("/api/ai/status")
+def api_ai_status() -> JSONResponse:
+    """Report live Gemini AI integration status across all VMS modules."""
+    configured = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+    return JSONResponse({
+        "ok": True,
+        "provider": "Google Gemini",
+        "model": "gemini-2.5-flash",
+        "configured": configured,
+        "sections": [
+            {"section": "Vendor Reconciliation (SafeXpress vs Assetmax)", "capability": "AI fuzzy vendor name matching & confidence scoring (0–100%)", "mode": "Built-in AI"},
+            {"section": "Fixed Deposit (FD)", "capability": "Scan FD Copy (AI) — extracts Company, Bank, FD No., Principal, Rate %, Dates, Maturity, TDS", "mode": "Gemini Vision + PDF Fallback"},
+            {"section": "GST Reco — OUTPUT / INPUT / ITC Invoices", "capability": "Upload / AI Fill — extracts monthly Book & Portal tables + ITC invoice register", "mode": "Gemini Vision + Excel Parser"},
+            {"section": "GST Reco — Statutory 3-Way Audit", "capability": "Extracts Tally Duties & Taxes, GSTR-1, GSTR-3B (3.1, 4, 6.1) + exact JV fixes", "mode": "Gemini Vision + Portal JSON"},
+            {"section": "GST Reco — GST Logins Vault", "capability": "Upload Excel / AI — extracts Company, State, GSTIN, Login ID, Password, Remarks", "mode": "Gemini Vision + Excel Parser"},
+            {"section": "GST Mismatch & Vendor Statements", "capability": "Smart format detection, Excel/CSV/PDF parsing & reconciliation", "mode": "Smart Parser"},
+        ],
+    })
+
+
 @app.get("/api/gst-logins")
 def api_list_gst_logins() -> JSONResponse:
     return JSONResponse(gst_login_store.list_all())

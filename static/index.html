@@ -1765,7 +1765,8 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">
                   <div style="grid-column:1 / -1;">
                     <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">Company Name *</label>
-                    <input type="text" id="gl-company" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    <input type="text" id="gl-company" list="gl-company-list" placeholder="Select from FDs or type company name..." style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:12.5px;background:#fff;" />
+                    <datalist id="gl-company-list"></datalist>
                   </div>
                   <div>
                     <label class="hint" style="font-weight:700;display:block;margin-bottom:2px;">State</label>
@@ -2664,6 +2665,6 @@
     .grm-table tfoot td { background: #eef2ff; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; padding: 5px 4px; border-top: 2px solid #64748b; white-space: nowrap; }
     .grm-table tfoot td.grm-mo { text-align: left; padding-left: 6px; background: #e0e7ff; }
   </style>
-  <script src="/static/app.js?v=118"></script>
+  <script src="/static/app.js?v=119"></script>
 </body>
 </html>

@@ -7772,7 +7772,7 @@
   if (el("gl-search")) el("gl-search").addEventListener("input", renderGstLogins);
   if (el("gl-state-filter")) el("gl-state-filter").addEventListener("change", renderGstLogins);
 
-  const openGlModal = (rec = null) => {
+  const openGlModal = async (rec = null) => {
     grgSet("gl-edit-id", rec?.login_id || "");
     grgSet("gl-company", rec?.company_name || "");
     grgSet("gl-state", rec?.state || "");
@@ -7782,6 +7782,17 @@
     grgSet("gl-remarks", rec?.remarks || "");
     if (el("gl-modal-title")) el("gl-modal-title").textContent = rec ? `Edit Login — ${rec.company_name}` : "Add New GST Portal Login";
     el("gl-modal")?.classList.remove("hidden");
+    // Auto-populate Company Name autocomplete from FDs + saved GST logins + GST Reco
+    let fdCos = (_fdData && Array.isArray(_fdData.companies)) ? _fdData.companies : [];
+    if (!fdCos.length) {
+      try {
+        const r = await fetch("/api/fds");
+        if (r.ok) { const fd = await r.json(); fdCos = fd.companies || []; }
+      } catch (_) {}
+    }
+    const merged = _mergeUniqueCompanies(fdCos, _glData.companies || [], _grgStore.companies || []);
+    const dl = el("gl-company-list");
+    if (dl) dl.innerHTML = merged.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
   };
   if (el("gl-add-btn")) el("gl-add-btn").addEventListener("click", () => openGlModal(null));
   ["gl-modal-close", "gl-modal-cancel"].forEach((id) => {

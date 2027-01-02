@@ -346,114 +346,238 @@ class TdsGroupStore:
 
 
 def export_tds_group_excel(records: list[dict[str, Any]]) -> bytes:
-    """Export TDS Group Companies report (.xlsx) with Company Summary, Month Summary & Master Data."""
+    """Export fully formula-linked Consolidated Monthly & Yearly TDS Excel workbook (6 sheets)."""
     wb = Workbook()
     navy = PatternFill("solid", fgColor="0F172A")
+    blue = PatternFill("solid", fgColor="1E3A8A")
     teal = PatternFill("solid", fgColor="0F766E")
     amber = PatternFill("solid", fgColor="FEF3C7")
+    sub_fill = PatternFill("solid", fgColor="E0F2FE")
     zebra = PatternFill("solid", fgColor="F8FAFC")
     tot_fill = PatternFill("solid", fgColor="DCFCE7")
     warn_fill = PatternFill("solid", fgColor="FEE2E2")
+    kpi_fill = PatternFill("solid", fgColor="EEF2FF")
 
-    # Sheet 1: Company Summary
-    ws_co = wb.active
-    ws_co.title = "Company Summary"
-    ws_co.merge_cells("A1:E1")
-    ws_co["A1"] = "TDS OF GROUP COMPANIES — COMPANY-WISE SUMMARY"
-    ws_co["A1"].fill = navy
-    ws_co["A1"].font = Font(name="Calibri", size=13.5, bold=True, color="FFFFFF")
-    ws_co["A1"].alignment = Alignment(horizontal="center", vertical="center")
-    ws_co.row_dimensions[1].height = 28
+    n = len(records)
+    last_r = max(2, 1 + n)
+    md = "'Master Data'"
 
-    for ci, h in enumerate(["Sr.", "Company Name", "Entries", "Amount Credited (₹)", "TDS Amount (₹)"], start=1):
-        c = ws_co.cell(row=3, column=ci, value=h)
-        c.fill = teal
-        c.font = Font(bold=True, color="FFFFFF")
-        c.alignment = Alignment(horizontal="center", vertical="center")
-        c.border = THIN_BORDER
-
-    by_co: dict[str, dict[str, float]] = {}
-    for x in records:
-        co = x.get("company_name") or "Unspecified"
-        b = by_co.setdefault(co, {"cnt": 0, "amt": 0.0, "tds": 0.0})
-        b["cnt"] += 1
-        b["amt"] += float(x.get("amount_credited") or 0)
-        b["tds"] += float(x.get("tds_amount") or 0)
-    rr = 4
-    for idx, (co, b) in enumerate(sorted(by_co.items()), start=1):
-        vals = [idx, co, int(b["cnt"]), round(b["amt"], 2), round(b["tds"], 2)]
-        for ci, v in enumerate(vals, start=1):
-            c = ws_co.cell(row=rr, column=ci, value=v)
-            c.border = THIN_BORDER
-            if ci in (1, 3):
-                c.alignment = Alignment(horizontal="center", vertical="center")
-            elif ci >= 4:
-                c.number_format = INDIAN_FMT
-                c.alignment = Alignment(horizontal="right", vertical="center")
-            if idx % 2 == 0:
-                c.fill = zebra
-        rr += 1
-    if by_co:
-        ws_co.merge_cells(start_row=rr, start_column=1, end_row=rr, end_column=2)
-        ws_co.cell(row=rr, column=1, value="GRAND TOTAL").alignment = Alignment(horizontal="right", vertical="center")
-        ws_co.cell(row=rr, column=3, value=f"=SUM(C4:C{rr-1})").alignment = Alignment(horizontal="center", vertical="center")
-        for ci in (4, 5):
-            cl = get_column_letter(ci)
-            c = ws_co.cell(row=rr, column=ci, value=f"=SUM({cl}4:{cl}{rr-1})")
-            c.number_format = INDIAN_FMT
-            c.alignment = Alignment(horizontal="right", vertical="center")
-        for ci in range(1, 6):
-            c = ws_co.cell(row=rr, column=ci)
-            c.fill = tot_fill; c.font = Font(bold=True); c.border = TOTAL_BORDER
-    for ci, w in enumerate([7, 46, 11, 20, 18], start=1):
-        ws_co.column_dimensions[get_column_letter(ci)].width = w
-    ws_co.page_setup.orientation = ws_co.ORIENTATION_LANDSCAPE
-    ws_co.page_setup.fitToWidth = 1
-    ws_co.sheet_properties.pageSetUpPr.fitToPage = True
-
-    # Sheet 2: Month-wise Summary
-    ws_m = wb.create_sheet("Month-wise Summary")
-    ws_m.merge_cells("A1:E1")
-    ws_m["A1"] = "TDS OF GROUP COMPANIES — MONTH-WISE SUMMARY"
-    ws_m["A1"].fill = navy
-    ws_m["A1"].font = Font(name="Calibri", size=13.5, bold=True, color="FFFFFF")
-    ws_m["A1"].alignment = Alignment(horizontal="center", vertical="center")
-    ws_m.row_dimensions[1].height = 28
-    for ci, h in enumerate(["Sr.", "Month", "Entries", "Amount Credited (₹)", "TDS Amount (₹)"], start=1):
-        c = ws_m.cell(row=3, column=ci, value=h)
-        c.fill = teal; c.font = Font(bold=True, color="FFFFFF"); c.alignment = Alignment(horizontal="center", vertical="center"); c.border = THIN_BORDER
+    # Distinct ordered dimensions
     mo_order = {"April": 1, "May": 2, "June": 3, "July": 4, "Aug": 5, "Sep": 6, "Oct": 7, "Nov": 8, "Dec": 9, "Jan": 10, "Feb": 11, "Mar": 12}
-    by_m: dict[str, dict[str, float]] = {}
-    for x in records:
-        mo = x.get("month") or "Unspecified"
-        b = by_m.setdefault(mo, {"cnt": 0, "amt": 0.0, "tds": 0.0})
-        b["cnt"] += 1
-        b["amt"] += float(x.get("amount_credited") or 0)
-        b["tds"] += float(x.get("tds_amount") or 0)
-    rr = 4
-    for idx, (mo, b) in enumerate(sorted(by_m.items(), key=lambda kv: mo_order.get(kv[0], 99)), start=1):
-        vals = [idx, mo, int(b["cnt"]), round(b["amt"], 2), round(b["tds"], 2)]
-        for ci, v in enumerate(vals, start=1):
-            c = ws_m.cell(row=rr, column=ci, value=v); c.border = THIN_BORDER
-            if ci in (1, 3): c.alignment = Alignment(horizontal="center", vertical="center")
-            elif ci >= 4: c.number_format = INDIAN_FMT; c.alignment = Alignment(horizontal="right", vertical="center")
-            if idx % 2 == 0: c.fill = zebra
-        rr += 1
-    if by_m:
-        ws_m.merge_cells(start_row=rr, start_column=1, end_row=rr, end_column=2)
-        ws_m.cell(row=rr, column=1, value="GRAND TOTAL").alignment = Alignment(horizontal="right", vertical="center")
-        ws_m.cell(row=rr, column=3, value=f"=SUM(C4:C{rr-1})").alignment = Alignment(horizontal="center", vertical="center")
-        for ci in (4, 5):
-            cl = get_column_letter(ci)
-            c = ws_m.cell(row=rr, column=ci, value=f"=SUM({cl}4:{cl}{rr-1})")
-            c.number_format = INDIAN_FMT; c.alignment = Alignment(horizontal="right", vertical="center")
-        for ci in range(1, 6):
-            c = ws_m.cell(row=rr, column=ci)
-            c.fill = tot_fill; c.font = Font(bold=True); c.border = TOTAL_BORDER
-    for ci, w in enumerate([7, 18, 11, 20, 18], start=1):
-        ws_m.column_dimensions[get_column_letter(ci)].width = w
+    all_months = ["April", "May", "June", "July", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar"]
+    companies = sorted({(x.get("company_name") or "Unspecified").strip() for x in records}, key=lambda s: s.lower())
+    sections = sorted({(x.get("section_code") or "Unspecified").strip() for x in records})
+    natures = sorted({(x.get("nature") or "Unspecified").strip() for x in records})
 
-    # Sheet 3: Master Data (exact user format)
+    def _title_banner(ws_obj: Any, end_col: int, title: str, sub: str) -> None:
+        ws_obj.merge_cells(start_row=1, start_column=1, end_row=1, end_column=end_col)
+        c1 = ws_obj.cell(row=1, column=1, value=title)
+        c1.fill = navy; c1.font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
+        c1.alignment = Alignment(horizontal="center", vertical="center")
+        ws_obj.row_dimensions[1].height = 28
+        ws_obj.merge_cells(start_row=2, start_column=1, end_row=2, end_column=end_col)
+        c2 = ws_obj.cell(row=2, column=1, value=sub)
+        c2.fill = sub_fill; c2.font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+        c2.alignment = Alignment(horizontal="center", vertical="center")
+        ws_obj.row_dimensions[2].height = 19
+
+    def _style_page(ws_obj: Any, fit_h: int = 0) -> None:
+        ws_obj.page_setup.orientation = ws_obj.ORIENTATION_LANDSCAPE
+        ws_obj.page_setup.fitToWidth = 1
+        ws_obj.page_setup.fitToHeight = fit_h
+        ws_obj.sheet_properties.pageSetUpPr.fitToPage = True
+
+    # Sheet 1: Dashboard (Yearly Consolidated)
+    ws_dash = wb.active
+    ws_dash.title = "Dashboard (Yearly)"
+    _title_banner(
+        ws_dash, 6,
+        "TDS OF GROUP COMPANIES — CONSOLIDATED YEARLY DASHBOARD",
+        "All summary figures are LIVE-LINKED to 'Master Data' via Excel formulas (SUMIFS / SUMIF / COUNTIF)",
+    )
+    kpis = [
+        ("TOTAL ENTRIES", f"=COUNTA({md}!B2:B{last_r})", "#,##0"),
+        ("COMPANIES", len(companies), "#,##0"),
+        ("AMOUNT CREDITED (₹)", f"=SUM({md}!E2:E{last_r})", INDIAN_FMT),
+        ("TOTAL TDS (₹)", f"=SUM({md}!K2:K{last_r})", INDIAN_FMT),
+        ("EFF. TDS RATE", f"=IF(C5>0,D5/C5,0)", "0.00%"),
+        ("PAN MISSING (NA)", f'=COUNTIF({md}!D2:D{last_r},"NA")', "#,##0"),
+    ]
+    for ci, (lbl, formula, nf) in enumerate(kpis, start=1):
+        cl = ws_dash.cell(row=4, column=ci, value=lbl)
+        cl.fill = blue; cl.font = Font(bold=True, color="FFFFFF", size=9.5); cl.alignment = Alignment(horizontal="center", vertical="center"); cl.border = THIN_BORDER
+        cv = ws_dash.cell(row=5, column=ci, value=formula)
+        cv.fill = kpi_fill; cv.font = Font(bold=True, size=12, color="0F172A"); cv.alignment = Alignment(horizontal="center", vertical="center"); cv.number_format = nf; cv.border = TOTAL_BORDER
+    ws_dash.row_dimensions[4].height = 20
+    ws_dash.row_dimensions[5].height = 26
+
+    # Section-wise Summary on Dashboard
+    ws_dash.merge_cells("A7:F7")
+    ws_dash["A7"] = "1. SECTION-WISE YEARLY SUMMARY (Live Linked)"
+    ws_dash["A7"].font = Font(bold=True, size=11, color="0F172A")
+    for ci, h in enumerate(["Sr.", "Section Code", "Entries", "Amount Credited (₹)", "TDS Amount (₹)", "Eff. Rate %"], start=1):
+        c = ws_dash.cell(row=8, column=ci, value=h)
+        c.fill = teal; c.font = Font(bold=True, color="FFFFFF"); c.alignment = Alignment(horizontal="center", vertical="center"); c.border = THIN_BORDER
+    sr = 9
+    for idx, sec in enumerate(sections, start=1):
+        ws_dash.cell(row=sr, column=1, value=idx).alignment = Alignment(horizontal="center")
+        ws_dash.cell(row=sr, column=2, value=sec).alignment = Alignment(horizontal="center")
+        ws_dash.cell(row=sr, column=3, value=f"=COUNTIF({md}!$L$2:$L${last_r},B{sr})").alignment = Alignment(horizontal="center")
+        c4 = ws_dash.cell(row=sr, column=4, value=f"=SUMIF({md}!$L$2:$L${last_r},B{sr},{md}!$E$2:$E${last_r})"); c4.number_format = INDIAN_FMT; c4.alignment = Alignment(horizontal="right")
+        c5 = ws_dash.cell(row=sr, column=5, value=f"=SUMIF({md}!$L$2:$L${last_r},B{sr},{md}!$K$2:$K${last_r})"); c5.number_format = INDIAN_FMT; c5.alignment = Alignment(horizontal="right")
+        c6 = ws_dash.cell(row=sr, column=6, value=f"=IF(D{sr}>0,E{sr}/D{sr},0)"); c6.number_format = "0.00%"; c6.alignment = Alignment(horizontal="center")
+        for ci in range(1, 7):
+            ws_dash.cell(row=sr, column=ci).border = THIN_BORDER
+            if idx % 2 == 0: ws_dash.cell(row=sr, column=ci).fill = zebra
+        sr += 1
+    if sections:
+        ws_dash.merge_cells(start_row=sr, start_column=1, end_row=sr, end_column=2)
+        ws_dash.cell(row=sr, column=1, value="TOTAL").alignment = Alignment(horizontal="right")
+        ws_dash.cell(row=sr, column=3, value=f"=SUM(C9:C{sr-1})").alignment = Alignment(horizontal="center")
+        ws_dash.cell(row=sr, column=4, value=f"=SUM(D9:D{sr-1})").number_format = INDIAN_FMT
+        ws_dash.cell(row=sr, column=5, value=f"=SUM(E9:E{sr-1})").number_format = INDIAN_FMT
+        ws_dash.cell(row=sr, column=6, value=f"=IF(D{sr}>0,E{sr}/D{sr},0)").number_format = "0.00%"
+        for ci in range(1, 7):
+            c = ws_dash.cell(row=sr, column=ci); c.fill = tot_fill; c.font = Font(bold=True); c.border = TOTAL_BORDER
+
+    # Nature-wise Summary on Dashboard
+    nat_hdr = sr + 2
+    ws_dash.merge_cells(start_row=nat_hdr - 1, start_column=1, end_row=nat_hdr - 1, end_column=6)
+    ws_dash.cell(row=nat_hdr - 1, column=1, value="2. NATURE OF DEDUCTION SUMMARY (Live Linked)").font = Font(bold=True, size=11, color="0F172A")
+    for ci, h in enumerate(["Sr.", "Nature of Deduction", "Entries", "Amount Credited (₹)", "TDS Amount (₹)", "Eff. Rate %"], start=1):
+        c = ws_dash.cell(row=nat_hdr, column=ci, value=h)
+        c.fill = blue; c.font = Font(bold=True, color="FFFFFF"); c.alignment = Alignment(horizontal="center", vertical="center"); c.border = THIN_BORDER
+    nr = nat_hdr + 1
+    for idx, nat in enumerate(natures, start=1):
+        ws_dash.cell(row=nr, column=1, value=idx).alignment = Alignment(horizontal="center")
+        ws_dash.cell(row=nr, column=2, value=nat)
+        ws_dash.cell(row=nr, column=3, value=f"=COUNTIF({md}!$I$2:$I${last_r},B{nr})").alignment = Alignment(horizontal="center")
+        c4 = ws_dash.cell(row=nr, column=4, value=f"=SUMIF({md}!$I$2:$I${last_r},B{nr},{md}!$E$2:$E${last_r})"); c4.number_format = INDIAN_FMT; c4.alignment = Alignment(horizontal="right")
+        c5 = ws_dash.cell(row=nr, column=5, value=f"=SUMIF({md}!$I$2:$I${last_r},B{nr},{md}!$K$2:$K${last_r})"); c5.number_format = INDIAN_FMT; c5.alignment = Alignment(horizontal="right")
+        c6 = ws_dash.cell(row=nr, column=6, value=f"=IF(D{nr}>0,E{nr}/D{nr},0)"); c6.number_format = "0.00%"; c6.alignment = Alignment(horizontal="center")
+        for ci in range(1, 7):
+            ws_dash.cell(row=nr, column=ci).border = THIN_BORDER
+            if idx % 2 == 0: ws_dash.cell(row=nr, column=ci).fill = zebra
+        nr += 1
+    if natures:
+        ws_dash.merge_cells(start_row=nr, start_column=1, end_row=nr, end_column=2)
+        ws_dash.cell(row=nr, column=1, value="TOTAL").alignment = Alignment(horizontal="right")
+        ws_dash.cell(row=nr, column=3, value=f"=SUM(C{nat_hdr+1}:C{nr-1})").alignment = Alignment(horizontal="center")
+        ws_dash.cell(row=nr, column=4, value=f"=SUM(D{nat_hdr+1}:D{nr-1})").number_format = INDIAN_FMT
+        ws_dash.cell(row=nr, column=5, value=f"=SUM(E{nat_hdr+1}:E{nr-1})").number_format = INDIAN_FMT
+        ws_dash.cell(row=nr, column=6, value=f"=IF(D{nr}>0,E{nr}/D{nr},0)").number_format = "0.00%"
+        for ci in range(1, 7):
+            c = ws_dash.cell(row=nr, column=ci); c.fill = tot_fill; c.font = Font(bold=True); c.border = TOTAL_BORDER
+    for ci, w in enumerate([16, 30, 22, 22, 18, 16], start=1):
+        ws_dash.column_dimensions[get_column_letter(ci)].width = w
+    _style_page(ws_dash, fit_h=1)
+
+    # Sheet 2: Company Summary (Yearly) — LIVE LINKED
+    ws_co = wb.create_sheet("Company Summary (Yearly)")
+    _title_banner(ws_co, 6, "TDS OF GROUP COMPANIES — COMPANY-WISE YEARLY SUMMARY", "Live linked to 'Master Data' via COUNTIF / SUMIF")
+    for ci, h in enumerate(["Sr.", "Company Name", "Entries", "Amount Credited (₹)", "TDS Amount (₹)", "Eff. Rate %"], start=1):
+        c = ws_co.cell(row=4, column=ci, value=h)
+        c.fill = teal; c.font = Font(bold=True, color="FFFFFF"); c.alignment = Alignment(horizontal="center", vertical="center"); c.border = THIN_BORDER
+    rr = 5
+    for idx, co in enumerate(companies, start=1):
+        ws_co.cell(row=rr, column=1, value=idx).alignment = Alignment(horizontal="center")
+        ws_co.cell(row=rr, column=2, value=co)
+        ws_co.cell(row=rr, column=3, value=f"=COUNTIF({md}!$B$2:$B${last_r},B{rr})").alignment = Alignment(horizontal="center")
+        c4 = ws_co.cell(row=rr, column=4, value=f"=SUMIF({md}!$B$2:$B${last_r},B{rr},{md}!$E$2:$E${last_r})"); c4.number_format = INDIAN_FMT; c4.alignment = Alignment(horizontal="right")
+        c5 = ws_co.cell(row=rr, column=5, value=f"=SUMIF({md}!$B$2:$B${last_r},B{rr},{md}!$K$2:$K${last_r})"); c5.number_format = INDIAN_FMT; c5.alignment = Alignment(horizontal="right")
+        c6 = ws_co.cell(row=rr, column=6, value=f"=IF(D{rr}>0,E{rr}/D{rr},0)"); c6.number_format = "0.00%"; c6.alignment = Alignment(horizontal="center")
+        for ci in range(1, 7):
+            ws_co.cell(row=rr, column=ci).border = THIN_BORDER
+            if idx % 2 == 0: ws_co.cell(row=rr, column=ci).fill = zebra
+        rr += 1
+    if companies:
+        ws_co.merge_cells(start_row=rr, start_column=1, end_row=rr, end_column=2)
+        ws_co.cell(row=rr, column=1, value="GRAND TOTAL").alignment = Alignment(horizontal="right")
+        ws_co.cell(row=rr, column=3, value=f"=SUM(C5:C{rr-1})").alignment = Alignment(horizontal="center")
+        ws_co.cell(row=rr, column=4, value=f"=SUM(D5:D{rr-1})").number_format = INDIAN_FMT
+        ws_co.cell(row=rr, column=5, value=f"=SUM(E5:E{rr-1})").number_format = INDIAN_FMT
+        ws_co.cell(row=rr, column=6, value=f"=IF(D{rr}>0,E{rr}/D{rr},0)").number_format = "0.00%"
+        for ci in range(1, 7):
+            c = ws_co.cell(row=rr, column=ci); c.fill = tot_fill; c.font = Font(bold=True); c.border = TOTAL_BORDER
+    for ci, w in enumerate([7, 48, 11, 20, 18, 13], start=1):
+        ws_co.column_dimensions[get_column_letter(ci)].width = w
+    _style_page(ws_co, fit_h=1)
+
+    # Sheet 3: Month-wise Summary (All 12 Months) — LIVE LINKED
+    ws_m = wb.create_sheet("Month-wise Summary")
+    _title_banner(ws_m, 6, "TDS OF GROUP COMPANIES — MONTHLY SUMMARY (APRIL TO MARCH)", "Live linked to 'Master Data' via COUNTIF / SUMIF")
+    for ci, h in enumerate(["Sr.", "Month", "Entries", "Amount Credited (₹)", "TDS Amount (₹)", "Eff. Rate %"], start=1):
+        c = ws_m.cell(row=4, column=ci, value=h)
+        c.fill = teal; c.font = Font(bold=True, color="FFFFFF"); c.alignment = Alignment(horizontal="center", vertical="center"); c.border = THIN_BORDER
+    rr = 5
+    for idx, mo in enumerate(all_months, start=1):
+        ws_m.cell(row=rr, column=1, value=idx).alignment = Alignment(horizontal="center")
+        ws_m.cell(row=rr, column=2, value=mo)
+        ws_m.cell(row=rr, column=3, value=f"=COUNTIF({md}!$G$2:$G${last_r},B{rr})").alignment = Alignment(horizontal="center")
+        c4 = ws_m.cell(row=rr, column=4, value=f"=SUMIF({md}!$G$2:$G${last_r},B{rr},{md}!$E$2:$E${last_r})"); c4.number_format = INDIAN_FMT; c4.alignment = Alignment(horizontal="right")
+        c5 = ws_m.cell(row=rr, column=5, value=f"=SUMIF({md}!$G$2:$G${last_r},B{rr},{md}!$K$2:$K${last_r})"); c5.number_format = INDIAN_FMT; c5.alignment = Alignment(horizontal="right")
+        c6 = ws_m.cell(row=rr, column=6, value=f"=IF(D{rr}>0,E{rr}/D{rr},0)"); c6.number_format = "0.00%"; c6.alignment = Alignment(horizontal="center")
+        for ci in range(1, 7):
+            ws_m.cell(row=rr, column=ci).border = THIN_BORDER
+            if idx % 2 == 0: ws_m.cell(row=rr, column=ci).fill = zebra
+        rr += 1
+    ws_m.merge_cells(start_row=rr, start_column=1, end_row=rr, end_column=2)
+    ws_m.cell(row=rr, column=1, value="YEARLY TOTAL").alignment = Alignment(horizontal="right")
+    ws_m.cell(row=rr, column=3, value=f"=SUM(C5:C{rr-1})").alignment = Alignment(horizontal="center")
+    ws_m.cell(row=rr, column=4, value=f"=SUM(D5:D{rr-1})").number_format = INDIAN_FMT
+    ws_m.cell(row=rr, column=5, value=f"=SUM(E5:E{rr-1})").number_format = INDIAN_FMT
+    ws_m.cell(row=rr, column=6, value=f"=IF(D{rr}>0,E{rr}/D{rr},0)").number_format = "0.00%"
+    for ci in range(1, 7):
+        c = ws_m.cell(row=rr, column=ci); c.fill = tot_fill; c.font = Font(bold=True); c.border = TOTAL_BORDER
+    for ci, w in enumerate([7, 16, 11, 20, 18, 13], start=1):
+        ws_m.column_dimensions[get_column_letter(ci)].width = w
+    _style_page(ws_m, fit_h=1)
+
+    # Sheet 4 & 5: Consolidated Company × Month Matrices (TDS & Gross Amount) — LIVE SUMIFS
+    def _build_matrix(sheet_name: str, title: str, val_col_letter: str) -> None:
+        ws_x = wb.create_sheet(sheet_name)
+        _title_banner(ws_x, 14, title, f"Live SUMIFS matrix linked directly to {md} (Company × Month)")
+        ws_x.cell(row=4, column=1, value="Company Name").fill = blue
+        ws_x.cell(row=4, column=1).font = Font(bold=True, color="FFFFFF"); ws_x.cell(row=4, column=1).alignment = Alignment(horizontal="left", vertical="center"); ws_x.cell(row=4, column=1).border = THIN_BORDER
+        for mi, mo in enumerate(all_months, start=2):
+            c = ws_x.cell(row=4, column=mi, value=mo)
+            c.fill = teal; c.font = Font(bold=True, color="FFFFFF", size=9.5); c.alignment = Alignment(horizontal="center", vertical="center"); c.border = THIN_BORDER
+        ct = ws_x.cell(row=4, column=14, value="YEARLY TOTAL")
+        ct.fill = navy; ct.font = Font(bold=True, color="FFFFFF", size=9.5); ct.alignment = Alignment(horizontal="center", vertical="center"); ct.border = THIN_BORDER
+
+        rx = 5
+        for idx, co in enumerate(companies, start=1):
+            ws_x.cell(row=rx, column=1, value=co).border = THIN_BORDER
+            if idx % 2 == 0: ws_x.cell(row=rx, column=1).fill = zebra
+            for mi in range(2, 14):
+                cl = get_column_letter(mi)
+                c = ws_x.cell(row=rx, column=mi, value=f"=SUMIFS({md}!${val_col_letter}$2:${val_col_letter}${last_r},{md}!$B$2:$B${last_r},$A{rx},{md}!$G$2:$G${last_r},{cl}$4)")
+                c.number_format = INDIAN_FMT; c.alignment = Alignment(horizontal="right", vertical="center"); c.border = THIN_BORDER
+                if idx % 2 == 0: c.fill = zebra
+            cy = ws_x.cell(row=rx, column=14, value=f"=SUM(B{rx}:M{rx})")
+            cy.number_format = INDIAN_FMT; cy.alignment = Alignment(horizontal="right", vertical="center"); cy.font = Font(bold=True); cy.fill = kpi_fill; cy.border = THIN_BORDER
+            rx += 1
+
+        if companies:
+            ws_x.cell(row=rx, column=1, value="GRAND TOTAL").alignment = Alignment(horizontal="right", vertical="center")
+            for ci in range(2, 15):
+                cl = get_column_letter(ci)
+                c = ws_x.cell(row=rx, column=ci, value=f"=SUM({cl}5:{cl}{rx-1})")
+                c.number_format = INDIAN_FMT; c.alignment = Alignment(horizontal="right", vertical="center")
+            for ci in range(1, 15):
+                c = ws_x.cell(row=rx, column=ci); c.fill = tot_fill; c.font = Font(bold=True); c.border = TOTAL_BORDER
+
+        ws_x.column_dimensions["A"].width = 42
+        for ci in range(2, 14):
+            ws_x.column_dimensions[get_column_letter(ci)].width = 12.5
+        ws_x.column_dimensions["N"].width = 16
+        ws_x.freeze_panes = "B5"
+        _style_page(ws_x, fit_h=1)
+
+    _build_matrix("Company x Month (TDS)", "CONSOLIDATED TDS MATRIX — COMPANY × MONTH (₹)", "K")
+    _build_matrix("Company x Month (Amount)", "CONSOLIDATED AMOUNT CREDITED MATRIX — COMPANY × MONTH (₹)", "E")
+
+    # Sheet 6: Master Data (Source of Truth)
     ws = wb.create_sheet("Master Data")
     hdrs = ["Sr. No.", "Company Name", "Name", "PAN", "Amount of credited", "Date of Credited", "Month", "Payment Code", "Nature of Deduction", "TDS Rate", "TDS Amount", "Section code"]
     for ci, h in enumerate(hdrs, start=1):
@@ -491,9 +615,7 @@ def export_tds_group_excel(records: list[dict[str, Any]]) -> bytes:
         ws.column_dimensions[get_column_letter(ci)].width = w
     ws.auto_filter.ref = f"A1:L{max(1, 1 + len(records))}"
     ws.freeze_panes = "C2"
-    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
-    ws.page_setup.fitToWidth = 1
-    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    _style_page(ws, fit_h=0)
 
     buf = io.BytesIO()
     wb.save(buf)

@@ -2843,10 +2843,22 @@ class GstRecoGroupPayload(BaseModel):
     gstr3b: dict[str, Any] = {}
 
 
+def _all_group_companies() -> list[str]:
+    seen: dict[str, str] = {}
+    sources: list[str] = []
+    sources.extend(fd_store.list_fds().get("companies") or [])
+    sources.extend(gst_login_store.list_all().get("companies") or [])
+    sources.extend(gst_reco_group_store.list_all().get("companies") or [])
+    for c in sources:
+        cl = re.sub(r"\s+", " ", str(c or "").strip())
+        if cl and cl.lower() not in seen:
+            seen[cl.lower()] = cl
+    return sorted(seen.values(), key=lambda s: s.lower())
+
+
 @app.get("/api/gst-reco-group")
 def api_list_gst_reco_group() -> JSONResponse:
-    fd_companies = fd_store.list_fds().get("companies") or []
-    return JSONResponse(gst_reco_group_store.list_all(extra_companies=fd_companies))
+    return JSONResponse(gst_reco_group_store.list_all(extra_companies=_all_group_companies()))
 
 
 @app.post("/api/gst-reco-group/upload")
@@ -2913,8 +2925,7 @@ class GstRecoMonthlyPayload(BaseModel):
 
 @app.get("/api/gst-reco-monthly")
 def api_get_gst_reco_monthly(company: str = "", fy: str = "2026-27") -> JSONResponse:
-    fd_companies = fd_store.list_fds().get("companies") or []
-    meta = gst_reco_monthly_store.list_companies_and_keys(extra_companies=fd_companies)
+    meta = gst_reco_monthly_store.list_companies_and_keys(extra_companies=_all_group_companies())
     target_co = company.strip() or (meta["companies"][0] if meta["companies"] else "")
     rec = gst_reco_monthly_store.get(target_co, fy) if target_co else None
     return JSONResponse({**meta, "active": rec})
@@ -2926,8 +2937,7 @@ def api_save_gst_reco_monthly(payload: GstRecoMonthlyPayload) -> JSONResponse:
         rec = gst_reco_monthly_store.upsert(payload.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    fd_companies = fd_store.list_fds().get("companies") or []
-    meta = gst_reco_monthly_store.list_companies_and_keys(extra_companies=fd_companies)
+    meta = gst_reco_monthly_store.list_companies_and_keys(extra_companies=_all_group_companies())
     return JSONResponse({"ok": True, **meta, "active": rec})
 
 

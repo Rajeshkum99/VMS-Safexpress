@@ -7058,24 +7058,63 @@
     _grmSaveTimer = setTimeout(grmSaveNow, 750);
   };
 
+  const _mergeUniqueCompanies = (...lists) => {
+    const seen = new Map();
+    lists.flat().forEach((c) => {
+      const clean = String(c || "").replace(/\s+/g, " ").trim();
+      if (clean && !seen.has(clean.toLowerCase())) seen.set(clean.toLowerCase(), clean);
+    });
+    return Array.from(seen.values()).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  };
+
   const loadGrm = async (company = "", fy = "") => {
     const targetFy = fy || el("grm-fy")?.value || "2026-27";
     const targetCo = company || el("grm-company")?.value || "";
+    let apiCos = [];
+    let activeRec = null;
     try {
       const res = await fetch(`/api/gst-reco-monthly?company=${encodeURIComponent(targetCo)}&fy=${encodeURIComponent(targetFy)}`);
-      if (!res.ok) return;
-      const data = await res.json();
-      const cos = data.companies || [];
-      const sel = el("grm-company");
-      if (sel) {
-        const chosen = targetCo || (data.active?.company_name || cos[0] || "");
-        sel.innerHTML = cos.map((c) => `<option value="${escapeHtml(c)}" ${c === chosen ? "selected" : ""}>${escapeHtml(c)}</option>`).join("");
-      }
-      if (data.active) {
-        _grmActive = data.active;
-        grmRenderAll();
+      if (res.ok) {
+        const data = await res.json();
+        apiCos = data.companies || [];
+        activeRec = data.active || null;
       }
     } catch (_) {}
+
+    // Always also pull companies from FDs, GST Reco Group, and GST Logins so dropdown is never empty
+    let fdCos = (_fdData && Array.isArray(_fdData.companies)) ? _fdData.companies : [];
+    if (!fdCos.length) {
+      try {
+        const r = await fetch("/api/fds");
+        if (r.ok) { const fd = await r.json(); fdCos = fd.companies || []; }
+      } catch (_) {}
+    }
+    const glCos = (_glData && Array.isArray(_glData.companies)) ? _glData.companies : [];
+    const grgCos = (_grgStore && Array.isArray(_grgStore.companies)) ? _grgStore.companies : [];
+    const mergedCos = _mergeUniqueCompanies(apiCos, fdCos, glCos, grgCos);
+
+    const sel = el("grm-company");
+    const chosen = targetCo || (activeRec?.company_name || mergedCos[0] || "");
+    if (sel) {
+      sel.innerHTML = mergedCos.length
+        ? mergedCos.map((c) => `<option value="${escapeHtml(c)}" ${c === chosen ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")
+        : `<option value="">-- Click + Add to add company --</option>`;
+      if (chosen) sel.value = chosen;
+    }
+    const dl = el("grg-company-list");
+    if (dl && mergedCos.length) {
+      dl.innerHTML = mergedCos.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("");
+    }
+    if (activeRec) {
+      _grmActive = activeRec;
+    } else {
+      _grmActive.company_name = chosen;
+      _grmActive.fy = targetFy;
+      if (!_grmActive.book_rows?.length) _grmActive.book_rows = GRM_MONTHS.map((m) => ({ month: m }));
+      if (!_grmActive.portal_rows?.length) _grmActive.portal_rows = GRM_MONTHS.map((m) => ({ month: m }));
+      if (!_grmActive.input_rows?.length) _grmActive.input_rows = GRM_MONTHS.map((m) => ({ month: m }));
+    }
+    grmRenderAll();
   };
   // Always render all 12 months immediately so the grid is never blank
   _grmActive.book_rows = GRM_MONTHS.map((m) => ({ month: m }));
